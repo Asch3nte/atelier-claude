@@ -1,0 +1,14 @@
+{
+  "description": "Rappel de tenue des fichiers de suivi. Capteur d'affichage seul : il emet un message et ne rend jamais de decision de permission.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/verifie_suivi.py\"",
+            "timeout": 8 }
+        ]
+      }
+    ]
+  }
+}

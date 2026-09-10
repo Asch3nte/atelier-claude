@@ -1,0 +1,22 @@
+{
+  "nom": "NOM_DU_PROJET",
+  "stack": [],
+  "racine_tests": "tests",
+  "commandes": {
+    "install": "",
+    "format": "",
+    "format:check": "",
+    "lint": "",
+    "test:rapide": "",
+    "test": "",
+    "build": ""
+  },
+  "portes": {
+    "installation": ["install"],
+    "pre-commit": ["format:check", "lint", "test:rapide"],
+    "pre-push": ["test"],
+    "ci": ["format:check", "lint", "test"]
+  },
+  "domaine": "docs/DOMAINE.md",
+  "invariants": []
+}
