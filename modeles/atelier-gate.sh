@@ -54,7 +54,18 @@ while IFS=$'\t' read -r CLE CMD; do
   fi
   echo "  → $CLE"
   DEBUT=$SECONDS
-  if ( cd "$RACINE" && eval "$CMD" ); then
+  # Shell **login** : un hook git tourne dans un shell non interactif et non
+  # login, qui ne lit ni ~/.bashrc ni ~/.profile. Les gestionnaires de version
+  # de langage — rustup, nvm, pyenv, sdkman — s'y installent pourtant tous, si
+  # bien qu'une porte lancee depuis une IHM git echoue sur « commande
+  # introuvable » alors que le code est bon : un echec pour la mauvaise raison,
+  # qui apprend a se mefier de la porte.
+  #
+  # `-l` reste **agnostique** : on ne nomme aucune stack, on lit la
+  # configuration que l'usager a deja ecrite, quelle qu'elle soit. Verifie :
+  # la sortie n'est pas polluee, le repertoire courant est conserve, le code de
+  # sortie est propage.
+  if ( cd "$RACINE" && bash -lc "$CMD" ); then
     echo "  ✓ $CLE ($((SECONDS-DEBUT))s)"
   else
     echo "  ✗ $CLE — echec" >&2
