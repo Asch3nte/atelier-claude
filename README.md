@@ -17,14 +17,20 @@ Deux moities et une cle de voute.
 
 ## Roster
 
-| Agent | Mandat |
-|---|---|
-| `implementeur` | Ecrit le code de production, contre le manifeste et les invariants |
-| `testeur` | Ecrit **uniquement** les tests, jamais l'implementation |
-| `qa-runner` | Execute les portes, rapporte des faits, aucune opinion |
-| `relecteur-hostile` | Attaque le code, doit produire une entree qui casse |
-| `expert-domaine` | Porte les invariants metier du projet |
-| `scribe` | Tient les fichiers de suivi a jour |
+| Agent | Mandat | Defaut |
+|---|---|---|
+| `implementeur` | Ecrit le code de production, contre le manifeste et les invariants | `opus` |
+| `testeur` | Ecrit **uniquement** les tests, jamais l'implementation | `opus` |
+| `qa-runner` | Execute les portes, rapporte des faits, aucune opinion | `haiku` |
+| `relecteur-hostile` | Attaque le code, doit produire une entree qui casse | `opus` / `xhigh` |
+| `expert-domaine` | Porte les invariants metier du projet | `opus` |
+| `scribe` | Tient les fichiers de suivi a jour | `sonnet` |
+
+**La colonne `Defaut` est un defaut, pas une affectation.** Le modele se choisit
+**a chaque appel** par qui orchestre, la question etant « si cet agent se trompe,
+qu'est-ce qui le rattrape, et quand ? ». L'effort, lui, appartient au mandat et
+se declare en frontmatter — il n'est pas reglable par tache. La regle complete,
+l'ordre d'escalade et le cas `fable` sont dans `skills/atelier/SKILL.md`.
 
 La relecture normale et la securite sont deleguees aux plugins officiels
 `pr-review-toolkit` et `claude-security`, deja rodes.

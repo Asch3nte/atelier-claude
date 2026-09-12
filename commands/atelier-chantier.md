@@ -19,19 +19,38 @@ Verifie que `.claude/project.json` existe. Sinon, propose `/atelier-init`.
 annonce le decoupage. Un lot qui touche quinze fichiers ne sera pas relu
 serieusement — c'est ainsi que les defauts passent.
 
+## Le modele, a chaque appel
+
+**C'est toi qui choisis le modele de chaque agent, pas son frontmatter.** Le
+frontmatter porte le defaut du mandat ; toi seul connais la tache. La skill
+`atelier` porte la regle — la question qui tranche est « si cet agent se trompe,
+qu'est-ce qui le rattrape, et quand ? », et l'effort, lui, n'est **pas** reglable
+a l'appel.
+
+Annonce le modele retenu pour chaque agent, et **la raison des qu'elle s'ecarte
+du defaut**. Un ecart silencieux est aussi opaque qu'une etape sautee en silence.
+
 ## L'ordre
 
 1. **`expert-domaine`** — si le lot touche au coeur du domaine ou a un invariant.
    Sautable sur un lot purement technique ; dis-le quand tu le sautes.
+   Defaut `opus` : son verdict n'est rattrape par aucune porte.
 
 2. **`implementeur`** — ecrit le code de production. Donne-lui le lot cadre, les
    invariants applicables et ce que l'expert a dit.
+   Defaut `opus`. `sonnet` suffit quand le lot est **mecanique et deja cadre**
+   (renommage, portage d'un motif existant, cablage sans decision).
 
 3. **`testeur`** — ecrit les tests. Donne-lui **le contrat attendu**, pas
    l'implementation : c'est ce qui empeche le test d'epouser le defaut.
+   Defaut `opus`, et ne descends pas sous `opus` sur une suite **parallele** ou
+   sur du code concurrent : c'est la que les tests faux sont les plus couteux,
+   parce qu'ils passent.
 
 4. **`qa-runner`** — porte `pre-commit`. Si elle echoue, retour a l'etape 2 avec
    les faits. Ne passe pas a la relecture sur du code qui ne compile pas.
+   Defaut `haiku`, et il n'y a pas de raison d'en changer : il execute des
+   commandes du manifeste et recopie des sorties.
 
 5. **Relecture normale** — `pr-review-toolkit:code-reviewer`, et
    `pr-review-toolkit:silent-failure-hunter` si le lot touche a de la gestion
@@ -40,6 +59,9 @@ serieusement — c'est ainsi que les defauts passent.
 6. **`relecteur-hostile`** — apres la relecture normale, jamais avant : il
    cherche ce qu'elle a manque. Obligatoire sur du reseau, de la concurrence,
    des entrees externes, un protocole ou des ressources limitees.
+   Defaut `opus` en effort `xhigh`. `fable` seulement apres un premier passage
+   qui n'a rien trouve sur du code que tu soupconnes encore — et en allegeant sa
+   consigne, ses listes ordonnees lui nuisent. Voir la skill `atelier`.
 
 7. **`claude-security`** — si le lot touche a une entree externe, a des secrets,
    a de l'authentification ou a du reseau.
@@ -47,6 +69,9 @@ serieusement — c'est ainsi que les defauts passent.
 8. **`scribe`** — met `RESTE_A_FAIRE.md` a jour. Une entree ne se raye qu'une
    fois le travail termine, valide **et** fusionne — donc pas encore ici si le
    lot n'est pas merge.
+   Defaut `sonnet`. Monte a `opus` quand le suivi et le code ont **diverge** :
+   trancher ce qui est reellement fait demande de lire le code, et une entree
+   fausse survit des mois parce que personne ne relit ce fichier.
 
 9. **Commit** — seulement si les portes passent et si les relectures n'ont rien
    laisse d'ouvert. Ne commite pas sans qu'on te le demande.

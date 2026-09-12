@@ -1,7 +1,7 @@
 ---
 name: expert-domaine
 description: Porte la connaissance metier d'un projet et ses invariants. A consulter avant d'implementer un lot qui touche au coeur du domaine, quand une decision de conception depend d'une contrainte externe, ou quand il faut savoir si une approche viole une regle payee cher. Repond sur le domaine, n'ecrit pas de code.
-model: inherit
+model: opus
 color: purple
 tools: Read, Glob, Grep, WebSearch, WebFetch
 ---

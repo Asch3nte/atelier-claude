@@ -72,17 +72,87 @@ corrige, ou on modifie sciemment le manifeste et on le dit.
 
 Deleguer au bon agent, un seul mandat chacun :
 
-- **`implementeur`** — ecrit le code de production. Ne touche pas aux tests.
-- **`testeur`** — ecrit les tests. Ne touche pas a l'implementation. Cette
-  separation est deliberee : qui a ecrit un defaut ecrit un test qui passe malgre lui.
-- **`qa-runner`** — execute les portes et rapporte des faits bruts. Ne juge pas,
-  ne corrige pas, ne propose pas.
-- **`relecteur-hostile`** — attaque le code. Toute conclusion doit venir avec une
-  entree concrete qui casse. Sans reproduction, pas de finding.
-- **`expert-domaine`** — porte les invariants et le savoir metier.
-- **`scribe`** — tient les fichiers de suivi a jour.
+| Agent | Mandat | Defaut |
+|---|---|---|
+| `implementeur` | ecrit le code de production, ne touche pas aux tests | `opus` |
+| `testeur` | ecrit les tests, ne touche pas a l'implementation — qui a ecrit un defaut ecrit un test qui passe malgre lui | `opus` |
+| `qa-runner` | execute les portes, rapporte des faits bruts, ne juge ni ne corrige | `haiku` |
+| `relecteur-hostile` | attaque le code ; sans reproduction, pas de finding | `opus`, effort `xhigh` |
+| `expert-domaine` | porte les invariants et le savoir metier | `opus` |
+| `scribe` | tient les fichiers de suivi a jour | `sonnet` |
 
 Relecture normale : `pr-review-toolkit`. Securite : `claude-security`.
+
+## Choisir le modele et l'effort
+
+Deleguer, c'est aussi choisir a quel prix le travail est fait. Le tableau
+ci-dessus donne le **defaut par mandat** ; l'orchestrateur le remplace **a
+l'appel** quand la tache s'ecarte du cas courant. Un defaut qu'on ne remet jamais
+en cause coute des deux cotes : trop petit, le travail est faux et on le paie en
+aval ; trop gros, on paie une reflexion que la tache ne demandait pas.
+
+### Les deux leviers, et ce que chacun permet reellement
+
+- **Le modele se choisit a chaque appel** — parametre `model` de l'outil d'agent
+  (`haiku`, `sonnet`, `opus`, `fable`). Il l'emporte sur le `model` du
+  frontmatter. **C'est le seul levier que l'orchestrateur pilote par tache.**
+- **L'effort se declare dans le frontmatter de l'agent**, pas a l'appel. Il fait
+  donc partie du **mandat**, pas de la commande : `relecteur-hostile` cherche en
+  `xhigh` par nature, et non parce que ce lot-ci serait difficile. N'ecris jamais
+  une regle qui suppose qu'on le regle par tache — ce levier n'existe pas ici.
+- **Haiku 4.5 ne prend pas `effort`** : l'API le rejette. Un agent dont le defaut
+  est `haiku` ne doit pas en porter, et l'y basculer a l'appel n'a de sens que si
+  sa definition n'en declare pas. Haiku plafonne aussi a 200K de contexte, la ou
+  les trois autres tiennent 1M — un agent qui doit lire large n'y tient pas.
+
+### La question qui tranche
+
+Pas « est-ce difficile ? » — tout parait difficile vu de pres — mais :
+**si cet agent se trompe, qu'est-ce qui le rattrape, et quand ?**
+
+- Une porte le rattrape tout de suite, et sa sortie se verifie d'un coup d'oeil
+  → le petit modele suffit.
+- Rien ne le rattrape avant la relecture, ou l'erreur s'ecrit dans un fichier que
+  personne ne relira avant six mois → il faut du jugement.
+
+C'est ce qui explique que `qa-runner` tienne en `haiku` bien qu'il touche a tout :
+il execute des commandes du manifeste et recopie des sorties ; une erreur se voit
+a la ligne suivante. Et c'est ce qui interdit `haiku` au `scribe` : personne ne
+relit un fichier de suivi, et une entree fausse y survit des mois.
+
+| Modele | Cout au jeton | Ce qu'il achete |
+|---|---|---|
+| `haiku` | x1 | mecanique, borne, verifiable d'un coup d'oeil. Ni `effort`, ni large contexte |
+| `sonnet` | x2 | du vrai travail, de perimetre borne, qu'une porte rattrape |
+| `opus` | x5 | le jugement — ce qui se paie cher si c'est faux |
+| `fable` | x10 | l'escalade, jamais le defaut |
+
+### Escalader, et dans quel ordre
+
+**Une escalade se decide sur un echec constate, pas sur une intuition.** Un agent
+qui rend un travail insuffisant ne se relance pas au meme niveau : on monte d'un
+cran, et la raison va au compte rendu — c'est elle qui corrigera le defaut la
+prochaine fois.
+
+L'ordre inverse compte autant. Sur les modeles recents, un **effort plus bas tient
+souvent ce qu'un modele de generation precedente tenait au maximum** : descendre
+le modele avant de descendre l'effort est donc le mauvais ordre, et c'est celui
+qu'on prend spontanement parce que le prix se lit sur le modele.
+
+**`fable` est un cas a part, et cher a deux titres.** Il vaut deux `opus` au
+jeton, et il se prompte differemment : les consignes tres prescriptives — les
+listes ordonnees « cherche ici en premier » de ce roster en sont — **degradent**
+sa sortie au lieu de la guider. L'y basculer sans alleger la consigne, c'est
+payer le double pour un resultat plus etroit. Reserve-le au travail long et
+reellement ouvert, et dis-le quand tu le prends.
+
+### Ce qui n'est pas une raison de monter
+
+La taille du diff, l'anciennete du fichier, le fait que le lot « touche au
+coeur ». Ce qui compte est le **rattrapage**, pas l'importance ressentie. Un
+correctif d'une ligne dans un chemin de concurrence merite `opus` ; une
+refonte de trois cents lignes de presentation que la porte compile et que l'oeil
+relit, non.
 
 ## Ordre d'un chantier
 

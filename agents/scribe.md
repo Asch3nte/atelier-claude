@@ -1,7 +1,7 @@
 ---
 name: scribe
 description: Tient a jour les fichiers de suivi d'un depot (RESTE_A_FAIRE.md, TODO.md, registres docs, etat d'avancement dans CLAUDE.md). A utiliser apres qu'un lot est termine et valide, quand un nouveau chantier apparait, ou quand le suivi et la realite du code ont diverge. Verifie dans le code avant d'ecrire.
-model: haiku
+model: sonnet
 color: blue
 tools: Read, Write, Edit, Glob, Grep, Bash
 ---
