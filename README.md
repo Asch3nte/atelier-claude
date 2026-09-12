@@ -6,6 +6,18 @@ qui fonctionne sur n'importe quelle stack.
 
 ## Le principe
 
+**L'atelier est le defaut, pas une option.** Dans un projet qui porte
+`.claude/project.json`, l'agent principal orchestre et ne produit pas : le code
+par `implementeur`, les tests par `testeur`, les portes par `qa-runner`, le
+suivi par `scribe`. La seule sortie est une demande explicite en debut de
+session (« travail simple, pas d'atelier »).
+
+Cette regle vit dans le `CLAUDE.md` de chaque projet — voir
+`modeles/CLAUDE-atelier.md`, que `/atelier-init` y insere — parce que c'est le
+seul fichier toujours charge. Ecrite uniquement dans une commande, elle n'est
+lue qu'une fois la commande invoquee : trop tard pour dire qu'il fallait
+l'invoquer. Le cas s'est produit.
+
 Deux moities et une cle de voute.
 
 - **Moitie portable** — ce plugin. Charge dans tous les projets, sans installation.

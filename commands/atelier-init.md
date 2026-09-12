@@ -71,6 +71,24 @@ renvoi vers `.claude/project.json` pour les commandes, et le renvoi vers
 `docs/DOMAINE.md`. Ne recopie pas les commandes dans le CLAUDE.md — elles
 divergeraient du manifeste.
 
+**Puis insere `${CLAUDE_PLUGIN_ROOT}/modeles/CLAUDE-atelier.md` tel quel**, en
+retirant le commentaire d'en-tete. Ce n'est pas une garniture : `CLAUDE.md` est
+le seul fichier **toujours charge**, donc le seul endroit ou la regle « l'atelier
+est le defaut » soit lue avant qu'on ait besoin d'elle. Ecrite ailleurs — dans
+une commande, dans cette skill — elle n'est lue qu'une fois la commande
+invoquee, c'est-a-dire trop tard pour dire qu'il fallait l'invoquer.
+
+**Ce piege a ete constate, pas redoute.** Sur onkyo-console, le CLAUDE.md ne
+portait qu'un renvoi — « ce projet utilise l'atelier, voir `/atelier-chantier` »
+— et la regle d'orchestration ne vivait que dans la commande. Un lot entier
+(diagnostic, correctif, tests, portes, suivi) a ete conduit sans un seul agent :
+le renvoi se lisait comme un outil disponible, pas comme une obligation. Un
+renvoi ne contraint pas ; ne le remplace pas par un resume, insere le bloc.
+
+Si le CLAUDE.md existe deja et porte un renvoi de ce genre, **remplace-le** par
+le bloc plutot que d'ajouter a cote : deux formulations de la meme regle, l'une
+molle et l'autre ferme, se lisent comme une seule regle molle.
+
 ## 5. Verifier avant de livrer
 
 Fais reellement tourner `./.githooks/atelier-gate.sh pre-commit`. S'il echoue

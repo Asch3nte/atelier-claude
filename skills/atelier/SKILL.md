@@ -5,6 +5,31 @@ description: Convention de l'atelier — le manifeste .claude/project.json, les 
 
 # Convention de l'atelier
 
+## L'atelier est le defaut
+
+Dans un projet qui porte `.claude/project.json`, **l'atelier s'applique sans
+qu'on le demande**. Ce n'est pas un outil qu'on propose, c'est la facon dont le
+travail se fait ici.
+
+L'agent principal **orchestre et ne produit pas** : `implementeur` ecrit le code,
+`testeur` les tests, `qa-runner` execute les portes, `scribe` tient le suivi,
+`relecteur-hostile` attaque avant tout merge qui compte. **Faire soi-meme ce qui
+revient a un agent est une entorse, meme quand le resultat est bon** — la
+separation des mandats protege d'un angle mort, pas d'une incompetence, et un
+resultat correct obtenu hors mandat n'a simplement pas rencontre l'angle mort
+cette fois-ci.
+
+**La seule sortie est une demande explicite en debut de session** — par exemple
+« travail simple, pas d'atelier ». Ni l'urgence, ni la petitesse du lot, ni une
+limite d'usage qui vient de tomber, ni l'echec d'un agent ne l'ouvrent : ce sont
+les raisons qu'on se donne. Si l'une parait decisive, elle se dit a la personne,
+et c'est elle qui tranche.
+
+**Cette regle est repetee dans le `CLAUDE.md` de chaque projet, et c'est
+volontaire.** Une regle qui ne vit que dans cette skill n'est lue qu'une fois la
+skill chargee — donc trop tard pour dire qu'il fallait la charger. Voir
+`modeles/CLAUDE-atelier.md`.
+
 ## Le manifeste
 
 Tout projet de l'atelier porte un `.claude/project.json`. **C'est la seule source
