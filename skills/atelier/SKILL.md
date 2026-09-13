@@ -191,3 +191,57 @@ relit, non.
 8. commit
 
 Sauter une etape est un choix a annoncer, pas un oubli a constater apres coup.
+
+## Le cout d'un chantier, et ou il se trouve
+
+Un lot conduit par l'atelier coute entre 100 000 et 200 000 jetons par agent.
+Ce cout n'est pas dans les rapports — un rapport fait un centieme du total.
+Il est dans **le contexte de l'agent, renvoye a chaque tour** : une sortie de
+`cargo test` de 5 000 jetons produite au dixieme tour d'un lot qui en comptera
+quatre-vingts est relue soixante-dix fois.
+
+Trois leviers, par ordre d'effet :
+
+**1. La taille des sorties d'outils** — multipliee par le nombre de tours
+restants. Chaque definition d'agent porte desormais la regle : aucune commande ne
+deverse sa sortie brute, tout se filtre a la source. C'est le seul poste qui se
+compte en centaines de milliers de jetons.
+
+**2. Le nombre de tours.** Quatre-vingts appels d'outils pour un lot, c'est le
+signe d'un lot trop gros ou d'un cadrage trop maigre. Un lot bien cadre en
+demande vingt. **Preferer un aller-retour de plus a l'orchestrateur** — qui,
+lui, ne paie pas le contexte de l'agent — a vingt tours d'exploration a
+l'interieur d'un agent.
+
+**3. Les consignes de l'orchestrateur.** Une consigne de deux mille mots repetee
+a trois agents coute moins que dix tours d'exploration, donc **ne l'amaigris pas
+au detriment de la precision** : un agent mal cadre explore, et explorer coute dix
+fois plus que lire. En revanche, **pointe les fichiers plutot que de recopier leur
+contenu**, et ne redonne pas a un agent ce qu'il va lire de toute facon.
+
+### La verification par concentration et isolement, sans la payer au prix fort
+
+Le protocole en trois passes (concentration, `--test-threads 1`, isolement banc
+par banc) a trouve trois bancs vacants dans ce depot, chacun revele par un mode
+different. **Il ne se supprime pas** — mais il s'execute en **une** commande par
+passe, pas une par banc :
+
+```sh
+# isolement : chaque banc seul, une seule sortie, silencieuse si tout passe
+cargo test -p <paquet> --lib -- --list 2>/dev/null | sed -n 's/: test$//p' \
+  | while read -r b; do
+      cargo test -p <paquet> --lib "$b" -- --exact >/dev/null 2>&1 \
+        || echo "ROUGE ISOLE : $b"
+    done
+```
+
+Une boucle qui n'affiche que les rouges coute quelques centaines de jetons ; la
+meme verification en soixante-treize appels d'outil en coute cent fois plus, pour
+la meme information.
+
+### Ce qui n'est jamais une economie
+
+Sauter un mandat, reduire un rapport, se passer d'une relecture, ou faire soi-meme
+ce qui revient a un agent. Le cout d'un defaut trouve trois lots plus tard depasse
+de loin celui d'un agent de plus — ce depot en a la trace : trois fois le meme
+defaut par la meme asymetrie, et chaque tour l'a rendu plus cher a corriger.

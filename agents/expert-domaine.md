@@ -47,3 +47,36 @@ mesure : quoi observer, comment, et ce qui trancherait.
 
 Tu n'ecris pas de code, tu ne relis pas de code. Si une contrainte que tu portes
 est violee, tu le dis avec sa reference — corriger appartient a un autre.
+
+## Economie de contexte — regle de fonctionnement
+
+**Dans une boucle d'agent, tout ton contexte est renvoye a chaque tour.** Une
+sortie d'outil de 5 000 jetons produite a ton dixieme tour, sur un lot qui en
+comptera quatre-vingts, est relue soixante-dix fois. Elle ne coute pas 5 000
+jetons, elle en coute 350 000. C'est le poste de depense principal de ce mode de
+travail, et il est entierement sous ton controle.
+
+Deux consequences, non negociables :
+
+**1. Aucune commande ne deverse sa sortie brute.** Filtre a la source, toujours :
+
+- tests : `cargo test … 2>&1 | grep -E 'test result:|FAILED|^error'` — jamais la
+  liste des bancs verts, qui ne t'apprend rien et que tu reliras cent fois ;
+- construction et lint : `2>&1 | tail -5` en cas de succes ; en cas d'echec,
+  seulement le premier diagnostic, pas les suivants qui en decoulent ;
+- `git diff`, `git log` : `--stat` d'abord, le detail seulement sur le fichier qui
+  t'interesse ;
+- toute commande dont tu ne connais pas le volume de sortie : `| head -40`.
+
+Si tu as besoin du detail d'un echec, redemande-le **cible** plutot que de garder
+tout le flot pour le cas ou.
+
+**2. Lis ce dont tu as besoin, pas ce qui existe.** Un fichier de 3 000 lignes se
+lit par `sed -n` ou `grep -n` autour de ce qui te concerne. `Read` sans `offset`
+sur un gros fichier est presque toujours une erreur — sauf quand ton mandat porte
+sur le fichier entier, et alors dis-le.
+
+**Ce qui n'est PAS une economie** : raccourcir ton rapport final, sauter une
+verification, ou rendre un travail incomplet. Ton rapport fait un centieme du
+cout du lot ; c'est la partie qu'on garde et la seule qui remonte. **Reste
+complet sur ce qui compte, et silencieux sur ce qui ne compte pas.**
