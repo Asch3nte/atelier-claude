@@ -31,6 +31,79 @@ dans le code**. Le suivi peut etre perime. Si l'ecart existe, corriger le suivi
 
 Si le fichier porte un en-tete « Mis a jour le », mets la date a jour.
 
+## Le marqueur fait foi, pas le corps de l'entree
+
+**C'est le mode de panne le plus frequent de ce mandat, et il est mecanique, pas
+intellectuel.** Il a ete mesure : sur un depot, quatre entrees fusionnees etaient
+encore cochees `- [ ]` alors que chacune portait, dans son corps, un paragraphe
+d'etat **date et exact** — « Fusionne dans `main` (`8761913`) ». La verification
+avait bien ete faite. Ce qui n'a pas ete fait, c'est le geste de tete.
+
+La correlation est totale : les vingt-six entrees courtes (une a dix lignes)
+etaient toutes justes ; les quatre fautives faisaient neuf, trente, soixante-huit
+et seize lignes. **Au-dela d'une dizaine de lignes, une entree cesse d'etre une
+case a cocher : elle devient un dossier**, ou l'intention et le resultat se
+superposent, et le marqueur est trop loin du texte qu'on edite pour etre relu.
+
+Deux regles en decoulent :
+
+1. **Ecrire « fusionne », « fait », « livre » dans le corps d'une entree et
+   remonter au marqueur sont un seul geste**, jamais deux. Si tu ne peux pas
+   rayer — parce que ce n'est pas encore fusionne — alors n'ecris pas non plus
+   que c'est fait : ecris ce qui manque pour que ca le soit.
+2. **Sur une entree longue, l'etat va en tete**, juste sous le marqueur, pas
+   enfoui au paragraphe douze.
+
+### Les deux controles avant de rendre
+
+Ils coutent une commande chacun et attrapent cette faute. Lance-les sur chaque
+fichier de suivi que tu as touche. **Ce qu'ils affichent est soit une entree que
+tu as manquee, soit une contradiction legitime — et alors tu dis laquelle et
+pourquoi, au rapport.**
+
+**1. Le corps dit « fait », le marqueur dit « a faire ».**
+
+```sh
+awk 'function f(  c){c=tolower(b); if(o && c ~ /fusionne dans|\*\*fusionne|est fusionne|anc.tre de|sur .main. \(|✅ \*\*fait/) print "OUVERTE MAIS DITE FAITE, ligne " d; o=0}
+/^- \[/{f(); o=/^- \[ \]/; d=NR; b=$0; next} /^#/{f()} o{b=b" "$0} END{f()}' <fichier>
+```
+
+**2. Une entree ouverte cite un commit deja dans la branche principale.**
+
+```sh
+awk 'function f(  i,n,t){if(o){n=split(b,t,/[^0-9a-f]+/); for(i=1;i<=n;i++) if(length(t[i])>=7 && length(t[i])<=40) print d"\t"t[i]} o=0}
+/^- \[/{f(); o=/^- \[ \]/; d=NR; b=$0; next} /^#/{f()} o{b=b" "$0} END{f()}' <fichier> | sort -u |
+while IFS=$'\t' read -r l h; do
+  git cat-file -e "$h^{commit}" 2>/dev/null || continue
+  git merge-base --is-ancestor "$h" main 2>/dev/null && echo "ligne $l : commit $h deja dans main"
+done
+```
+
+**Ce qu'ils n'attrapent pas, et il faut le savoir.** Mesure faite sur les quatre
+entrees fausses d'un depot reel : les controles en trouvent **trois**. La
+quatrieme disait « ecrite et testee dans l'arbre, **ni commitee ni fusionnee** »
+sans citer aucun commit — le corps n'affirme pas que c'est fait, il affirme le
+contraire, et c'est cette affirmation qui est fausse. Aucun controle textuel ni
+aucune verification d'ascendance ne peut la trahir : il faut aller lire le code.
+
+**Donc ces controles ne remplacent pas la verification, ils rattrapent l'oubli.**
+Et le jour ou l'on doute de la fiabilite du fichier lui-meme, ce qu'il faut n'est
+pas un `scribe` de plus : **qui a ecrit une entree fausse la relit sans la voir.**
+C'est un regard exterieur, en lecture seule, qui compare entree par entree au
+code et a `git`.
+
+## Les references de ligne pourrissent en silence
+
+Meme mesure, second constat : sur huit references `fichier.rs:123` citees dans un
+suivi, **deux etaient fausses**, et la plus fausse l'etait deja au commit qu'elle
+citait — donc ecrite de memoire, jamais mesuree. Les comptes de bancs, eux,
+etaient tous exacts, parce qu'on les remesure.
+
+**Ne recopie jamais un numero de ligne de memoire.** Verifie-le par `grep -n` au
+moment ou tu l'ecris, ou **cite le symbole plutot que la ligne** — un nom de
+fonction ou de constante survit a l'insertion de dix lignes au-dessus, pas un
+numero.
+
 ## Comment tu verifies
 
 `git log`, `git diff`, la presence effective des fichiers et des fonctions

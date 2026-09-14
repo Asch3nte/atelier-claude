@@ -69,9 +69,21 @@ du defaut**. Un ecart silencieux est aussi opaque qu'une etape sautee en silence
 8. **`scribe`** — met `RESTE_A_FAIRE.md` a jour. Une entree ne se raye qu'une
    fois le travail termine, valide **et** fusionne — donc pas encore ici si le
    lot n'est pas merge.
-   Defaut `sonnet`. Monte a `opus` quand le suivi et le code ont **diverge** :
-   trancher ce qui est reellement fait demande de lire le code, et une entree
-   fausse survit des mois parce que personne ne relit ce fichier.
+   Defaut `sonnet`. Monte a `opus` quand trancher ce qui est reellement fait
+   demande de **lire le code** — un lot dont tu ne sais pas dire toi-meme ce qui
+   a fusionne.
+   **Mais ne monte pas le modele pour corriger un suivi qui a derive** : c'est le
+   reflexe naturel et il vise a cote. Le mode de panne mesure de ce mandat est
+   **mecanique** — l'etat ecrit dans le corps de l'entree et jamais dans son
+   marqueur — et un modele plus cher ne le corrige pas. Ce qui le corrige est le
+   controle d'une ligne que porte la definition du `scribe`. **Exige-le au
+   rapport** : il doit ressortir vide, et son silence est ce qui te dit que le
+   fichier est juste.
+   Corollaire a connaitre : la regle « monte quand ca a diverge » ne peut pas se
+   declencher toute seule, puisqu'il faut avoir audite le fichier pour savoir
+   qu'il a diverge. **L'audit ne se delegue pas au `scribe`** — qui a ecrit une
+   entree fausse la relit sans la voir. Quand le doute porte sur la fiabilite du
+   suivi lui-meme, c'est un regard exterieur qu'il faut, en lecture seule.
 
 9. **Commit** — seulement si les portes passent et si les relectures n'ont rien
    laisse d'ouvert. Ne commite pas sans qu'on te le demande.
