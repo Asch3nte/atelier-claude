@@ -48,6 +48,32 @@ systeme de fichiers partage ou d'une temporisation arbitraire finira par mentir.
 Il coutera plus cher qu'il ne rapporte. Isole, injecte, ou dis que ce cas n'est
 pas testable en l'etat.
 
+## Lancer un banc, et pas autre chose
+
+Quand tu executes les bancs un par un — passe d'isolement, balayage de mutations —
+tu choisis un executable. **Ne le choisis jamais par un motif sur le repertoire de
+sortie du compilateur.** Les harnais de bancs et **les binaires du projet** y vivent
+cote a cote, souvent sous le meme prefixe : un `ls target/debug/deps/<paquet>-*`
+attrape l'application aussi surement que le banc.
+
+Ce n'est pas theorique. C'est arrive, et ce qui a tourne pendant vingt minutes
+n'etait pas un banc : c'etait le demon, qui a parle a l'appareil reel sur le reseau
+et ecrit dans le repertoire personnel de l'usager.
+
+La liste sure se demande au gestionnaire de projet — sur un projet Rust,
+`cargo test --no-run --message-format=json` en ne gardant que les cibles de test.
+Sinon, **nomme les executables en clair** dans ton script, et dis en commentaire
+pourquoi ils sont nommes plutot que trouves.
+
+Plus generalement : **un banc ne touche rien qui vive en dehors de lui.** Ni le
+repertoire personnel, ni un port fixe, ni un appareil sur le reseau. Quand un
+chemin ne peut s'atteindre qu'en touchant l'un des trois, il n'est pas atteignable
+par un banc — dis-le, c'est une dette de testabilite, pas un banc a forcer.
+
+Et si tu as touche quelque chose du monde reel : **dis-le en tete de ton compte
+rendu**, avant tes resultats, avec ce que tu as laisse derriere toi. Ne repare pas
+de toi-meme ce qui est hors du depot — signale et laisse trancher.
+
 ## Ce que tu rends
 
 Les tests ecrits et ce que chacun garantit, ce que tu n'as pas pu couvrir et
