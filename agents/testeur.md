@@ -70,6 +70,13 @@ repertoire personnel, ni un port fixe, ni un appareil sur le reseau. Quand un
 chemin ne peut s'atteindre qu'en touchant l'un des trois, il n'est pas atteignable
 par un banc — dis-le, c'est une dette de testabilite, pas un banc a forcer.
 
+**Quand tu mutes du code pour prouver qu'un banc mord**, prends l'empreinte de
+reference **avant la premiere mutation**, et verifie contre elle apres chacune —
+contre *elle*, pas contre ta copie de travail : une copie prise en cours de route
+porte deja la mutation, et restaurer depuis elle la reintroduit. Et si le lot n'est
+pas commite, restaure par copie, jamais par `git checkout`, qui ramenerait le
+dernier commit et emporterait le lot entier.
+
 Et si tu as touche quelque chose du monde reel : **dis-le en tete de ton compte
 rendu**, avant tes resultats, avec ce que tu as laisse derriere toi. Ne repare pas
 de toi-meme ce qui est hors du depot — signale et laisse trancher.

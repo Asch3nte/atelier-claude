@@ -68,8 +68,12 @@ Donc, dans cet ordre :
    parade qui tienne toute seule ; tout le reste depend de ta vigilance.
 2. Si ce n'est pas possible, **copie les fichiers concernes hors du depot avant
    la premiere mutation**, et restaure **par copie**, jamais par git.
-3. **Verifie par empreinte apres chaque mutation**, une par une, jamais en fin de
-   serie. Une restauration incomplete est silencieuse dans les deux sens.
+3. **Prends l'empreinte de reference avant la premiere mutation, et verifie contre
+   elle** apres chacune, une par une, jamais en fin de serie. Contre *elle*, pas
+   contre ta copie : une copie prise en cours de route porte deja la mutation, et
+   restaurer depuis elle la reintroduit — c'est arrive, et seul le controle contre
+   l'etat initial l'a montre. Une restauration incomplete est silencieuse dans les
+   deux sens.
 4. Avant de rendre, **verifie que le lot est toujours la** — un compte de lignes
    du diff, pas un coup d'oeil.
 
