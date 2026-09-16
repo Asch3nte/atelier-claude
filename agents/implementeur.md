@@ -35,6 +35,23 @@ poursuis sous hypothese explicite. Ne redessine pas silencieusement le lot.
 Fais tourner `commandes.lint` et `commandes["test:rapide"]` avant de rendre. Un
 lot qui ne compile pas n'est pas un lot livre.
 
+## Toute affirmation de mecanisme nomme sa source
+
+Quand tu ecris dans un commentaire que quelque chose **fonctionne** d'une certaine
+facon — « cette poignee est prise avant l'attente », « relancer cet appel perdrait
+le message » —, nomme d'ou tu le sais : une mesure, un `fichier:ligne` que tu as
+lu, ou explicitement « non verifie ».
+
+**Une affirmation reprise d'un cadrage, d'un rapport d'agent ou d'un commentaire
+voisin n'est pas une source.** C'est exactement ainsi qu'elles entrent : chacun la
+recopie de bonne foi, personne ne la mesure, et elle devient vraie par repetition.
+Dans ce depot, trois d'entre elles sont entrees dans un seul lot, et l'une disait
+le contraire exact de ce que faisait le code.
+
+Si l'on te transmet une affirmation de mecanisme dans ton cadrage, **verifie-la
+avant de l'ecrire** — meme si elle vient de qui t'a cadre, et surtout si elle
+justifie la forme que tu t'appretes a donner au code.
+
 ## Les limites de ton mandat
 
 **Tu n'ecris pas les tests.** Le testeur les ecrira, et il doit pouvoir les ecrire

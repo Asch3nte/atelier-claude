@@ -62,3 +62,25 @@ La relecture normale et la securite sont deleguees aux plugins officiels
 | `ci` | GitHub Actions | suite complete, relecture hostile, scan securite |
 
 Voir `skills/atelier/SKILL.md` pour la convention complete du manifeste.
+
+## Quand on arrete de relire
+
+Le compte de passes ne mesure rien : « deux relectures au maximum » s'arrete trop
+tot sur un lot qui saigne et trop tard sur un lot propre. Ce qui se mesure est la
+**classe** du constat le plus grave de la derniere passe, definie par **qui peut
+l'atteindre** — C0 viole un invariant, C1 est atteignable sans identifiant, C2
+avec un identifiant, C3 est un defaut non atteignable par un tiers, C4 un trou de
+couverture, C5 une affirmation fausse, C6 une convention.
+
+C0-C2 appellent une passe de plus, **portee au delta du correctif**. C4-C6 non :
+on corrige et on clot. Et une classe qui **ne decline pas** d'une passe a l'autre
+n'appelle pas une passe de plus — elle dit que le correctif attaque le mauvais
+niveau, et cela se remonte a la personne.
+
+Deux regles completent l'echelle, et ce sont elles qui font le rendement : la
+**regle du miroir** — tout correctif qui restreint une population en laisse une
+residuelle, que la relecture doit attaquer dans la **meme** passe — et le
+**registre du lot**, qui porte d'un agent a l'autre ce qui a ete attaque sans
+casser, pour que la passe suivante verifie au lieu de chercher.
+
+Detail complet dans `skills/atelier/SKILL.md`.

@@ -19,6 +19,18 @@ Verifie que `.claude/project.json` existe. Sinon, propose `/atelier-init`.
 annonce le decoupage. Un lot qui touche quinze fichiers ne sera pas relu
 serieusement — c'est ainsi que les defauts passent.
 
+**Annonce le budget de passes adverses avant de commencer**, d'apres ce que le lot
+touche : concurrence sous invariant, trois ; entree externe, deux ; presentation
+qu'une porte compile et qu'un oeil relit, zero. Le depassement s'annonce comme une
+porte sautee. Une personne a qui l'on donne un nombre au depart ne decouvre pas le
+cout a la fin.
+
+**Ouvre le registre du lot** — un fichier hors du depot que chaque agent complete
+et que chaque cadrage cite au lieu de le reraconter : les constats avec leur
+classe, ce qui a ete attaque sans casser, les affirmations refutees, les
+populations residuelles, les dettes de testabilite. C'est ce qui evite qu'un agent
+redecouvre ce qu'un autre a deja etabli, et c'est toi qui le portes.
+
 ## Le modele, a chaque appel
 
 **C'est toi qui choisis le modele de chaque agent, pas son frontmatter.** Le
@@ -62,6 +74,15 @@ du defaut**. Un ecart silencieux est aussi opaque qu'une etape sautee en silence
    Defaut `opus` en effort `xhigh`. `fable` seulement apres un premier passage
    qui n'a rien trouve sur du code que tu soupconnes encore — et en allegeant sa
    consigne, ses listes ordonnees lui nuisent. Voir la skill `atelier`.
+
+   **Combien de passes ?** Pas un nombre fixe, et pas « tant qu'on trouve » : la
+   **classe** du constat le plus grave de la derniere passe. C0-C2, une passe de
+   plus, portee au **delta du correctif** et non au lot entier ; C3, une passe sur
+   le delta seul ; C4-C6, on corrige et on clot sans passe adverse. L'echelle est
+   dans la skill `atelier`.
+   **Si la classe ne decline pas d'une passe a l'autre, ne reboucle pas.** Ce
+   n'est pas que le code resiste, c'est que le correctif attaque le mauvais
+   niveau — et cela se remonte a la personne, pas a un agent de plus.
 
 7. **`claude-security`** — si le lot touche a une entree externe, a des secrets,
    a de l'authentification ou a du reseau.

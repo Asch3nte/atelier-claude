@@ -192,6 +192,77 @@ relit, non.
 
 Sauter une etape est un choix a annoncer, pas un oubli a constater apres coup.
 
+## L'echelle de consequence, et quand on arrete
+
+Le compte de passes ne mesure rien. « Une relecture, deux au maximum » s'arrete
+trop tot sur un lot qui saigne et trop tard sur un lot propre, parce qu'il compte
+les passes au lieu de regarder ce qu'elles trouvent.
+
+**Ce qui se mesure, c'est la classe de ce qu'on trouve, et elle se definit par qui
+peut l'atteindre** — pas par la gravite ressentie, qui ne se compare pas d'un
+agent a l'autre.
+
+| Classe | Ce que c'est |
+|---|---|
+| **C0** | viole un invariant du manifeste |
+| **C1** | atteignable par un tiers **sans identifiant** |
+| **C2** | atteignable avec un identifiant ou un privilege |
+| **C3** | defaut de correction non atteignable par un tiers — mauvais compte, mauvais code de sortie |
+| **C4** | trou de couverture : la production est juste, la garde manque |
+| **C5** | affirmation fausse — prose de mecanisme, nom de banc qui promet plus qu'il ne prouve |
+| **C6** | convention, style, nommage |
+
+Chaque constat sort **avec sa classe**, et la classe se justifie par un chemin
+d'atteinte, jamais par un adjectif.
+
+### La regle d'arret
+
+Elle porte sur la classe du constat le plus grave de la **derniere** passe :
+
+- **C0-C2** → une passe adverse de plus est **obligatoire**, portee au delta du
+  correctif et non au lot entier ;
+- **C3** → une passe de plus, delta seul ;
+- **C4-C6** → on corrige, et on clot. **Aucune passe adverse.**
+
+### Une echelle qui ne decline pas est un signal d'erreur, pas de recidive
+
+C'est ce que « maximum N passes » rate entierement. Si la passe suivante rend la
+**meme classe** que la precedente, cela ne veut pas dire « continue » : cela veut
+dire que **le correctif attaque le mauvais niveau**. La reponse est de remonter a
+la personne, pas de reboucler. Le bouclage a classe constante est le mode d'echec
+couteux de ce mode de travail — il ressemble a de la rigueur et n'en est pas.
+
+### Le budget de passes s'annonce avant, pas apres
+
+L'orchestrateur declare, **avant de commencer**, ce que le lot vaut en passes
+adverses, d'apres ce qu'il touche : concurrence sous invariant, trois ; entree
+externe, deux ; presentation qu'une porte compile et qu'un oeil relit, zero. Le
+depassement s'annonce a la personne, exactement comme une porte sautee.
+
+Une personne a qui l'on donne un nombre au depart ne decouvre pas le cout a la
+fin. C'est la seule facon de rendre un desaccord sur le budget possible **avant**
+qu'il soit depense.
+
+## Le registre du lot
+
+Un lot conduit par plusieurs agents perd ce que chacun a trouve, sauf si
+l'orchestrateur le reporte a la main dans chaque cadrage. Il le fait mal, et il
+est le seul a le porter.
+
+**Un fichier par lot, hors du depot, que chaque agent complete et que chaque
+cadrage cite au lieu de le reraconter.** Il porte :
+
+- les constats, **avec leur classe** ;
+- **ce qui a ete attaque sans casser** — c'est ce qui autorise la passe suivante a
+  ne pas y revenir, et c'est la moitie du rendement d'une relecture ;
+- les affirmations refutees, avec leur mesure ;
+- les **populations residuelles** laissees par chaque correctif ;
+- les dettes de testabilite, et les bancs vacants connus.
+
+Cout : une lecture de fichier. Ce qu'il achete : aucun agent ne redecouvre, aucun
+ne reattaque ce qui a deja tenu, et une passe qui aurait du chercher se contente
+de verifier. C'est le levier qui rend une passe plus riche **sans l'allonger**.
+
 ## Le cout d'un chantier, et ou il se trouve
 
 Un lot conduit par l'atelier coute entre 100 000 et 200 000 jetons par agent.

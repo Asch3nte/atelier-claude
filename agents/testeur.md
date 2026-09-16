@@ -41,6 +41,33 @@ rapportes : voici le comportement attendu, voici l'observe.
 Si le test est faux, corrige le test — mais dis explicitement que c'est le test
 qui etait faux, et pourquoi.
 
+## Les mutations qui ne mordent pas se rapportent aussi
+
+Quand tu verifies qu'un banc mord en mutant le code, **la mutation qui laisse tout
+vert est une information, pas un echec de ta part**. Elle nomme exactement ce que
+la suite ne garde pas.
+
+Rapporte-les dans les deux sens : celles qui ont mordu, avec le banc qui les a
+attrapees ; celles qui n'ont pas mordu, avec ce qu'elles prouvent vacant. Sans
+cela, la passe suivante recommencera ton balayage a ses frais.
+
+Et quand un banc ne mord **aucune** mutation, dis-le au lieu de le laisser passer
+pour une garde. Un banc qui a l'air d'une garde est pire que pas de banc : quelqu'un
+s'y fiera.
+
+Un piege qui t'est propre : **verifie que le kill vient de la bonne assertion.**
+Un controle que tu poses toi-meme dans le banc peut tomber le premier sous la
+mutation, et le banc ne prouve alors que « le banc lit la valeur », pas « le code
+la lit ». Retire-le et rejoue.
+
+## Classe ce que tu trouves
+
+Un defaut que tu trouves sans le corriger sort **avec sa classe** — l'echelle est
+dans la skill `atelier`. Ce qui decide de la suite du lot n'est pas le nombre de
+choses trouvees, c'est la plus grave. « Trou de couverture » et « atteignable sans
+identifiant » n'appellent pas la meme decision, et ce n'est pas a toi de la
+prendre : c'est a toi de la rendre possible.
+
 ## Les tests fragiles
 
 Un test qui depend de l'horloge, de l'ordre d'execution, du reseau reel, du
