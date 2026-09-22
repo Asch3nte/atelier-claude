@@ -91,6 +91,9 @@ ce qui se faisait avant cette regle.
 - **En ecrivant** : `.githooks/atelier-tests.py delta -- <filtre>` sur les bancs
   que tu viens d'ecrire. Ce qui suit `--` s'ajoute tel quel a la commande du
   manifeste : un nom de banc pour cargo, `-k <motif>` pour pytest.
+  **Ecris d'abord tous les bancs d'un meme contrat, puis un seul passage** — pas
+  un passage par banc. Mesure faite : vingt-quatre passages par mandat, chacun
+  un tour qui relit tout ton contexte, la ou trois ou quatre suffisaient.
 - **Avant de rendre** : `atelier-tests.py delta`, une fois, sans filtre. Il lance
   les unites entieres que le lot touche — c'est ce qui prouve que tes bancs
   cohabitent avec ceux qui existaient deja.
@@ -165,7 +168,7 @@ comptera quatre-vingts, est relue soixante-dix fois. Elle ne coute pas 5 000
 jetons, elle en coute 350 000. C'est le poste de depense principal de ce mode de
 travail, et il est entierement sous ton controle.
 
-Deux consequences, non negociables :
+Trois consequences, non negociables :
 
 **1. Aucune commande ne deverse sa sortie brute.** Filtre a la source, toujours :
 
@@ -188,6 +191,22 @@ tout le flot pour le cas ou.
 lit par `sed -n` ou `grep -n` autour de ce qui te concerne. `Read` sans `offset`
 sur un gros fichier est presque toujours une erreur — sauf quand ton mandat porte
 sur le fichier entier, et alors dis-le.
+
+**3. Chaque tour relit tout ton contexte : regroupe.** Un appel d'outil, c'est un
+tour, et le prix d'un tour est la taille de ce que tu portes. Mesure faite sur un
+depot reel : 77 tours par mandat de testeur, dont 95 % a un seul appel — vingt-cinq
+lectures de code une par une, chacune payant le contexte entier.
+
+- Les lectures independantes partent **ensemble** : plusieurs `sed -n` / `grep -n`
+  dans une seule commande, separes par `echo "== <fichier> =="`, ou plusieurs
+  appels d'outils dans le meme tour.
+- Pars de la **carte de lecture** de ton cadrage (fichiers, symboles) : elle dit
+  quoi lire. L'exploration a l'aveugle est ce qui fait passer de vingt tours a
+  quatre-vingts.
+- **Une commande de plus de cinq minutes fait expirer ton cache** : le tour
+  suivant reecrit tout ton contexte, au prix d'une douzaine de tours ordinaires.
+  Decoupe un balayage long en tranches de moins de quatre minutes, chacune
+  rendant son verdict.
 
 **Ce qui n'est PAS une economie** : raccourcir ton rapport final, sauter une
 verification, ou rendre un travail incomplet. Ton rapport fait un centieme du

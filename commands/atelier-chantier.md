@@ -34,6 +34,9 @@ et que chaque cadrage cite au lieu de le reraconter : les constats avec leur
 classe, ce qui a ete attaque sans casser, les affirmations refutees, les
 populations residuelles, les dettes de testabilite. C'est ce qui evite qu'un agent
 redecouvre ce qu'un autre a deja etabli, et c'est toi qui le portes.
+Il porte aussi la **carte de lecture** : fichiers et symboles du lot, une ligne
+de role chacun. Chaque cadrage la cite — c'est ce qui fait qu'un agent lit
+vingt fois au lieu d'explorer quatre-vingts.
 
 ## Le modele, a chaque appel
 
@@ -74,6 +77,10 @@ du defaut**. Un ecart silencieux est aussi opaque qu'une etape sautee en silence
    suffisent, et le compte rendu le dit. Sinon `pr-review-toolkit:code-reviewer`, et
    `pr-review-toolkit:silent-failure-hunter` si le lot touche a de la gestion
    d'erreur.
+   Defaut `sonnet` : ce qu'elle manque, la relecture hostile qui suit est la pour
+   le trouver — c'est exactement le cas « quelque chose le rattrape ». Mesure :
+   ~0,9 $ l'appel contre ~1,7 $ en `opus`, pour une relecture qui n'est pas la
+   derniere ligne de defense. `opus` quand aucune passe hostile ne suivra.
 
 6. **`relecteur-hostile`** — apres la relecture normale, jamais avant : il
    cherche ce qu'elle a manque. **Au niveau 2 du triage seulement**, dans le
@@ -95,9 +102,10 @@ du defaut**. Un ecart silencieux est aussi opaque qu'une etape sautee en silence
 7. **`claude-security`** — si le lot touche a une entree externe, a des secrets,
    a de l'authentification ou a du reseau.
 
-8. **`scribe`** — met `RESTE_A_FAIRE.md` a jour. Une entree ne se raye qu'une
-   fois le travail termine, valide **et** fusionne — donc pas encore ici si le
-   lot n'est pas merge.
+8. **`scribe`** — met `RESTE_A_FAIRE.md` a jour. Une entree ne s'archive
+   qu'une fois le travail termine, valide **et** fusionne — donc pas encore ici
+   si le lot n'est pas merge. Archiver, c'est la sortir du fichier actif vers
+   `RESTE_A_FAIRE.archive.md`, par ajout seul ; l'archive ne se relit pas.
    Defaut `sonnet`. Monte a `opus` quand trancher ce qui est reellement fait
    demande de **lire le code** — un lot dont tu ne sais pas dire toi-meme ce qui
    a fusionne.
@@ -116,6 +124,32 @@ du defaut**. Un ecart silencieux est aussi opaque qu'une etape sautee en silence
 
 9. **Commit** — seulement si les portes passent et si les relectures n'ont rien
    laisse d'ouvert. Ne commite pas sans qu'on te le demande.
+
+## Relancer un agent, ou en ouvrir un neuf
+
+**Par defaut, un agent neuf.** Un agent qui a rendu son rapport porte tout son
+mandat dans son contexte ; le relancer, c'est repayer ce contexte a chaque tour
+de la suite — et, passe cinq minutes, le reecrire en entier d'abord. Mesure faite :
+une relance de testeur coutait plus que son premier mandat entier.
+
+Relance (`SendMessage`) seulement si les trois tiennent : **moins de cinq minutes**
+depuis son rapport, une suite **courte** — une dizaine de tours —, et le **meme**
+travail. Jamais pour un lot nouveau, jamais pour « tester les correctifs de la
+relecture » des heures plus tard : agent neuf, registre a jour, carte de lecture.
+
+## Ce que tu ne fais pas toi-meme
+
+Ton contexte est le plus gros du chantier, donc chacun de tes tours est le plus
+cher. Mesure faite : des orchestrateurs ont lance eux-memes des dizaines de
+passages de tests, de portes et de lectures de code, chacun au prix de tout leur
+contexte.
+
+- **Portes et tests : `qa-runner`, toujours** — y compris pour verifier le vert
+  qu'annonce un agent. C'est son mandat, en `haiku` : un passage complet y coute
+  moins qu'un seul de tes tours.
+- **Tu localises, tu ne lis pas** : `grep -n`, `git diff --stat`, `git log
+  --oneline` suffisent a cadrer. Juger un corps de fonction revient a un agent.
+- **Un rapport se lit une fois** ; ce qui en compte va au registre.
 
 ## La suite complete est un jalon
 
@@ -142,3 +176,10 @@ n'existe que sur le papier.
 Ce qui a ete fait, ce que chaque relecture a trouve, **ce qui reste ouvert**, et
 toute etape que tu as sautee avec sa raison. Une etape sautee en silence est le
 seul vrai echec de ce pipeline.
+
+**Et quand le lot est fusionne, termine par l'invitation a ouvrir une session
+neuve (`/clear`) pour le lot suivant.** Tout ce qui doit survivre est dans le suivi
+et le registre ; le reste du contexte, le lot suivant le paierait a chaque tour.
+Mesure faite : des sessions portees sur plusieurs lots ont atteint 963k de
+contexte, et chaque retour apres une pause d'une heure y coutait plus de 4 $
+avant le moindre travail.

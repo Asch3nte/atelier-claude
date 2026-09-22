@@ -44,8 +44,24 @@ def main():
         if not fichier_suivi:
             return
 
+        # Une entree rayee n'a rien a faire dans le fichier actif : elle part a
+        # l'archive, par ajout seul. Compte mecanique, sans lire l'archive.
+        messages = []
+        try:
+            with open(os.path.join(racine, fichier_suivi), encoding="utf-8") as f:
+                rayees = sum(1 for l in f if l.startswith("- ") and "~~" in l)
+        except OSError:
+            rayees = 0
+        if rayees:
+            archive = fichier_suivi[:-3] + ".archive.md"
+            messages.append(
+                f"{rayees} entree(s) rayee(s) encore dans {fichier_suivi} : "
+                f"elles vont dans {archive}, par ajout seul (agent scribe).")
+
         statut = git("status", "--porcelain", cwd=racine)
         if not statut.strip():
+            if messages:
+                print(json.dumps({"systemMessage": "atelier — " + " ".join(messages)}))
             return
 
         code_modifie, suivi_touche = [], False
@@ -64,11 +80,13 @@ def main():
             apercu = ", ".join(code_modifie[:3])
             if len(code_modifie) > 3:
                 apercu += f" (+{len(code_modifie) - 3})"
-            print(json.dumps({"systemMessage":
-                f"atelier — {len(code_modifie)} fichier(s) de code modifie(s) "
+            messages.insert(0,
+                f"{len(code_modifie)} fichier(s) de code modifie(s) "
                 f"sans mise a jour de {fichier_suivi} : {apercu}. "
                 f"Si un chantier a avance, change d'etat ou s'est termine, "
-                f"le suivi doit le refleter (agent scribe)."}))
+                f"le suivi doit le refleter (agent scribe).")
+        if messages:
+            print(json.dumps({"systemMessage": "atelier — " + " ".join(messages)}))
     except Exception:
         pass  # un rappel ne doit jamais gener le travail
 

@@ -70,6 +70,20 @@ manifeste. La suite complete est un jalon, au `pre-push` et en CI.
 
 Voir `skills/atelier/SKILL.md` pour la convention complete du manifeste.
 
+## Ou part le cout
+
+Mesure sur douze sessions d'un depot reel : le prix d'un travail est **tours ×
+taille du contexte**, pas la taille des rapports. Les trois postes qui comptaient :
+les **agents relances** apres leur rapport (30 %), l'**orchestrateur** qui
+travaillait lui-meme et portait plusieurs lots dans une session (39 %), et les
+**lectures une par une** des agents. Les regles qui en decoulent — agent neuf
+plutot que relance, une session par lot, lectures regroupees, carte de lecture
+au registre, suivi actif sans l'historique — sont dans `skills/atelier/SKILL.md`.
+
+Le suivi ne garde que l'ouvert : ce qui est fait et fusionne part dans
+`RESTE_A_FAIRE.archive.md`, **par ajout seul**, et l'archive ne se relit pas par
+defaut. Le hook `Stop` rappelle les entrees rayees restees dans le fichier actif.
+
 ## Quand on arrete de relire
 
 Le compte de passes ne mesure rien : « deux relectures au maximum » s'arrete trop
