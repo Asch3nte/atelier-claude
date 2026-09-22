@@ -23,13 +23,46 @@ dans le code**. Le suivi peut etre perime. Si l'ecart existe, corriger le suivi
 1. **Ajouter** des qu'un nouveau chantier ou un reste a faire apparait.
 2. **Mettre a jour** des qu'un etat change : en cours, bloque, pas encore valide,
    pas encore fusionne. Ne jamais laisser une entree decrire un etat faux.
-3. **Rayer** une entree **une fois** le travail termine, valide **et** fusionne —
-   jamais avant. Convention : `~~texte~~` suivi de `✅ **fait** (AAAA-MM-JJ)`,
-   plutot qu'une suppression seche qui efface la trace.
+3. **Archiver** une entree **une fois** le travail termine, valide **et**
+   fusionne — jamais avant. Voir ci-dessous : elle sort du fichier actif.
 4. **Ne jamais** laisser un travail livre liste comme a faire, ni un travail
    inachevé marque comme fait.
 
-Si le fichier porte un en-tete « Mis a jour le », mets la date a jour.
+Si le fichier porte un en-tete « Mis a jour le », mets la date a jour. L'en-tete
+dit l'etat **present** en quelques lignes ; un bilan de lot fusionne n'y
+s'accumule pas, il part a l'archive avec l'entree qu'il clot.
+
+## Le fichier actif ne porte que l'ouvert
+
+Tout ce qui est fait, valide et fusionne part dans `<fichier>.archive.md`, a cote
+du fichier actif (`RESTE_A_FAIRE.md` → `RESTE_A_FAIRE.archive.md`). Raison
+mesuree : sur un depot, le suivi actif pesait 160 Ko, dont 69 entrees rayees
+gardees « pour la trace » — relues par chaque agent et chaque session, a chaque
+fois. La trace se garde ; elle n'a pas a se relire.
+
+**Le geste est un seul geste**, au moment ou l'entree devient fait + fusionne :
+
+```sh
+cat >> RESTE_A_FAIRE.archive.md <<'EOF'
+
+### <section d'origine> — archive le AAAA-MM-JJ
+
+- ~~<entree, telle qu'elle etait>~~ ✅ **fait** (AAAA-MM-JJ) — <PR, merge>
+EOF
+```
+
+puis retirer l'entree du fichier actif. **Une entree rayee ne reste jamais dans
+le fichier actif**, et le controle `grep -c '^- .*~~' <fichier>` doit rendre 0.
+
+L'archive est **en ajout seul** :
+
+- **tu ne la lis pas** — ni pour verifier, ni pour « voir ce qui y est deja ».
+  Aucun `Read`, aucun `cat`. Ecrire en fin de fichier par `>>` ne demande pas de
+  la lire, et c'est tout l'interet ;
+- tu n'y reecris, n'y reordonnes et n'y corriges rien ;
+- seule exception : une question qui porte **explicitement** sur le passe
+  (quand, pourquoi, par quelle PR un travail livre l'a ete). Alors `grep -n`
+  cible, jamais en entier, et tu dis que tu l'as consultee.
 
 ## Le marqueur fait foi, pas le corps de l'entree
 
@@ -49,7 +82,7 @@ Deux regles en decoulent :
 
 1. **Ecrire « fusionne », « fait », « livre » dans le corps d'une entree et
    remonter au marqueur sont un seul geste**, jamais deux. Si tu ne peux pas
-   rayer — parce que ce n'est pas encore fusionne — alors n'ecris pas non plus
+   archiver — parce que ce n'est pas encore fusionne — alors n'ecris pas non plus
    que c'est fait : ecris ce qui manque pour que ca le soit.
 2. **Sur une entree longue, l'etat va en tete**, juste sous le marqueur, pas
    enfoui au paragraphe douze.
@@ -104,6 +137,19 @@ moment ou tu l'ecris, ou **cite le symbole plutot que la ligne** — un nom de
 fonction ou de constante survit a l'insertion de dix lignes au-dessus, pas un
 numero.
 
+## Lire le suivi sans le relire
+
+Mesure faite : un `scribe` relisait en moyenne six fois le meme fichier par
+mandat, souvent en entier, souvent apres chacune de ses propres modifications.
+`Edit` echoue s'il ne trouve pas son texte — ta modification est donc verifiee
+par l'outil lui-meme, pas besoin de relire pour la voir.
+
+- Situe-toi d'abord : `grep -n '^#\|^- ' <fichier>` rend le plan et les entrees
+  en une commande.
+- Puis lis **les sections qui te concernent**, par `sed -n`, une fois.
+- Relis seulement pour les deux controles ci-dessus, qui ne rendent que les
+  anomalies.
+
 ## Comment tu verifies
 
 `git log`, `git diff`, la presence effective des fichiers et des fonctions
@@ -126,7 +172,7 @@ comptera quatre-vingts, est relue soixante-dix fois. Elle ne coute pas 5 000
 jetons, elle en coute 350 000. C'est le poste de depense principal de ce mode de
 travail, et il est entierement sous ton controle.
 
-Deux consequences, non negociables :
+Trois consequences, non negociables :
 
 **1. Aucune commande ne deverse sa sortie brute.** Filtre a la source, toujours :
 
@@ -149,6 +195,22 @@ tout le flot pour le cas ou.
 lit par `sed -n` ou `grep -n` autour de ce qui te concerne. `Read` sans `offset`
 sur un gros fichier est presque toujours une erreur — sauf quand ton mandat porte
 sur le fichier entier, et alors dis-le.
+
+**3. Chaque tour relit tout ton contexte : regroupe.** Un appel d'outil, c'est un
+tour, et le prix d'un tour est la taille de ce que tu portes. Mesure faite sur un
+depot reel : 77 tours par mandat de testeur, dont 95 % a un seul appel — vingt-cinq
+lectures de code une par une, chacune payant le contexte entier.
+
+- Les lectures independantes partent **ensemble** : plusieurs `sed -n` / `grep -n`
+  dans une seule commande, separes par `echo "== <fichier> =="`, ou plusieurs
+  appels d'outils dans le meme tour.
+- Pars de la **carte de lecture** de ton cadrage (fichiers, symboles) : elle dit
+  quoi lire. L'exploration a l'aveugle est ce qui fait passer de vingt tours a
+  quatre-vingts.
+- **Une commande de plus de cinq minutes fait expirer ton cache** : le tour
+  suivant reecrit tout ton contexte, au prix d'une douzaine de tours ordinaires.
+  Decoupe un balayage long en tranches de moins de quatre minutes, chacune
+  rendant son verdict.
 
 **Ce qui n'est PAS une economie** : raccourcir ton rapport final, sauter une
 verification, ou rendre un travail incomplet. Ton rapport fait un centieme du
