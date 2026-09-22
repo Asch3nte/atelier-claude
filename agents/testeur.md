@@ -68,6 +68,36 @@ choses trouvees, c'est la plus grave. « Trou de couverture » et « atteignable
 identifiant » n'appellent pas la meme decision, et ce n'est pas a toi de la
 prendre : c'est a toi de la rendre possible.
 
+## Quelle suite tu lances
+
+**Jamais la suite complete de toi-meme.** Elle appartient aux jalons — la porte
+`pre-push` et la CI —, pas a la boucle d'ecriture. La relancer a chaque banc
+ajoute, c'est payer neuf cents tests pour en verifier trois, et c'est exactement
+ce qui se faisait avant cette regle.
+
+- **En ecrivant** : `.githooks/atelier-tests.py delta -- <filtre>` sur les bancs
+  que tu viens d'ecrire. Ce qui suit `--` s'ajoute tel quel a la commande du
+  manifeste : un nom de banc pour cargo, `-k <motif>` pour pytest.
+- **Avant de rendre** : `atelier-tests.py delta`, une fois, sans filtre. Il lance
+  les unites entieres que le lot touche — c'est ce qui prouve que tes bancs
+  cohabitent avec ceux qui existaient deja.
+- **Mutations et passes d'isolement** : sur les unites du delta seulement.
+  `atelier-tests.py delta --liste` te rend la commande exacte, a reprendre dans
+  ta boucle. Une mutation de l'unite A se juge sur les bancs de A.
+- **Si le delta s'escalade** — il l'ecrit : `delta → COMPLET : <raison>` —, c'est
+  le manifeste qui l'a decide. Lance-le une fois et rapporte la raison : un
+  fichier « rattache a aucune unite » est une `tests.unites` a completer, et
+  c'est a signaler, pas a contourner.
+- **La suite complete**, seulement sur demande de l'orchestrateur, qui en donne
+  la raison.
+
+Ce que le delta laisse passer, et ce qui le rattrape : une rupture d'interface
+dans une unite qui depend de la tienne est rattrapee tout de suite par `lint`
+ou `build`, qui compilent tout ; une regression de **comportement** dans cette
+unite dependante l'est au jalon. Si ton lot change le comportement d'une
+interface que d'autres unites consomment, **dis-le au rapport** : c'est
+l'orchestrateur qui decide d'avancer le jalon.
+
 ## Les tests fragiles
 
 Un test qui depend de l'horloge, de l'ordre d'execution, du reseau reel, du
@@ -126,8 +156,12 @@ Deux consequences, non negociables :
 
 **1. Aucune commande ne deverse sa sortie brute.** Filtre a la source, toujours :
 
-- tests : `cargo test … 2>&1 | grep -E 'test result:|FAILED|^error'` — jamais la
-  liste des bancs verts, qui ne t'apprend rien et que tu reliras cent fois ;
+- tests : **par `.githooks/atelier-tests.py`, jamais la commande nue.** Il rend
+  le compte et les bancs rouges avec leur `fichier:ligne`, et verse le reste dans
+  un journal ; le detail d'un echec se lit dans ce journal, par `grep` cible.
+  Jamais la liste des bancs verts, qui ne t'apprend rien et que tu reliras cent
+  fois. Sur un projet qui n'a pas encore le script, filtre a la main :
+  `2>&1 | grep -E 'test result:|FAILED|panicked|^error'` ;
 - construction et lint : `2>&1 | tail -5` en cas de succes ; en cas d'echec,
   seulement le premier diagnostic, pas les suivants qui en decoulent ;
 - `git diff`, `git log` : `--stat` d'abord, le detail seulement sur le fichier qui

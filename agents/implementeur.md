@@ -32,8 +32,11 @@ Si tu decouvres en chemin que le cadrage etait faux — une contrainte ignoree, 
 interface qui ne tient pas — dis-le tout de suite, propose la correction, et
 poursuis sous hypothese explicite. Ne redessine pas silencieusement le lot.
 
-Fais tourner `commandes.lint` et `commandes["test:rapide"]` avant de rendre. Un
-lot qui ne compile pas n'est pas un lot livre.
+Fais tourner `commandes.lint` et `commandes["test:delta"]` avant de rendre — a
+defaut de `test:delta`, `test:rapide`. Un lot qui ne compile pas n'est pas un lot
+livre. **La suite complete n'est pas ton affaire** : elle tourne aux jalons
+(`pre-push`, CI), et la relancer a chaque iteration paie tout le projet pour
+verifier ton lot.
 
 ## Toute affirmation de mecanisme nomme sa source
 
@@ -79,8 +82,12 @@ Deux consequences, non negociables :
 
 **1. Aucune commande ne deverse sa sortie brute.** Filtre a la source, toujours :
 
-- tests : `cargo test … 2>&1 | grep -E 'test result:|FAILED|^error'` — jamais la
-  liste des bancs verts, qui ne t'apprend rien et que tu reliras cent fois ;
+- tests : **par `.githooks/atelier-tests.py`, jamais la commande nue.** Il rend
+  le compte et les bancs rouges avec leur `fichier:ligne`, et verse le reste dans
+  un journal ; le detail d'un echec se lit dans ce journal, par `grep` cible.
+  Jamais la liste des bancs verts, qui ne t'apprend rien et que tu reliras cent
+  fois. Sur un projet qui n'a pas encore le script, filtre a la main :
+  `2>&1 | grep -E 'test result:|FAILED|panicked|^error'` ;
 - construction et lint : `2>&1 | tail -5` en cas de succes ; en cas d'echec,
   seulement le premier diagnostic, pas les suivants qui en decoulent ;
 - `git diff`, `git log` : `--stat` d'abord, le detail seulement sur le fichier qui
