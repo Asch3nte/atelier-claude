@@ -7,15 +7,24 @@
     "format": "",
     "format:check": "",
     "lint": "",
-    "test:rapide": "",
-    "test": "",
+    "test:delta": "python3 .githooks/atelier-tests.py delta",
+    "test": "python3 .githooks/atelier-tests.py complet",
     "build": ""
   },
   "portes": {
     "installation": ["install"],
-    "pre-commit": ["format:check", "lint", "test:rapide"],
+    "pre-commit": ["format:check", "lint", "test:delta"],
     "pre-push": ["test"],
     "ci": ["format:check", "lint", "test"]
+  },
+  "tests": {
+    "complet": "",
+    "delta": "",
+    "sortie": "generique",
+    "branche_principale": "main",
+    "unites": {},
+    "tout_si": [],
+    "ignorer": ["*.md", "docs/", ".claude/", ".githooks/", ".github/"]
   },
   "domaine": "docs/DOMAINE.md",
   "invariants": []

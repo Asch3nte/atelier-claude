@@ -61,6 +61,8 @@ du defaut**. Un ecart silencieux est aussi opaque qu'une etape sautee en silence
 
 4. **`qa-runner`** — porte `pre-commit`. Si elle echoue, retour a l'etape 2 avec
    les faits. Ne passe pas a la relecture sur du code qui ne compile pas.
+   Ses tests sont ceux du **delta** : les unites que le lot touche, pas le
+   projet. La suite complete est un **jalon** — voir plus bas.
    Defaut `haiku`, et il n'y a pas de raison d'en changer : il execute des
    commandes du manifeste et recopie des sorties.
 
@@ -108,6 +110,26 @@ du defaut**. Un ecart silencieux est aussi opaque qu'une etape sautee en silence
 
 9. **Commit** — seulement si les portes passent et si les relectures n'ont rien
    laisse d'ouvert. Ne commite pas sans qu'on te le demande.
+
+## La suite complete est un jalon
+
+Dans la boucle — implementeur, testeur, porte `pre-commit` —, on ne lance que le
+**delta** : les unites que le lot touche, par `atelier-tests.py delta`. La suite
+complete tourne a la porte `pre-push` et en CI, donc **une fois par lot pousse**,
+pas une fois par iteration. Ne la demande pas a un agent « pour etre sur » :
+c'est le reflexe que cette regle retire, et le `pre-push` la lancera de toute
+facon.
+
+Demande-la avant le push dans deux cas seulement, et dis pourquoi :
+
+- le testeur signale que le lot change le **comportement** d'une interface que
+  d'autres unites consomment — une rupture de signature, `lint` l'a deja
+  attrapee ; un changement de sens, seuls les bancs des consommateurs le voient ;
+- tu t'appretes a conduire plusieurs lots empiles sans pousser entre eux.
+
+Si le delta s'escalade tout seul en `COMPLET` a chaque lot, c'est que
+`tests.unites` du manifeste est incomplete : fais-la completer, sinon l'economie
+n'existe que sur le papier.
 
 ## Ce qui compte dans ton compte rendu
 

@@ -20,7 +20,10 @@ Les gabarits sont dans `${CLAUDE_PLUGIN_ROOT}/modeles/`.
 - Sans argument, amorce le depot courant.
 - Si `.claude/project.json` existe deja : **ne recouvre rien**. Affiche le
   manifeste actuel, dis ce qui manque par rapport aux gabarits, et propose des
-  ajouts cible par cible.
+  ajouts cible par cible. Un manifeste sans section `tests` se migre ainsi :
+  la commande actuelle de `commandes.test` devient `tests.complet`, et
+  `commandes.test` passe par `atelier-tests.py complet` ; `test:delta` remplace
+  `test:rapide` dans la porte `pre-commit`.
 
 `git init` si le dossier n'est pas encore un depot.
 
@@ -40,6 +43,27 @@ silence, parce que tout le reste de l'atelier lui fera confiance aveuglement.
 Laisse vide toute cle dont tu ne connais pas la commande, et **retire-la des
 portes** — une porte qui reference une cle absente bloque volontairement.
 
+**Remplis la section `tests`** — c'est elle qui decide de ce que coute chaque
+iteration d'un lot (convention dans la skill, « Les tests ») :
+
+- `complet` : la commande nue de toute la suite. Sur cargo, ajoute
+  `--no-fail-fast` : sans lui, le premier binaire rouge masque tous les autres.
+- `sortie` : `cargo`, `pytest`, `go`, sinon `generique`.
+- `unites` : la carte chemin → cible, **derivee du projet, pas devinee**.
+  Rust : `cargo metadata --format-version 1 --no-deps`, un paquet par
+  repertoire, cible `-p <nom>`. Python : un paquet source vers son repertoire de
+  tests. JS/TS : si le lanceur sait trouver seul les tests lies
+  (`jest --findRelatedTests`, `vitest related`), mets `{fichiers}` dans `delta`
+  et une seule unite `""` → `""`. Un repertoire sans tests se declare `null`.
+- `tout_si` : ce qui touche tout le monde — manifestes de dependances, verrous,
+  configuration commune de compilation.
+- `delta` : le gabarit, par exemple `cargo test --no-fail-fast {cibles}`.
+
+Puis verifie la carte : `python3 .githooks/atelier-tests.py delta --liste` apres
+avoir touche un fichier de chaque unite. **Un fichier « rattache a aucune
+unite » fait basculer tout delta en suite complete** : une carte trouee annule
+l'economie sans le dire ailleurs que la.
+
 Demande aussi les `invariants` connus : les contraintes non negociables du
 projet. S'il n'y en a pas encore, laisse la liste vide, elle se remplira.
 
@@ -51,6 +75,7 @@ Depuis `${CLAUDE_PLUGIN_ROOT}/modeles/` :
 |---|---|
 | `project.json` | `.claude/project.json` (rempli a l'etape 2) |
 | `atelier-gate.sh` | `.githooks/atelier-gate.sh` (executable) |
+| `atelier-tests.py` | `.githooks/atelier-tests.py` (executable) |
 | `githooks/pre-commit` | `.githooks/pre-commit` (executable) |
 | `githooks/pre-push` | `.githooks/pre-push` (executable) |
 | `github-workflows/ci.yml` | `.github/workflows/ci.yml` |
@@ -91,7 +116,9 @@ molle et l'autre ferme, se lisent comme une seule regle molle.
 
 ## 5. Verifier avant de livrer
 
-Fais reellement tourner `./.githooks/atelier-gate.sh pre-commit`. S'il echoue
+Fais reellement tourner `./.githooks/atelier-gate.sh pre-commit`, puis
+`python3 .githooks/atelier-tests.py complet` une fois : si la premiere ligne dit
+« compte non reconnu », la `sortie` choisie ne lit pas ce lanceur — corrige-la. S'il echoue
 parce que le projet est vide, c'est normal — dis-le. S'il echoue parce qu'une
 commande du manifeste est fausse, **corrige le manifeste maintenant** : c'est le
 seul moment ou l'erreur est bon marche.

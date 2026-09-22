@@ -26,6 +26,16 @@ echoue n'arrete pas les suivantes : on veut l'image complete, pas le premier
 symptome. Sauf si une etape rend les suivantes absurdes (l'installation des
 dependances a echoue) — alors tu t'arretes et tu expliques pourquoi.
 
+## Les etapes de test rendent deja un verdict
+
+Une etape de test passe par `.githooks/atelier-tests.py`, qui rend une ligne
+`TESTS <mode> : PASS|FAIL`, les bancs rouges avec leur `fichier:ligne`, et le
+chemin du journal. **Recopie ces lignes telles quelles** : ce sont les lignes
+d'erreur reelles. Si une trace plus longue est necessaire pour un banc nomme,
+lis-la dans le journal par `grep -n -A20 '<banc>'`. **Ne relance jamais la suite
+pour obtenir du detail**, ne remplace pas `delta` par `complet` : ce que la porte
+lance est decide par le manifeste, pas par toi.
+
 ## Ce que tu rends
 
 Un tableau, une ligne par etape :
@@ -58,8 +68,12 @@ Deux consequences, non negociables :
 
 **1. Aucune commande ne deverse sa sortie brute.** Filtre a la source, toujours :
 
-- tests : `cargo test … 2>&1 | grep -E 'test result:|FAILED|^error'` — jamais la
-  liste des bancs verts, qui ne t'apprend rien et que tu reliras cent fois ;
+- tests : **par `.githooks/atelier-tests.py`, jamais la commande nue.** Il rend
+  le compte et les bancs rouges avec leur `fichier:ligne`, et verse le reste dans
+  un journal ; le detail d'un echec se lit dans ce journal, par `grep` cible.
+  Jamais la liste des bancs verts, qui ne t'apprend rien et que tu reliras cent
+  fois. Sur un projet qui n'a pas encore le script, filtre a la main :
+  `2>&1 | grep -E 'test result:|FAILED|panicked|^error'` ;
 - construction et lint : `2>&1 | tail -5` en cas de succes ; en cas d'echec,
   seulement le premier diagnostic, pas les suivants qui en decoulent ;
 - `git diff`, `git log` : `--stat` d'abord, le detail seulement sur le fichier qui

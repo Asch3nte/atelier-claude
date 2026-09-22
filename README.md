@@ -57,9 +57,16 @@ La relecture normale et la securite sont deleguees aux plugins officiels
 
 | Porte | Quand | Contenu |
 |---|---|---|
-| `pre-commit` | hook git local | format, lint, tests rapides |
-| `pre-push` | hook git local | suite de tests complete |
+| `pre-commit` | hook git local | format, lint, tests du **delta** |
+| `pre-push` | hook git local | suite de tests complete — le jalon |
 | `ci` | GitHub Actions | suite complete, relecture hostile, scan securite |
+
+Les tests passent par `atelier-tests.py`, depose a cote des portes. **Il
+execute la suite et ne rend que le verdict** — le compte, les bancs rouges avec
+leur `fichier:ligne`, le chemin du journal —, parce qu'un agent paie chaque ligne
+de sortie a chaque tour qui suit. Et dans la boucle, il ne lance que le
+**delta** : les unites que le lot touche, d'apres la carte `tests.unites` du
+manifeste. La suite complete est un jalon, au `pre-push` et en CI.
 
 Voir `skills/atelier/SKILL.md` pour la convention complete du manifeste.
 

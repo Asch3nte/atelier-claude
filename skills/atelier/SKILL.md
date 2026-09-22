@@ -46,16 +46,29 @@ inferer un gestionnaire de paquets, ni coder en dur `cargo test` ou `pytest`.
     "format":      "cargo fmt --all && npx prettier --write .",
     "format:check":"cargo fmt --all -- --check && npx prettier --check .",
     "lint":        "cargo clippy --all-targets -- -D warnings && npx eslint .",
-    "test:rapide": "cargo test --lib",
-    "test":        "cargo test --all-features",
+    "test:delta":  "python3 .githooks/atelier-tests.py delta",
+    "test":        "python3 .githooks/atelier-tests.py complet",
     "couverture":  "cargo llvm-cov --summary-only",
     "build":       "npm run tauri build",
     "run":         "npm run tauri dev"
   },
   "portes": {
-    "pre-commit": ["format:check", "lint", "test:rapide"],
+    "pre-commit": ["format:check", "lint", "test:delta"],
     "pre-push":   ["test"],
     "ci":         ["format:check", "lint", "test", "couverture"]
+  },
+  "tests": {
+    "complet": "cargo test --workspace --no-fail-fast",
+    "delta":   "cargo test --no-fail-fast {cibles}",
+    "sortie":  "cargo",
+    "unites": {
+      "crates/onkyo-protocole/": "-p onkyo-protocole",
+      "crates/onkyo-client/":    "-p onkyo-client",
+      "src-tauri/":              "-p onkyo-console",
+      "src/":                    null
+    },
+    "tout_si": ["Cargo.toml", "Cargo.lock"],
+    "ignorer": ["*.md", "docs/", ".claude/", ".githooks/", ".github/"]
   },
   "domaine": "docs/DOMAINE.md",
   "invariants": [
@@ -75,6 +88,9 @@ inferer un gestionnaire de paquets, ni coder en dur `cargo test` ou `pytest`.
   a la dure. Les violer est un defaut de correction, pas une question de style.
 - `domaine` pointe vers le document qui porte la connaissance metier. C'est la
   matiere de l'agent `expert-domaine`.
+- `tests` porte les commandes **nues** de la suite et la carte des unites ;
+  `commandes.test` et `commandes["test:delta"]` passent par le script qui la lit.
+  Voir « Les tests » ci-dessous.
 
 ### Amorcage
 
@@ -86,12 +102,73 @@ silence — ses valeurs doivent etre vues et validees par une personne.
 
 | Porte | Declencheur | Vitesse attendue | Ce qu'elle protege |
 |---|---|---|---|
-| `pre-commit` | hook git local | quelques secondes | l'historique reste lisible et compilable |
-| `pre-push` | hook git local | moins d'une minute | rien de casse n'atteint le distant |
+| `pre-commit` | hook git local | quelques secondes | l'historique reste lisible et compilable ; tests du **delta** |
+| `pre-push` | hook git local | moins d'une minute | rien de casse n'atteint le distant ; **suite complete** |
 | `ci` | GitHub Actions | sans limite | la branche principale, en environnement propre |
 
 Une porte qui echoue **arrete le travail**. On ne contourne pas une porte : on
 corrige, ou on modifie sciemment le manifeste et on le dit.
+
+## Les tests : le verdict, pas le flot
+
+Deux couts distincts, et deux reponses distinctes.
+
+**Le cout en jetons ne depend pas du nombre de tests, seulement de ce qui en
+remonte.** Neuf cents tests verts qui rendent une ligne coutent moins que dix
+qui deversent leur trace. D'ou `.githooks/atelier-tests.py` : la sortie brute va
+dans un journal (`.git/atelier/tests-<mode>.log`, hors de l'arbre suivi), et seul
+remonte
+
+```
+TESTS delta : FAIL — 212 reussis, 2 echec(s), 0 ignore(s) (1.6s)
+  ✗ essai::un_banc_rouge  [onkyo_protocole, unittests src/lib.rs]
+      crates/onkyo-protocole/src/lib.rs:138:26
+      assertion `left == right` failed: le compte est faux
+  selection : 4 fichier(s) depuis main@0385a60 → -p onkyo-protocole
+  journal   : .git/atelier/tests-delta.log
+```
+
+Le vert tient en trois lignes. Le detail d'un echec se relit **cible**, par
+`grep` dans le journal — jamais en relancant. En CI (`CI` defini), le journal est
+deverse en cas d'echec : personne n'y paie de contexte, et il meurt avec la
+machine.
+
+**Le cout en temps, lui, depend du nombre de tests** — et chaque minute d'attente
+est une minute ou l'agent tient son contexte ouvert. D'ou le **delta** : les
+fichiers touches depuis la branche principale (commits du lot, modifications non
+commitees, fichiers nouveaux) sont rattaches a des unites, et seules ces unites
+tournent. Sur onkyo-console : 49 s pour la suite, 1,4 a 7 s pour un paquet.
+
+### La section `tests` du manifeste
+
+| Cle | Role |
+|---|---|
+| `complet`, `rapide`, … | commandes nues ; `atelier-tests.py <cle>` lance la cle de ce nom |
+| `delta` | gabarit ; `{cibles}` recoit les cibles des unites touchees, `{fichiers}` les fichiers eux-memes (pour `jest --findRelatedTests`, `vitest related`) |
+| `sortie` | forme a lire : `cargo`, `pytest`, `go`, `generique` |
+| `unites` | prefixe de chemin → cible ; le plus long gagne. `null` : unite sans tests, dite comme telle |
+| `tout_si` | fichiers dont la modification concerne tout le monde — le delta devient complet |
+| `ignorer` | fichiers qui ne demandent aucun test |
+| `branche_principale` | base du delta, `main` par defaut |
+
+**Un fichier touche que rien ne rattache fait basculer le delta en complet**, et
+le script le dit. C'est volontaire : le cote sur, et un message qui fait completer
+la carte au lieu de payer la suite en silence.
+
+### Quelle suite, quand
+
+| Qui | Lance | Pourquoi pas plus |
+|---|---|---|
+| `implementeur`, `testeur` en boucle | `delta`, filtre au besoin (`-- <nom>`) | le reste du projet n'a pas bouge |
+| porte `pre-commit` | `delta` | idem, et elle tourne a chaque commit |
+| porte `pre-push`, CI | `complet` | **le jalon** : une fois par lot pousse |
+| orchestrateur, hors jalon | `complet`, avec sa raison | lot qui change le comportement d'une interface consommee ailleurs |
+
+Ce que le delta laisse passer est borne : une rupture de **signature** chez un
+consommateur est rattrapee sur-le-champ par `lint` ou `build`, qui compilent
+tout ; une rupture de **comportement** chez un consommateur l'est au jalon. Au
+pire, un aller-retour de plus en fin de lot — contre la suite entiere a chaque
+iteration.
 
 ## Le roster
 
@@ -309,6 +386,11 @@ cargo test -p <paquet> --lib -- --list 2>/dev/null | sed -n 's/: test$//p' \
 Une boucle qui n'affiche que les rouges coute quelques centaines de jetons ; la
 meme verification en soixante-treize appels d'outil en coute cent fois plus, pour
 la meme information.
+
+Et elle se porte **aux unites du delta**, pas au projet :
+`atelier-tests.py delta --liste` donne les paquets concernes. Isoler neuf cents
+bancs pour un lot qui en touche soixante, c'est la meme erreur que relancer la
+suite a chaque iteration, multipliee par le nombre de bancs.
 
 ### Ce qui n'est jamais une economie
 
