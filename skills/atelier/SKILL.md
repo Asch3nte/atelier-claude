@@ -429,6 +429,39 @@ Et elle se porte **aux unites du delta**, pas au projet :
 bancs pour un lot qui en touche soixante, c'est la meme erreur que relancer la
 suite a chaque iteration, multipliee par le nombre de bancs.
 
+### Trier les survivants d'une passe de mutation
+
+Une passe complete rend des dizaines de survivants. Les trier coute des jetons de
+testeur, et ces jetons partent a **chercher** : mesure du 2026-09-25, cinq tours
+par mutant, la plupart pour retrouver le code autour de la position et le montage
+des bancs voisins. Quatre regles :
+
+1. **Le dossier se prepare par script, pas par l'agent.**
+   `outils/dossier-mutants.py <missed.txt> <motif>...` extrait pour chaque
+   survivant la ligne mutee dans sa fonction, les bancs qui appellent deja cette
+   fonction et un **pre-tri** (« equivalent probable » pour un affichage, un
+   journal, une condition qui ne garde qu'un journal ; « a tuer » sinon). Zero
+   jeton de modele. L'orchestrateur le joint a la consigne ; le testeur ne refait
+   pas la recherche.
+2. **Un lot par unite, de vingt a trente survivants.** Le testeur apprend une
+   fois les conventions de bancs de l'unite (verrous, faux pairs, temps virtuel).
+   Plus petit, on repaie cet apprentissage ; plus gros, le contexte enfle et
+   chaque tour relit tout. **Un seul agent pour toute la passe est la pire
+   forme** : le cout croit comme tours x contexte.
+3. **Trois issues, jamais une quatrieme** : tue (un banc), equivalent (l'argument
+   cite la ligne qui rend la difference inobservable — « peu probable » n'en est
+   pas un), doute sur la production (rapporte, pas corrige).
+4. **La machine verifie, pas l'agent.** Une passe **bornee** aux fichiers du lot
+   (quelques minutes, zero jeton) confirme les kills ; **une** passe complete a
+   la fin, seule sur la machine — la charge d'agents concurrents fait echouer des
+   bancs temporels et fabrique de faux CAUGHT —, est la seule qui fonde les
+   acceptations.
+
+**Un plafond d'appels ecrit dans la consigne ne tient pas**, et le compte que
+l'agent en rend n'est pas fiable (annonce « ~25 », mesure 69). Le cout se lit
+dans la notification de fin de l'agent, pas dans son rapport. Ce qui le fait
+baisser, c'est de retirer a l'agent ce qu'il aurait a chercher.
+
 ### Ce qui n'est jamais une economie
 
 Sauter un mandat, reduire un rapport, se passer d'une relecture, ou faire soi-meme

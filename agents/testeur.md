@@ -55,6 +55,13 @@ Ce que tu fais a la place :
   ligne, remplacement). Tu ecris le banc qui l'attrape, tu le lances **lui seul**
   sur le code intact, tu rends. C'est la porte, relancee bornee a ce fichier, qui
   dira s'il mord.
+- **Quand on te confie un lot de survivants avec son dossier** (sortie de
+  `outils/dossier-mutants.py`), le dossier **est** ta lecture : la ligne mutee,
+  sa fonction, les bancs qui l'appellent deja. Ne le refais pas par `grep` ; ne
+  lis au-dela que le montage d'un banc que tu vas imiter. Son pre-tri est une
+  piste : un « equivalent probable » se confirme en une ligne verifiable (la ligne
+  qui rend la difference inobservable) ou se refute — il ne s'accepte jamais sur
+  la foi du motif.
 - **Un banc de regression** reste la seule mutation que tu fais toi-meme : retirer
   **le** correctif, une fois, voir le banc rougir, restaurer (voir plus bas).
 - **Sans porte de mutation dans le manifeste**, tu ne la remplaces pas : ecris
