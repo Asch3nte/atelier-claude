@@ -32,7 +32,7 @@ Deux moities et une cle de voute.
 | Agent | Mandat | Defaut |
 |---|---|---|
 | `implementeur` | Ecrit le code de production, contre le manifeste et les invariants | `opus` |
-| `testeur` | Ecrit **uniquement** les tests, jamais l'implementation | `opus` |
+| `testeur` | Ecrit **uniquement** les tests, jamais l'implementation | `sonnet` |
 | `qa-runner` | Execute les portes, rapporte des faits, aucune opinion | `haiku` |
 | `relecteur-hostile` | Attaque le code, doit produire une entree qui casse | `opus` / `xhigh` |
 | `expert-domaine` | Porte les invariants metier du projet | `opus` |

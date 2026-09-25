@@ -177,7 +177,7 @@ Deleguer au bon agent, un seul mandat chacun :
 | Agent | Mandat | Defaut |
 |---|---|---|
 | `implementeur` | ecrit le code de production, ne touche pas aux tests | `opus` |
-| `testeur` | ecrit les tests, ne touche pas a l'implementation — qui a ecrit un defaut ecrit un test qui passe malgre lui | `opus` |
+| `testeur` | ecrit les tests, ne touche pas a l'implementation — qui a ecrit un defaut ecrit un test qui passe malgre lui | `sonnet` — la porte de mutation rattrape un banc vacant ; `opus` sur echec constate |
 | `qa-runner` | execute les portes, rapporte des faits bruts, ne juge ni ne corrige | `haiku` |
 | `relecteur-hostile` | attaque le code ; sans reproduction, pas de finding | `opus`, effort `xhigh` |
 | `expert-domaine` | porte les invariants et le savoir metier | `opus` |
