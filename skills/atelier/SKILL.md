@@ -301,6 +301,38 @@ Elle porte sur la classe du constat le plus grave de la **derniere** passe :
 - **C3** → une passe de plus, delta seul ;
 - **C4-C6** → on corrige, et on clot. **Aucune passe adverse.**
 
+### La machine passe avant la passe adverse
+
+La regle d'arret clot sans passe adverse sur C4-C6. Elle laisse un angle mort en
+amont : on paie une passe adverse pour **decouvrir** un C4, on le classe, on
+clot — la passe est deja depensee. Ce qui manque n'est pas un seuil de gravite,
+c'est un **ordre de passage** :
+
+> **Une passe adverse ne se paie que pour ce qu'aucune machine ne sait trouver.**
+> Avant de la lancer, nommer la classe visee. Si une porte rend cette classe, la
+> porte passe d'abord, et la passe adverse ne voit que le residu.
+
+| Classe | Ce qu'une porte trouve mecaniquement | Ce qui reste a une passe adverse |
+|---|---|---|
+| **C0** | tout — **a condition que l'invariant soit ecrit en banc executable** : garde de graphe de dependances, garde de surface publique | l'invariant qu'on n'a pas encore su ecrire |
+| **C1-C2** | fuzzing des entrees externes ; audit des dependances — avis de securite, versions dupliquees | la **logique d'autorisation** : qui a droit a quoi. Aucun fuzzer ne la connait |
+| **C3** | tests de propriete sur les invariants algebriques ; detection d'UB sur l'`unsafe` ; permutation d'entrelacement sur la concurrence | le mauvais compte que personne n'a su specifier |
+| **C4** | **test de mutation** — c'est sa definition meme | rien |
+| **C5** | le test de mutation attrape le banc vacant | **la prose de mecanisme** : le seul C5 qui reste humain |
+| **C6** | lint et formatage, integralement | rien |
+
+Deux consequences se lisent dans ce tableau. Une passe adverse lancee sur un lot
+dont **aucune** de ces portes n'existe encore va trouver du C4-C6 et le facturer
+au prix d'une relecture : la porte se construit **avant**. Et une passe adverse
+dont le constat le plus grave est C6 n'a pas echoue — elle a ete **mal ordonnee**,
+et c'est l'orchestrateur que ca met en cause, pas le relecteur.
+
+Ces portes ne se devinent pas : elles se nomment dans le manifeste, cle
+`commandes`, comme toutes les autres. Une porte qui n'y est pas n'existe pas.
+Et une porte lente — le test de mutation l'est toujours — se declare **a la
+demande**, jamais en `pre-commit` : une porte qu'on finit par contourner parce
+qu'elle fait attendre ne protege plus rien.
+
 ### Une echelle qui ne decline pas est un signal d'erreur, pas de recidive
 
 C'est ce que « maximum N passes » rate entierement. Si la passe suivante rend la
@@ -329,7 +361,12 @@ est le seul a le porter.
 **Un fichier par lot, hors du depot, que chaque agent complete et que chaque
 cadrage cite au lieu de le reraconter.** Il porte :
 
-- les constats, **avec leur classe** ;
+- les constats, **avec leur classe** et, a cote d'elle, **le nom de la porte qui
+  l'aurait trouve — ou `aucune`**. C'est ce qui rend l'atelier capable de se
+  corriger seul : au bout de quelques lots, la colonne `aucune` **est** la liste
+  des portes a construire, et la colonne remplie est la preuve chiffree qu'une
+  passe adverse a ete gaspillee. Elle ne coute rien — la classe est deja ecrite,
+  on ajoute un nom ;
 - **ce qui a ete attaque sans casser** — c'est ce qui autorise la passe suivante a
   ne pas y revenir, et c'est la moitie du rendement d'une relecture ;
 - les affirmations refutees, avec leur mesure ;
