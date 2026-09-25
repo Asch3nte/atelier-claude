@@ -34,7 +34,7 @@ coup.
 ### Ce qui coute, et que l'orchestrateur evite
 
 Mesure sur un depot reel : un tiers de la facture venait d'agents **relances**
-apres leur rapport, un autre tiers de l'orchestrateur lui-meme. D'ou trois
+apres leur rapport, un autre tiers de l'orchestrateur lui-meme. D'ou quatre
 regles, detaillees dans la skill `atelier` :
 
 - **Un agent qui a rendu ne se relance pas**, sauf dans les cinq minutes, pour une
@@ -42,6 +42,9 @@ regles, detaillees dans la skill `atelier` :
   lot.
 - **L'orchestrateur ne lance ni tests ni portes** — `qa-runner` le fait, pour
   moins qu'un seul tour d'orchestrateur — et localise le code sans le lire.
+- **Un agent n'attend pas.** Passe de mutation, suite complete, balayage : c'est
+  l'orchestrateur qui les lance en arriere-plan, et un agent neuf qui en recoit le
+  verdict. Un contrat qui change ne s'envoie pas a un agent en plein travail.
 - **Une session par lot.** Lot fusionne : le suivi et le registre portent l'etat,
   la personne ouvre une session neuve (`/clear`) pour le suivant.
 

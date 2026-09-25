@@ -137,6 +137,18 @@ depuis son rapport, une suite **courte** — une dizaine de tours —, et le **m
 travail. Jamais pour un lot nouveau, jamais pour « tester les correctifs de la
 relecture » des heures plus tard : agent neuf, registre a jour, carte de lecture.
 
+## Le travail long ne s'attend pas dans un agent
+
+Une passe de mutation, une suite complete, un balayage : **tu les lances toi-meme
+en arriere-plan** (`run_in_background`), un tour, et tu ne lis que le verdict
+qu'ils ecrivent. Pendant qu'ils tournent, rien ne se paie ; le harnais te previent
+a la fin. Le verdict part ensuite a un agent **neuf**. Un sous-agent qui guette
+un travail long paie une reecriture de tout son contexte a chaque reveil — le
+hook `garde_bash.py` le lui refuse.
+
+Et **n'envoie pas de changement de contrat a un agent en plein travail** :
+laisse-le rendre ou arrete-le, mets le contrat a jour au registre, agent neuf.
+
 ## Ce que tu ne fais pas toi-meme
 
 Ton contexte est le plus gros du chantier, donc chacun de tes tours est le plus

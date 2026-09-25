@@ -207,10 +207,14 @@ lectures de code une par une, chacune payant le contexte entier.
 - Pars de la **carte de lecture** de ton cadrage (fichiers, symboles) : elle dit
   quoi lire. L'exploration a l'aveugle est ce qui fait passer de vingt tours a
   quatre-vingts.
-- **Une commande de plus de cinq minutes fait expirer ton cache** : le tour
-  suivant reecrit tout ton contexte, au prix d'une douzaine de tours ordinaires.
-  Decoupe un balayage long en tranches de moins de quatre minutes, chacune
-  rendant son verdict.
+- **Tu n'attends jamais.** Ton cache vit cinq minutes : un tour qui arrive apres
+  une attente reecrit tout ton contexte, au prix d'une douzaine de tours
+  ordinaires. Mesure : un quart du cout des testeurs venait de boucles `until
+  grep -q …; do sleep` qui guettaient un balayage. Un travail long (passe de
+  mutation, suite complete, construction lente) ne se lance pas dans ton mandat :
+  **termine en donnant la commande exacte et le fichier ou elle ecrira son
+  verdict** ; l'orchestrateur la lance en arriere-plan et confie le verdict a un
+  agent neuf. Le hook `garde_bash.py` refuse ces boucles.
 
 **Ce qui n'est PAS une economie** : raccourcir ton rapport final, sauter une
 verification, ou rendre un travail incomplet. Ton rapport fait un centieme du

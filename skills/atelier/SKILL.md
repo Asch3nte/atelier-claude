@@ -519,6 +519,39 @@ pour un lot nouveau :
 Un correctif apres relecture, sur le meme lot, des heures plus tard, releve du
 second cas : agent neuf, registre a jour, carte de lecture.
 
+## Un agent n'attend pas : le travail long tourne hors de lui
+
+**Mesure du 22 au 25 septembre** (onkyo-console, 24 mandats de testeur, 105 $ —
+le premier poste de l'atelier) : **25 $ de reecriture de cache** chez trois
+testeurs, qui avaient lance un balayage de mutations puis l'avaient guette par
+des boucles `until grep -q …; do sleep`. Chaque reveil tombait apres le delai de
+cinq minutes et reecrivait 100k a 200k de contexte ; un seul de ces mandats a
+coute 17,7 $. Le cout d'un test n'est jamais son execution — une machine le fait
+pour rien —, c'est **l'agent qui le regarde tourner**.
+
+La regle, tenue par le hook `garde_bash.py` et non par la seule consigne :
+
+- **un sous-agent ne lance que ce qui rend son verdict en quelques minutes** —
+  bancs du delta, banc isole, passe bornee ;
+- **le travail long** — passe de mutation, suite complete, balayage — **se lance
+  par l'orchestrateur, en arriere-plan** (`run_in_background`) : il ne coute aucun
+  jeton pendant qu'il tourne, et le harnais previent quand il se termine. Il ecrit
+  un **verdict** (compte, rouges, survivants), pas un flot, dans un fichier ;
+- **le verdict va a un agent neuf**, avec la carte de lecture — `dossier-mutants.py`
+  pour des survivants —, jamais a l'agent qui a lance le travail et l'attendait.
+
+Le garde refuse, dans un sous-agent : une boucle qui guette une condition en
+dormant, un `sleep` nu d'une demi-minute ou plus, `tail -f` ; au testeur, un
+balayage de mutations ; et, dans un projet qui a `atelier-tests.py`, une suite
+lancee nue sans filtre. Il dit a l'agent quoi faire a la place.
+
+**Ne pas nourrir un mandat en cours.** Meme mesure : le testeur a 17,7 $ a recu
+cinq messages de l'orchestrateur pendant son travail (« le contrat a change »,
+« E1 et E2 sont corriges »), chacun apres une attente, chacun sur un contexte
+deja lourd de ce qui ne tenait plus. Quand le contrat bouge sous un agent,
+**laisse-le rendre ou arrete-le**, stabilise le contrat au registre, et ouvre un
+agent neuf — meme regle que la relance.
+
 ## Ce que coute l'orchestrateur
 
 L'orchestrateur a pese 39 % de la facture mesuree : des sessions de 430k a 963k de

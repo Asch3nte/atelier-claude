@@ -80,6 +80,14 @@ travaillait lui-meme et portait plusieurs lots dans une session (39 %), et les
 plutot que relance, une session par lot, lectures regroupees, carte de lecture
 au registre, suivi actif sans l'historique — sont dans `skills/atelier/SKILL.md`.
 
+**Le cout d'un test n'est pas son execution, c'est l'agent qui le regarde
+tourner.** Mesure du 22 au 25 septembre : le testeur etait le premier poste (105 $),
+dont un quart en reecritures de cache — des boucles `sleep` qui guettaient un
+balayage de mutations, chaque reveil apres cinq minutes reecrivant tout le
+contexte. Un agent n'attend donc plus : le travail long est lance en arriere-plan
+par l'orchestrateur, sans cout pendant qu'il tourne, et son verdict va a un agent
+neuf. Le hook `PreToolUse` `garde_bash.py` le tient mecaniquement.
+
 Le suivi ne garde que l'ouvert : ce qui est fait et fusionne part dans
 `RESTE_A_FAIRE.archive.md`, **par ajout seul**, et l'archive ne se relit pas par
 defaut. Le hook `Stop` rappelle les entrees rayees restees dans le fichier actif.
