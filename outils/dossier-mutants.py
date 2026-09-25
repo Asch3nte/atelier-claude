@@ -39,6 +39,68 @@ MOD_TESTS = re.compile(r"^\s*mod\s+\w*(?:tests|bancs)\w*\s*\{")
 AFFICHAGE = re.compile(r"(?:Display|Debug) for|::fmt\b|\bjournaliser\w*|\blog\w*\b")
 
 
+TYPE_AFFICHE = re.compile(r"(?:Display|Debug) for (?P<type>[\w:]+)>")
+MOD_DECL = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(?P<nom>\w+)\s*;")
+CFG_FEATURE = re.compile(r'feature\s*=\s*"(?P<f>[^"]+)"')
+
+
+def fichiers_rs(racine="."):
+    for dossier, sous, fichiers in os.walk(racine):
+        sous[:] = [d for d in sous if d not in ("target", "node_modules", ".git") and not d.startswith("mutants.out")]
+        for f in fichiers:
+            if f.endswith(".rs"):
+                yield os.path.relpath(os.path.join(dossier, f), racine)
+
+
+def features_requises(chemin):
+    """Caracteristiques sous lesquelles ce fichier est compile : un
+    `#![cfg(feature = ..)]` en tete, ou un `#[cfg(feature = ..)]` sur la ligne
+    `mod <nom>;` qui le declare dans `lib.rs`/`main.rs`/`mod.rs`. Mesure du
+    2026-09-25 : un testeur a mis plusieurs tours a decouvrir qu'un module de
+    support de bancs ne se compilait que sous `--features bancs`, et
+    cargo-mutants ne l'active pas sans `features` dans sa configuration."""
+    requises = set()
+    lignes = lire(chemin) or []
+    for l in lignes[:30]:
+        if l.strip().startswith("#![cfg") and CFG_FEATURE.search(l):
+            requises.update(CFG_FEATURE.findall(l))
+    nom = os.path.splitext(os.path.basename(chemin))[0]
+    dossier = os.path.dirname(chemin)
+    for parent in ("lib.rs", "main.rs", "mod.rs"):
+        declarant = lire(os.path.join(dossier, parent))
+        if not declarant:
+            continue
+        for i, l in enumerate(declarant):
+            m = MOD_DECL.match(l)
+            if m and m["nom"] == nom:
+                for k in range(max(0, i - 4), i):
+                    if declarant[k].strip().startswith("#[cfg") and CFG_FEATURE.search(declarant[k]):
+                        requises.update(CFG_FEATURE.findall(declarant[k]))
+    return sorted(requises)
+
+
+def lecteurs_hors_caisse(chemin, type_affiche, maximum):
+    """Ou le type d'un `Display`/`Debug` mute est nomme hors de sa caisse. Un
+    affichage n'est equivalent que si personne ne le lit ; le nom seul ne dit
+    pas quel type (deux caisses peuvent porter un `Priorite`), d'ou la ligne
+    `use` quand il y en a une : le testeur tranche d'un coup d'oeil."""
+    nom = type_affiche.split("::")[-1]
+    motif = re.compile(r"\b" + re.escape(nom) + r"\b")
+    racine = racine_caisse(chemin)
+    trouves = []
+    for fichier in sorted(fichiers_rs()):
+        if fichier.startswith(racine + "/") or fichier == chemin:
+            continue
+        lignes = lire(fichier) or []
+        for i, l in enumerate(lignes):
+            if motif.search(l):
+                trouves.append((fichier, i + 1, l.strip()[:120]))
+                break
+        if len(trouves) >= maximum:
+            break
+    return trouves
+
+
 def lire(chemin, cache={}):
     if chemin not in cache:
         try:
@@ -184,6 +246,12 @@ def main(argv):
         if chemin != fichier_courant:
             fichier_courant = chemin
             print(f"\n## {chemin}\n")
+            requises = features_requises(chemin)
+            if requises:
+                drapeau = ",".join(requises)
+                print(f"> **Compile seulement avec `--features {drapeau}`** : lancer ses bancs par "
+                      f"`atelier-tests.py delta -- --features {drapeau}`. cargo-mutants ne l'active pas "
+                      f"sans `features` dans sa configuration : ses mutants y restent MISSED quel que soit le banc.\n")
         lignes = lire(chemin)
         m = FONCTION.search(e["desc"])
         fonction = m["nom"] if m else None
@@ -194,6 +262,10 @@ def main(argv):
             continue
         englobe = fonction_englobante(lignes, index)
         tri = pre_tri(e["desc"], lignes, index, englobe)
+        affiche = TYPE_AFFICHE.search(e["desc"])
+        lecteurs = lecteurs_hors_caisse(chemin, affiche["type"], 4) if affiche else []
+        if lecteurs and tri.startswith("equivalent"):
+            tri = "a verifier (affichage nomme hors caisse : lu par un appelant ?)"
         comptes[tri] = comptes.get(tri, 0) + 1
         print(f"- pre-tri : **{tri}**")
         if englobe:
@@ -206,6 +278,10 @@ def main(argv):
             marque = ">>" if k == index else "  "
             print(f"{marque}{k + 1:5} {lignes[k]}")
         print("```")
+        if lecteurs:
+            print("- type affiche, nomme hors de sa caisse (verifier lequel par la ligne `use`) :")
+            for fichier, ligne, texte in lecteurs:
+                print(f"  - {fichier}:{ligne} — `{texte}`")
         bancs = bancs_appelants(chemin, nom_court(fonction) or (englobe[2] if englobe else None), maxi_bancs)
         if bancs:
             print("- bancs qui l'appellent deja :")

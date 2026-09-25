@@ -440,7 +440,9 @@ des bancs voisins. Quatre regles :
    `outils/dossier-mutants.py <missed.txt> <motif>...` extrait pour chaque
    survivant la ligne mutee dans sa fonction, les bancs qui appellent deja cette
    fonction et un **pre-tri** (« equivalent probable » pour un affichage, un
-   journal, une condition qui ne garde qu'un journal ; « a tuer » sinon). Zero
+   journal, une condition qui ne garde qu'un journal ; « a verifier » pour un
+   affichage dont le type est nomme dans une autre caisse ; « a tuer » sinon),
+   plus les caracteristiques sous lesquelles le fichier seul se compile. Zero
    jeton de modele. L'orchestrateur le joint a la consigne ; le testeur ne refait
    pas la recherche.
 2. **Un lot par unite, de vingt a trente survivants.** Le testeur apprend une
