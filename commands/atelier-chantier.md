@@ -19,11 +19,15 @@ Verifie que `.claude/project.json` existe. Sinon, propose `/atelier-init`.
 annonce le decoupage. Un lot qui touche quinze fichiers ne sera pas relu
 serieusement — c'est ainsi que les defauts passent.
 
-**Annonce le budget de passes adverses avant de commencer**, d'apres ce que le lot
-touche : concurrence sous invariant, trois ; entree externe, deux ; presentation
-qu'une porte compile et qu'un oeil relit, zero. Le depassement s'annonce comme une
-porte sautee. Une personne a qui l'on donne un nombre au depart ne decouvre pas le
-cout a la fin.
+**Annonce le budget de passes adverses avant de commencer** — lu, pas estime :
+`python3 "${CLAUDE_PLUGIN_ROOT}/outils/triage-risque.py"` rend le niveau du lot
+(0 : les portes seules ; 1 : relecture normale ; 2 : relecture normale puis
+adverse, budget 2 ou 3) et ses raisons. Relance-le sur le diff reel apres
+l'etape 2 : le cadrage predit, le code tranche. Tu peux relever le niveau en
+disant pourquoi, jamais le baisser sans la personne. Le depassement s'annonce
+comme une porte sautee. Une personne a qui l'on donne un nombre au depart ne
+decouvre pas le cout a la fin. La grille et ses raisons : skill `atelier`,
+« Le budget de passes se lit ».
 
 **Ouvre le registre du lot** — un fichier hors du depot que chaque agent complete
 et que chaque cadrage cite au lieu de le reraconter : les constats avec leur
@@ -66,13 +70,15 @@ du defaut**. Un ecart silencieux est aussi opaque qu'une etape sautee en silence
    Defaut `haiku`, et il n'y a pas de raison d'en changer : il execute des
    commandes du manifeste et recopie des sorties.
 
-5. **Relecture normale** — `pr-review-toolkit:code-reviewer`, et
+5. **Relecture normale** — **sautee au niveau 0** : les portes de l'etape 4
+   suffisent, et le compte rendu le dit. Sinon `pr-review-toolkit:code-reviewer`, et
    `pr-review-toolkit:silent-failure-hunter` si le lot touche a de la gestion
    d'erreur.
 
 6. **`relecteur-hostile`** — apres la relecture normale, jamais avant : il
-   cherche ce qu'elle a manque. Obligatoire sur du reseau, de la concurrence,
-   des entrees externes, un protocole ou des ressources limitees.
+   cherche ce qu'elle a manque. **Au niveau 2 du triage seulement**, dans le
+   budget annonce — c'est la que les passes ont trouve du C0-C2 : reseau,
+   concurrence, temps, entrees externes, protocole, ressources limitees.
    Defaut `opus` en effort `xhigh`. `fable` seulement apres un premier passage
    qui n'a rien trouve sur du code que tu soupconnes encore — et en allegeant sa
    consigne, ses listes ordonnees lui nuisent. Voir la skill `atelier`.

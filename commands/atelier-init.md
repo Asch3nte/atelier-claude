@@ -67,6 +67,11 @@ l'economie sans le dire ailleurs que la.
 Demande aussi les `invariants` connus : les contraintes non negociables du
 projet. S'il n'y en a pas encore, laisse la liste vide, elle se remplira.
 
+Et les `zones_de_risque` : les chemins que **atteint** une entree tierce, qui
+portent un invariant ou une machine a etats de protocole — ce que le triage
+lexical ne voit pas (skill `atelier`, « Le budget de passes se lit »). Vide au
+depart si rien n'est encore connu ; chaque faux negatif du triage en ajoute une.
+
 ## 3. Deposer la structure
 
 Depuis `${CLAUDE_PLUGIN_ROOT}/modeles/` :

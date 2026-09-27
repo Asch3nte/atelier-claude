@@ -27,5 +27,6 @@
     "ignorer": ["*.md", "docs/", ".claude/", ".githooks/", ".github/"]
   },
   "domaine": "docs/DOMAINE.md",
-  "invariants": []
+  "invariants": [],
+  "zones_de_risque": []
 }

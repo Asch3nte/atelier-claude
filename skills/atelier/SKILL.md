@@ -74,6 +74,14 @@ inferer un gestionnaire de paquets, ni coder en dur `cargo test` ou `pytest`.
   "invariants": [
     "Une seule connexion eISCP pour tout le processus",
     "Au moins 50 ms entre deux trames envoyees a l'ampli"
+  ],
+  "zones_de_risque": [
+    { "chemins": ["src-tauri/src/transport/*"],
+      "signaux": ["entree-tierce", "invariant"],
+      "raison": "octets de l'ampli ; cadence de 50 ms" },
+    { "chemins": ["crates/onkyo-client/src/conduite.rs"],
+      "signaux": ["protocole"],
+      "raison": "phases de l'appairage : message non sollicite" }
   ]
 }
 ```
@@ -91,6 +99,11 @@ inferer un gestionnaire de paquets, ni coder en dur `cargo test` ou `pytest`.
 - `tests` porte les commandes **nues** de la suite et la carte des unites ;
   `commandes.test` et `commandes["test:delta"]` passent par le script qui la lit.
   Voir « Les tests » ci-dessous.
+- `zones_de_risque` dit ce qu'aucun motif lexical ne voit : que ce code est
+  **atteint** par une entree tierce, porte un invariant ou une machine a etats
+  de protocole. Chaque zone : `chemins` (globs), `signaux`, `raison`, et
+  `niveau` (defaut 2). Absente, le triage ne lit que la lexie. Voir « Le budget
+  de passes se lit ».
 
 ### Amorcage
 
@@ -262,7 +275,8 @@ relit, non.
 2. `implementeur` ecrit le code
 3. `testeur` ecrit les tests, **sans voir** l'implementation quand c'est possible
 4. `qa-runner` execute `pre-commit`
-5. relecture normale, puis `relecteur-hostile`
+5. relecture normale, puis `relecteur-hostile` — selon le niveau du triage :
+   au niveau 0, ni l'une ni l'autre ; au niveau 1, la relecture normale seule
 6. `claude-security` si le lot touche a une entree externe, a du reseau ou a des secrets
 7. `scribe` met le suivi a jour
 8. commit
@@ -341,12 +355,62 @@ dire que **le correctif attaque le mauvais niveau**. La reponse est de remonter 
 la personne, pas de reboucler. Le bouclage a classe constante est le mode d'echec
 couteux de ce mode de travail — il ressemble a de la rigueur et n'en est pas.
 
-### Le budget de passes s'annonce avant, pas apres
+### Le budget de passes se lit, il ne s'estime pas
 
 L'orchestrateur declare, **avant de commencer**, ce que le lot vaut en passes
-adverses, d'apres ce qu'il touche : concurrence sous invariant, trois ; entree
-externe, deux ; presentation qu'une porte compile et qu'un oeil relit, zero. Le
-depassement s'annonce a la personne, exactement comme une porte sautee.
+adverses. Il ne l'estime pas a l'oeil : il le lit.
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/outils/triage-risque.py"
+```
+
+Le script croise les lignes ajoutees du code de production avec des motifs
+lexicaux et avec la cle `zones_de_risque` du manifeste, et rend un niveau, un
+budget et ses raisons, chacune avec `fichier:ligne` :
+
+| Niveau | Ce qui suit | Budget adverse |
+|---|---|---|
+| **2** | relecture normale, puis passes adverses | **3** si concurrence ou temps **sous** entree tierce ou invariant ; **2** sinon |
+| **1** | relecture normale seule | 0 |
+| **0** | **les portes seules** — format, lint, typage, tests | 0 |
+
+**La question qui trie : qui choisit la valeur qui arrive dans ce code, et que
+fait-il en l'attendant ?** Sur onkyo-console, toutes les passes adverses qui ont
+rendu du C0-C2 portaient sur l'un de ces signaux — jamais sur la taille du diff :
+
+| Signal | Niveau | Le defaut qui l'a paye |
+|---|---|---|
+| `entree-tierce` — octets du reseau, fichier, env, commande IPC, chaine du pair rendue dans le DOM | 2 | facteur 5 de `from_utf8_lossy` ; appairage dicte par un imposteur |
+| `temps` — echeance, `select!`, `sleep`, retry | 2 | echeance remise a zero a chaque annulation ; sonde jamais choisie |
+| `concurrence` — `spawn`, verrous, canaux, atomiques | 2 | defauts 5 et 6 du sous-lot (b), vus par un seul banc multi-fils |
+| `ressource` — file, tampon, place, consommee au rythme d'un tiers | 2 | seize places gelees par un `Pong` toutes les trente secondes |
+| `etat-externe` — fichiers, renommages, permissions, deux instances | 2 | temporaire du coffre detruit par une seconde instance |
+| `memoire` — `unsafe`, FFI | 2 | (pas encore paye ici ; C3 que seul l'UB revele) |
+| `invariant`, `protocole` — **zones du manifeste seulement** | 2 | `\r` de configuration : deux trames a intervalle nul |
+| `silence`, `conversion`, `panique`, `plateforme`, `journal` | 1 | du C3, que la relecture normale et le test de mutation rattrapent |
+
+Trois regles de lecture :
+
+- **Le signal se juge sur le code atteint, pas sur le fichier modifie.** Une
+  ligne changee dans une fonction pure appelee par le decodeur sur des octets du
+  pair est de niveau 2. La lexie ne le voit pas : c'est la zone du manifeste qui
+  le porte. Une machine a etats de protocole est dans le meme cas — l'appairage
+  (trois C1) ne sort qu'a 2 passes sans sa zone.
+- **Le niveau est un plancher.** L'orchestrateur peut le relever en disant
+  pourquoi ; il ne le baisse jamais en silence. Le baisser se demande a la
+  personne, comme une porte sautee. Le depassement du budget s'annonce de meme.
+- **La presentation vaut zero** — les portes compilent, typent et testent, et
+  c'est tout. Ce zero est une hypothese : aucun lot d'interface n'a encore ete
+  relu en adverse. La seule porte de risque d'une interface est une chaine
+  choisie par un tiers qui atteint le DOM ou une commande IPC ; le script la
+  classe en `entree-tierce`.
+
+**Le calibrage se fait par le registre.** Chaque lot y note le niveau predit a
+cote de la classe la plus grave trouvee. Un C0-C2 sur un lot classe 0 ou 1 est
+un **faux negatif** : il se corrige en ajoutant une zone au manifeste ou un
+motif au script — jamais au cas par cas. Une passe adverse de niveau 2 qui ne
+rend que du C6, deux lots de suite sur la meme zone, est un **faux positif** :
+la zone se reexamine.
 
 Une personne a qui l'on donne un nombre au depart ne decouvre pas le cout a la
 fin. C'est la seule facon de rendre un desaccord sur le budget possible **avant**
@@ -361,6 +425,8 @@ est le seul a le porter.
 **Un fichier par lot, hors du depot, que chaque agent complete et que chaque
 cadrage cite au lieu de le reraconter.** Il porte :
 
+- le **niveau predit par le triage** et la classe la plus grave trouvee — c'est
+  le calibrage du triage ;
 - les constats, **avec leur classe** et, a cote d'elle, **le nom de la porte qui
   l'aurait trouve — ou `aucune`**. C'est ce qui rend l'atelier capable de se
   corriger seul : au bout de quelques lots, la colonne `aucune` **est** la liste
