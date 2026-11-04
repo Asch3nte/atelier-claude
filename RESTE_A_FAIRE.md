@@ -12,13 +12,11 @@
 ## En cours
 
 - **Lot 1a — plusieurs suites de tests par projet** (branche `lot1-suites`).
-  **État : fait dans l'arbre, non commité, non poussé, non fusionné** (à ce jour :
-  `modeles/atelier-tests.py`, `skills/atelier/SKILL.md`, `commands/atelier-init.md`,
-  bancs `test_atelier_tests_suites.py` et `test_atelier_tests_unittest.py` non
-  suivis). Livré : forme `tests.suites.<nom>`, verdict par suite, `--suite`,
+  **État : commité (`0cb82e9` code + tests, `7f1144e` suivi), poussé, PR #8
+  ouverte, non fusionnée.** Livré : forme `tests.suites.<nom>`, verdict par suite, `--suite`,
   lecteur `unittest`, durées R3. 23 constats relus (passe adverse ×2, budget
   tenu ; C0 corrigé). Registre : `~/projets/registres/atelier-claude-lot1a.md`.
-  Reste pour clore : commit, push, PR, fusion. Les bancs ne sont pas vérifiés
+  Reste pour clore : fusion de la PR #8, puis archivage. Les bancs ne sont pas vérifiés
   par mutation (voir « Dettes de testabilité » du registre).
   - Les manifestes doivent porter `--durations` dans leur commande de test pour
     que R3 rende quelque chose (ce dépôt compris : `.claude/project.json` ne
