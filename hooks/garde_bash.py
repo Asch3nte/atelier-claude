@@ -18,6 +18,7 @@ pas —, le garde la rend mecanique.
 Ne rend jamais d'autre decision que `deny`, et sort en 0 sur toute erreur : un
 garde en panne ne doit pas bloquer le travail.
 """
+
 import json
 import os
 import re
@@ -30,7 +31,7 @@ import sys
 ATTENTE = re.compile(
     r"\buntil\b[^\n]*?\bdo\s+sleep\b"
     r"|\b(pgrep|grep\s+-q\w*|test\s+-[ef]|\[\s+-[ef]|kill\s+-0)\b[^\n]*?\bsleep\s+\d+\s*;?\s*done\b"
-    r"|^\s*sleep\s+(\d{3,}|[3-9]\d)\b"                # sleep nu d'une demi-minute ou plus
+    r"|^\s*sleep\s+(\d{3,}|[3-9]\d)\b"  # sleep nu d'une demi-minute ou plus
     r"|\btail\s+-f\b|\binotifywait\b",
     re.MULTILINE,
 )
@@ -38,16 +39,14 @@ ATTENTE = re.compile(
 # apres `;`, `&&`, `|`, `(`, `do`, `then` —, pour ne pas prendre un motif cite
 # dans un `grep` pour la commande elle-meme.
 COMMANDE = r"(?:^|(?<!\\)[;&|(]|\b(?:do|then|else|timeout\s+\d+))\s*"
-MUTATIONS = re.compile(
-    COMMANDE + r"(cargo\s+mutants|mutmut|stryker|mutation-test)\b", re.MULTILINE
-)
+MUTATIONS = re.compile(COMMANDE + r"(cargo\s+mutants|mutmut|stryker|mutation-test)\b", re.MULTILINE)
 SUITE_NUE = re.compile(
     COMMANDE + r"(cargo\s+(test|nextest)|pytest|go\s+test|npm\s+(run\s+)?test"
     r"|vitest|jest|python3?\s+-m\s+(unittest|pytest))\b",
     re.MULTILINE,
 )
 # Le corps d'un heredoc est du texte ou un script, pas des commandes du shell.
-HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?^\s*\1\s*$", re.S | re.M)
+HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?^\s*\1\s*$", re.DOTALL | re.MULTILINE)
 
 
 def raison(commande, entree, cwd):
@@ -108,7 +107,7 @@ def main():
                 },
                 sys.stdout,
             )
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 — invariant « un hook ne plante jamais de façon bloquante » : toute entrée anormale = on laisse passer
         pass
 
 

@@ -38,9 +38,9 @@ en disant pourquoi ; il ne le baisse jamais en silence. Un faux negatif constate
 (un C0-C2 trouve sur un lot classe 0 ou 1) se corrige ici ou dans le manifeste,
 pas au cas par cas. Code de sortie 0, ou 2 si git ou le manifeste echouent.
 """
+
 import fnmatch
 import json
-import os
 import re
 import subprocess
 import sys
@@ -103,7 +103,7 @@ HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
 def git(*args):
-    r = subprocess.run(["git", *args], capture_output=True, text=True)
+    r = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
     if r.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)} : {r.stderr.strip()}")
     return r.stdout

@@ -23,6 +23,7 @@ sortie (`tests.sortie`) : cargo, pytest, go, et une forme generique.
 
 Codes de sortie : 0 vert (ou rien a lancer), 1 rouge, 2 manifeste ou usage.
 """
+
 import fnmatch
 import json
 import os
@@ -43,7 +44,7 @@ def sortir(message, code=2):
 
 
 def git(*args):
-    r = subprocess.run(["git", *args], capture_output=True, text=True)
+    r = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
     return r.stdout.strip() if r.returncode == 0 else None
 
 
@@ -53,6 +54,7 @@ def couper(ligne):
 
 
 # ---------------------------------------------------------------- selection
+
 
 def correspond(chemin, motif):
     """Un motif finissant par / est un prefixe de repertoire, sinon un glob
@@ -80,8 +82,8 @@ def base_du_delta(conf, depuis):
         if mb:
             # Sur la branche principale elle-meme, merge-base == HEAD : le delta
             # est alors ce qui n'est pas encore commite, ce qui est le bon sens.
-            return mb, "%s@%s" % (ref, mb[:7])
-    return "HEAD", "HEAD (branche '%s' introuvable)" % branche
+            return mb, f"{ref}@{mb[:7]}"
+    return "HEAD", f"HEAD (branche '{branche}' introuvable)"
 
 
 def selectionner(conf, depuis):
@@ -89,7 +91,7 @@ def selectionner(conf, depuis):
     base, nom_base = base_du_delta(conf, depuis)
     touches = fichiers_touches(base)
     if not touches:
-        return None, "aucun fichier modifie depuis %s" % nom_base, None
+        return None, f"aucun fichier modifie depuis {nom_base}", None
 
     ignorer = conf.get("ignorer", [])
     tout_si = conf.get("tout_si", [])
@@ -101,7 +103,7 @@ def selectionner(conf, depuis):
             continue
         declencheur = next((m for m in tout_si if correspond(f, m)), None)
         if declencheur:
-            return None, nom_base, "%s touche (tout_si : %s)" % (f, declencheur)
+            return None, nom_base, f"{f} touche (tout_si : {declencheur})"
         # Le prefixe le plus long gagne : crates/x/tests/ peut viser plus fin
         # que crates/x/.
         prefixes = sorted((p for p in unites if f.startswith(p)), key=len, reverse=True)
@@ -122,7 +124,7 @@ def selectionner(conf, depuis):
         extrait = ", ".join(orphelins[:5]) + (" …" if len(orphelins) > 5 else "")
         return None, nom_base, "fichier(s) rattache(s) a aucune unite : " + extrait
 
-    desc = "%d fichier(s) depuis %s" % (len(touches), nom_base)
+    desc = f"{len(touches)} fichier(s) depuis {nom_base}"
     if sans_tests:
         desc += " ; sans tests declares : " + ", ".join(sorted(set(sans_tests)))
     if not cibles:
@@ -132,11 +134,13 @@ def selectionner(conf, depuis):
     if not modele:
         return None, desc, "tests.delta absent du manifeste"
     commande = modele.replace("{cibles}", " ".join(cibles)).replace(
-        "{fichiers}", " ".join(shlex.quote(f) for f in retenus))
+        "{fichiers}", " ".join(shlex.quote(f) for f in retenus)
+    )
     return commande, desc + " → " + " ".join(cibles), None
 
 
 # ---------------------------------------------------------------- lecture des sorties
+
 
 def lire_cargo(lignes):
     total = {"reussis": 0, "echecs": 0, "ignores": 0}
@@ -149,7 +153,7 @@ def lire_cargo(lignes):
         l = lignes[i]
         m = re.match(r"\s*Running (.+?) \(.*/deps/([A-Za-z0-9_]+)-[0-9a-f]+", l)
         if m:
-            binaire = "%s, %s" % (m.group(2), m.group(1))
+            binaire = f"{m.group(2)}, {m.group(1)}"
         elif re.match(r"\s*Doc-tests (\S+)", l):
             binaire = "doc-tests " + l.split()[-1]
         m = re.match(r"test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored", l)
@@ -179,16 +183,21 @@ def lire_cargo(lignes):
         # « error: test failed » et « error: N targets failed » sont le bilan de
         # cargo, pas une erreur de code.
         if re.match(r"error(\[E\d+\])?: ", l) and not re.match(
-                r"error: (test failed|\d+ targets? failed|could not compile)", l):
+            r"error: (test failed|\d+ targets? failed|could not compile)", l
+        ):
             lieu = ""
-            for suivante in lignes[i + 1:i + 4]:
+            for suivante in lignes[i + 1 : i + 4]:
                 s = re.match(r"\s*--> (.+)", suivante)
                 if s:
                     lieu = s.group(1)
                     break
             compilation.append((l, lieu))
         i += 1
-    return total if vus else None, [(n, binaire_de.get(n, ""), details.get(n, [])) for n in echecs], compilation
+    return (
+        total if vus else None,
+        [(n, binaire_de.get(n, ""), details.get(n, [])) for n in echecs],
+        compilation,
+    )
 
 
 def lire_pytest(lignes):
@@ -250,13 +259,14 @@ LECTEURS = {"cargo": lire_cargo, "pytest": lire_pytest, "go": lire_go, "generiqu
 
 # ---------------------------------------------------------------- execution
 
+
 def main(argv):
     depuis, liste, extra, args = None, False, [], []
     i = 0
     while i < len(argv):
         a = argv[i]
         if a == "--":
-            extra = argv[i + 1:]
+            extra = argv[i + 1 :]
             break
         if a == "--depuis":
             if i + 1 >= len(argv):
@@ -276,11 +286,12 @@ def main(argv):
     os.chdir(racine)
     manifeste = os.path.join(racine, ".claude", "project.json")
     try:
-        m = json.load(open(manifeste))
+        with open(manifeste) as fm:
+            m = json.load(fm)
     except FileNotFoundError:
-        sortir("pas de manifeste (%s) — projet non amorce, lancer /atelier-init." % manifeste)
+        sortir(f"pas de manifeste ({manifeste}) — projet non amorce, lancer /atelier-init.")
     except ValueError as e:
-        sortir("manifeste illisible — %s" % e)
+        sortir(f"manifeste illisible — {e}")
     conf = m.get("tests") or {}
 
     def commande_du_mode(nom):
@@ -293,7 +304,7 @@ def main(argv):
         c = (m.get("commandes") or {}).get(repli or "")
         if c and "atelier-tests" not in c:
             return c
-        sortir("mode '%s' : ni tests.%s ni commande de repli dans le manifeste." % (nom, nom))
+        sortir(f"mode '{nom}' : ni tests.{nom} ni commande de repli dans le manifeste.")
 
     selection = ""
     if mode == "delta":
@@ -315,31 +326,38 @@ def main(argv):
             print("selection : " + selection)
         return 0
 
-    dossier = os.path.join(git("rev-parse", "--absolute-git-dir") or os.path.join(racine, ".git"), "atelier")
+    dossier = os.path.join(
+        git("rev-parse", "--absolute-git-dir") or os.path.join(racine, ".git"), "atelier"
+    )
     os.makedirs(dossier, exist_ok=True)
-    journal = os.path.join(dossier, "tests-%s.log" % mode)
+    journal = os.path.join(dossier, f"tests-{mode}.log")
     debut = time.time()
     with open(journal, "w") as j:
-        j.write("$ %s\n" % commande)
+        j.write(f"$ {commande}\n")
         j.flush()
         # Shell login, pour la meme raison qu'atelier-gate.sh : rustup, nvm,
         # pyenv s'installent dans le profil, qu'un shell non login ne lit pas.
-        code = subprocess.run(["bash", "-lc", commande], stdout=j, stderr=subprocess.STDOUT).returncode
+        code = subprocess.run(
+            ["bash", "-lc", commande], stdout=j, stderr=subprocess.STDOUT, check=False
+        ).returncode
     duree = time.time() - debut
-    lignes = open(journal, errors="replace").read().splitlines()
+    with open(journal, errors="replace") as relecture:
+        lignes = relecture.read().splitlines()
 
     forme = conf.get("sortie", "generique")
     total, echecs, compilation = LECTEURS.get(forme, lire_generique)(lignes)
 
     unite = (total or {}).get("unite", "tests")
     if total:
-        compte = "%d reussis, %d echec(s), %d ignore(s)" % (total["reussis"], total["echecs"], total["ignores"])
+        compte = (
+            f"{total['reussis']} reussis, {total['echecs']} echec(s), {total['ignores']} ignore(s)"
+        )
         if unite != "tests":
             compte += " — " + unite
     else:
-        compte = "compte non reconnu (sortie '%s')" % forme
+        compte = f"compte non reconnu (sortie '{forme}')"
     verdict = "PASS" if code == 0 else "FAIL"
-    print("TESTS %s : %s — %s (%.1fs)" % (mode, verdict, compte, duree))
+    print(f"TESTS {mode} : {verdict} — {compte} ({duree:.1f}s)")
 
     if code != 0:
         if compilation and not (total and total["reussis"]):
@@ -352,7 +370,7 @@ def main(argv):
             for d in detail[:MAX_LIGNES_PAR_ECHEC]:
                 print("      " + couper(d))
         if len(echecs) > MAX_ECHECS_DETAILLES:
-            print("  … et %d autre(s) — voir le journal" % (len(echecs) - MAX_ECHECS_DETAILLES))
+            print(f"  … et {len(echecs) - MAX_ECHECS_DETAILLES} autre(s) — voir le journal")
         if not echecs and not compilation:
             # Rouge sans echec reconnu : un code de sortie ne ment pas, la
             # lecture si. On montre la fin du journal plutot que rien.

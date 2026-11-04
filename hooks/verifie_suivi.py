@@ -5,6 +5,7 @@ Sur Stop : si des fichiers de code ont bouge dans un projet de l'atelier sans qu
 le fichier de suivi ait ete touche, emet un rappel. Affichage seul — ne bloque
 jamais, ne rend aucune decision de permission, sort toujours en 0.
 """
+
 import json
 import os
 import subprocess
@@ -18,14 +19,14 @@ DOSSIERS_IGNORES = ("docs/", ".github/", ".claude/", ".githooks/")
 
 def git(*args, cwd):
     return subprocess.run(
-        ("git",) + args, cwd=cwd, capture_output=True, text=True, timeout=5
+        ("git",) + args, cwd=cwd, capture_output=True, text=True, timeout=5, check=False
     ).stdout
 
 
 def main():
     try:
         json.load(sys.stdin)
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 — invariant « un hook ne plante jamais de façon bloquante » : entrée illisible = rien à signaler
         pass
 
     try:
@@ -38,9 +39,7 @@ def main():
         if not os.path.isfile(os.path.join(racine, ".claude", "project.json")):
             return
 
-        fichier_suivi = next(
-            (f for f in SUIVI if os.path.isfile(os.path.join(racine, f))), None
-        )
+        fichier_suivi = next((f for f in SUIVI if os.path.isfile(os.path.join(racine, f))), None)
         if not fichier_suivi:
             return
 
@@ -56,7 +55,8 @@ def main():
             archive = fichier_suivi[:-3] + ".archive.md"
             messages.append(
                 f"{rayees} entree(s) rayee(s) encore dans {fichier_suivi} : "
-                f"elles vont dans {archive}, par ajout seul (agent scribe).")
+                f"elles vont dans {archive}, par ajout seul (agent scribe)."
+            )
 
         statut = git("status", "--porcelain", cwd=racine)
         if not statut.strip():
@@ -80,14 +80,16 @@ def main():
             apercu = ", ".join(code_modifie[:3])
             if len(code_modifie) > 3:
                 apercu += f" (+{len(code_modifie) - 3})"
-            messages.insert(0,
+            messages.insert(
+                0,
                 f"{len(code_modifie)} fichier(s) de code modifie(s) "
                 f"sans mise a jour de {fichier_suivi} : {apercu}. "
                 f"Si un chantier a avance, change d'etat ou s'est termine, "
-                f"le suivi doit le refleter (agent scribe).")
+                f"le suivi doit le refleter (agent scribe).",
+            )
         if messages:
             print(json.dumps({"systemMessage": "atelier — " + " ".join(messages)}))
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 — invariant « un hook ne plante jamais de façon bloquante »
         pass  # un rappel ne doit jamais gener le travail
 
 
