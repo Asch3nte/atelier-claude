@@ -1,0 +1,47 @@
+{
+  "nom": "atelier-claude",
+  "stack": ["python"],
+  "racine_tests": "tests",
+  "commandes": {
+    "install": "uv sync",
+    "format": "uv run ruff format .",
+    "format:check": "uv run ruff format --check .",
+    "lint": "uv run ruff check .",
+    "test:delta": "python3 .githooks/atelier-tests.py delta",
+    "test": "python3 .githooks/atelier-tests.py complet"
+  },
+  "portes": {
+    "installation": ["install"],
+    "pre-commit": ["format:check", "lint", "test:delta"],
+    "pre-push": ["test"],
+    "ci": ["format:check", "lint", "test"]
+  },
+  "tests": {
+    "complet": "uv run pytest -q",
+    "delta": "uv run pytest -q {cibles}",
+    "sortie": "pytest",
+    "branche_principale": "main",
+    "unites": {
+      "modeles/": "tests/modeles/",
+      "hooks/": "tests/hooks/",
+      "outils/": "tests/outils/",
+      "tests/": "tests/"
+    },
+    "tout_si": ["pyproject.toml", "uv.lock", "tests/conftest.py"],
+    "ignorer": ["*.md", "agents/", "commands/", "skills/", ".claude-plugin/", ".claude/", ".githooks/", ".github/", "docs/", ".gitignore"]
+  },
+  "domaine": "docs/DOMAINE.md",
+  "invariants": [
+    "Les scripts de modeles/, hooks/ et outils/ n'utilisent que la bibliothèque standard Python (ils sont copiés dans des projets sans dépendances)",
+    "Un manifeste existant reste valide : toute évolution du format est rétrocompatible",
+    "Une porte qui référence une commande absente échoue (exit 2), jamais en silence",
+    "Un hook ne plante jamais de façon bloquante, quelle que soit son entrée",
+    "atelier-tests.py ne déverse jamais la sortie brute des tests hors CI"
+  ],
+  "zones_de_risque": [
+    { "chemins": ["hooks/*"], "signaux": ["entree-tierce", "invariant"],
+      "raison": "s'exécutent sur chaque appel d'outil de chaque agent ; un refus à tort bloque tout le travail" },
+    { "chemins": ["modeles/atelier-tests.py", "modeles/atelier-gate.sh"], "signaux": ["invariant"],
+      "raison": "portes de tous les projets ; une erreur s'y propage partout à la copie suivante" }
+  ]
+}

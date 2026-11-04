@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Porte pre-push — installee par /atelier-init.
+exec "$(git rev-parse --show-toplevel)/.githooks/atelier-gate.sh" pre-push
