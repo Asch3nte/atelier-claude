@@ -1,0 +1,16 @@
+[project]
+name = "atelier-claude"
+version = "0.0.0"
+description = "Plugin Claude Code : agents, portes de qualité et manifeste de projet"
+requires-python = ">=3.10"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

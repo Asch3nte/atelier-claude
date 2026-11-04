@@ -23,14 +23,19 @@ confirme ou refute en une ligne.
 Rust seulement pour l'instant (forme de `fn`, modules de tests `mod tests`,
 repertoire `tests/`). Code de sortie 0, ou 2 si MISSED est illisible.
 """
+
 import os
 import re
 import sys
 
 LIGNE = re.compile(r"^(?P<fichier>[^:]+):(?P<ligne>\d+):(?P<col>\d+): (?P<desc>.*)$")
 FONCTION = re.compile(r"\bin (?P<nom>\S+)\s*$")
-DEF_FN = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(?P<nom>\w+)")
-MACRO_JOURNAL = re.compile(r"\b(?:tracing::)?(?:trace|debug|info|warn|error|eprintln|println)!\s*\(")
+DEF_FN = re.compile(
+    r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(?P<nom>\w+)"
+)
+MACRO_JOURNAL = re.compile(
+    r"\b(?:tracing::)?(?:trace|debug|info|warn|error|eprintln|println)!\s*\("
+)
 MOD_TESTS = re.compile(r"^\s*mod\s+\w*(?:tests|bancs)\w*\s*\{")
 
 # Ce que le pre-tri signale comme « equivalent probable » : un affichage, un
@@ -46,7 +51,11 @@ CFG_FEATURE = re.compile(r'feature\s*=\s*"(?P<f>[^"]+)"')
 
 def fichiers_rs(racine="."):
     for dossier, sous, fichiers in os.walk(racine):
-        sous[:] = [d for d in sous if d not in ("target", "node_modules", ".git") and not d.startswith("mutants.out")]
+        sous[:] = [
+            d
+            for d in sous
+            if d not in ("target", "node_modules", ".git") and not d.startswith("mutants.out")
+        ]
         for f in fichiers:
             if f.endswith(".rs"):
                 yield os.path.relpath(os.path.join(dossier, f), racine)
@@ -74,7 +83,9 @@ def features_requises(chemin):
             m = MOD_DECL.match(l)
             if m and m["nom"] == nom:
                 for k in range(max(0, i - 4), i):
-                    if declarant[k].strip().startswith("#[cfg") and CFG_FEATURE.search(declarant[k]):
+                    if declarant[k].strip().startswith("#[cfg") and CFG_FEATURE.search(
+                        declarant[k]
+                    ):
                         requises.update(CFG_FEATURE.findall(declarant[k]))
     return sorted(requises)
 
@@ -101,7 +112,13 @@ def lecteurs_hors_caisse(chemin, type_affiche, maximum):
     return trouves
 
 
-def lire(chemin, cache={}):
+# Cache de lecture global au processus (comportement historique du defaut mutable).
+_CACHE_LECTURE = {}
+
+
+def lire(chemin, cache=None):
+    if cache is None:
+        cache = _CACHE_LECTURE
     if chemin not in cache:
         try:
             with open(chemin, encoding="utf-8") as f:
@@ -141,7 +158,9 @@ def debut_des_tests(lignes):
 
 def racine_caisse(chemin):
     parties = chemin.split("/")
-    return "/".join(parties[: parties.index("src")]) if "src" in parties else os.path.dirname(chemin)
+    return (
+        "/".join(parties[: parties.index("src")]) if "src" in parties else os.path.dirname(chemin)
+    )
 
 
 def bancs_appelants(chemin, nom, maximum):
@@ -184,7 +203,10 @@ def pre_tri(desc, lignes, index, englobe):
         debut, fin, _ = englobe
         corps = lignes[debut + 1 : fin]
         utiles = [l for l in corps if l.strip() and not l.strip().startswith("//")]
-        if utiles and all(MACRO_JOURNAL.search(l) or l.strip() in ("}", ");", ")") or l.strip().endswith(",") for l in utiles):
+        if utiles and all(
+            MACRO_JOURNAL.search(l) or l.strip() in ("}", ");", ")") or l.strip().endswith(",")
+            for l in utiles
+        ):
             return "equivalent probable (fonction de journal seul)"
     # Une condition dont le bloc ne fait que journaliser : une fois les appels
     # de journal retires (du `macro!(` jusqu'au `);` qui le ferme), il ne doit
@@ -249,15 +271,19 @@ def main(argv):
             requises = features_requises(chemin)
             if requises:
                 drapeau = ",".join(requises)
-                print(f"> **Compile seulement avec `--features {drapeau}`** : lancer ses bancs par "
-                      f"`atelier-tests.py delta -- --features {drapeau}`. cargo-mutants ne l'active pas "
-                      f"sans `features` dans sa configuration : ses mutants y restent MISSED quel que soit le banc.\n")
+                print(
+                    f"> **Compile seulement avec `--features {drapeau}`** : lancer ses bancs par "
+                    f"`atelier-tests.py delta -- --features {drapeau}`. cargo-mutants ne l'active pas "
+                    f"sans `features` dans sa configuration : ses mutants y restent MISSED quel que soit le banc.\n"
+                )
         lignes = lire(chemin)
         m = FONCTION.search(e["desc"])
         fonction = m["nom"] if m else None
         print(f"### M{n} — `{chemin}:{e['ligne']}:{e['col']}` — {e['desc']}\n")
         if lignes is None or index >= len(lignes):
-            print("_source illisible ou position hors fichier : le fichier a change depuis la passe._\n")
+            print(
+                "_source illisible ou position hors fichier : le fichier a change depuis la passe._\n"
+            )
             comptes["position perimee"] = comptes.get("position perimee", 0) + 1
             continue
         englobe = fonction_englobante(lignes, index)
@@ -282,13 +308,17 @@ def main(argv):
             print("- type affiche, nomme hors de sa caisse (verifier lequel par la ligne `use`) :")
             for fichier, ligne, texte in lecteurs:
                 print(f"  - {fichier}:{ligne} — `{texte}`")
-        bancs = bancs_appelants(chemin, nom_court(fonction) or (englobe[2] if englobe else None), maxi_bancs)
+        bancs = bancs_appelants(
+            chemin, nom_court(fonction) or (englobe[2] if englobe else None), maxi_bancs
+        )
         if bancs:
             print("- bancs qui l'appellent deja :")
             for fichier, ligne, banc in bancs:
                 print(f"  - `{banc}` — {fichier}:{ligne}")
         else:
-            print("- bancs qui l'appellent deja : aucun trouve (appel indirect, ou fonction jamais exercee)")
+            print(
+                "- bancs qui l'appellent deja : aucun trouve (appel indirect, ou fonction jamais exercee)"
+            )
         print()
     print("\n## Pre-tri\n")
     for tri, c in sorted(comptes.items()):
