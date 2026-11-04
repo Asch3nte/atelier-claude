@@ -11,16 +11,13 @@
 
 ## En cours
 
-- **Lot 0 — mise aux portes** (branche `amorcage-atelier`). Le dépôt vient
-  d'être amorcé ; ses propres portes ne passent pas encore :
-  - `ruff format` : 6 fichiers à reformater (commit dédié, sans changement de fond) ;
-  - `ruff check` : 52 constats sur le code existant (30 × UP031 formatage `%`,
-    6 × PLW1510, 4 × SIM115, 3 × BLE001, 3 × S110, …) — certains sont
-    volontaires (hooks qui avalent toute exception : invariant « un hook ne
-    plante jamais ») et se marquent `noqa` avec raison plutôt que corrigés ;
-  - aucun test : écrire des tests de caractérisation de `atelier-tests.py`,
-    `atelier-gate.sh`, `hooks/*.py` et `outils/*.py` **avant** toute
-    modification de fond.
+- [ ] **Lot 0 — mise aux portes** (branche `amorcage-atelier`) — **fait dans
+  l'arbre, NON commité, NON poussé, NON fusionné**. Format fait (`ruff format
+  --check` vert), lint à 0 constat (3 `noqa` BLE001/S110 dans les hooks, pour
+  l'invariant « un hook ne plante jamais »), 212 tests de caractérisation
+  écrits et verts à la porte pre-commit. **Reste : commit, push (porte
+  pre-push), PR, merge** ; archiver alors cette entrée. Défauts révélés :
+  voir « Lot 4 ». Registre : `~/projets/registres/atelier-claude-lot0.md`.
 
 ## À faire
 
@@ -35,9 +32,12 @@
   aucun bloquant) :
   1. `tail -f` / `inotifywait` refusés même cités dans une chaîne (l. 34) ;
      idem pour la boucle d'attente (l. 32) ;
-  2. branche `\[\s+-[ef]` morte (`\b` devant `[`, l. 32) ;
+  2. branche `\[\s+-[ef]` morte (`\b` devant `[`, l. 32) — confirmé :
+     `while [ -f x ]; do sleep 5; done` passe effectivement ;
   3. règle « suite nue » trop large (`pytest -k foo` refusé) et contournable
-     (tout `|` ou `>` la lève) (l. 75-82) ;
+     (tout `|` ou `>` la lève) (l. 75-82) ; `uv run pytest` nu passe (alors que
+     c'est la commande de test du manifeste de ce dépôt), idem `poetry run
+     pytest`, `npx jest` ;
   4. corps de heredoc ignoré même quand il est exécuté (`bash <<EOF`) (l. 49-55) ;
   5. `sleep` vu seulement en début de ligne ; `1h`, `30s`, `&& sleep` passent (l. 33) ;
   6. portée : tous les sous-agents de toutes les sessions, pas seulement
@@ -49,6 +49,25 @@
      testeur.md:47 ; qa-runner.md:104-108) — un sous-agent ne peut pas lancer
      en arrière-plan.
   Et la prose doit dire « garde-fou de dissuasion », pas « tenu mécaniquement ».
+- **Lot 4 — défauts révélés par la caractérisation du lot 0** (bugs figés tels
+  quels par des bancs `# CARACTERISATION:` qui rougiront à la correction ; les
+  réécrire alors vers le comportement correct) :
+  - C3 `atelier-tests.py --depuis <ref inexistante>` → « RIEN A LANCER » (faux
+    vert ; devrait échouer en erreur d'usage) ;
+  - C3 `atelier-tests.py` et `triage-risque.py` : manifeste JSON valide mais
+    non-objet (`[]`) → trace Python, exit 1 au lieu de 2 ;
+  - C3 `verifie_suivi.py` : fichier de suivi non UTF-8 → rappel entièrement
+    muet (sans bloquer) ;
+  - C3 `dossier-mutants.py` : survivants non UTF-8 ou `--contexte` sans valeur
+    → trace, exit 1 ;
+  - C6 `atelier-gate.sh` : repli « (aucune) » jamais affiché (priorité `%` / `or`).
+- **Triage — faux positifs** (justification : moins coûteux). Sur le lot 0, une
+  zone de risque touchée par du seul format/lint est montée au niveau 2
+  (2 passes adverses opus xhigh), abaissé à 1 par la personne. Piste :
+  `triage-risque.py` ignore les lignes dont seul le formatage change (ou les
+  compare à leur forme normalisée). Aussi : le mot `unsafe` dans une regex de
+  `outils/dossier-mutants.py` (l. 34) déclenche le signal `memoire` (faux
+  positif lexical).
 - **Lot 3 — économies de jetons**, selon `docs/analyse-economies-tests.md`
   (mesure sur une seule session, 2026-10-02/03, lot Python sans Rust), par
   ordre gain/effort :
