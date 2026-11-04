@@ -163,4 +163,4 @@ def test_generique_rien(at):
 
 
 def test_table_des_lecteurs(at):
-    assert set(at.LECTEURS) == {"cargo", "pytest", "go", "generique"}
+    assert set(at.LECTEURS) == {"cargo", "pytest", "go", "generique", "unittest"}

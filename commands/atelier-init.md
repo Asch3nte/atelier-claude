@@ -48,7 +48,10 @@ iteration d'un lot (convention dans la skill, « Les tests ») :
 
 - `complet` : la commande nue de toute la suite. Sur cargo, ajoute
   `--no-fail-fast` : sans lui, le premier binaire rouge masque tous les autres.
-- `sortie` : `cargo`, `pytest`, `go`, sinon `generique`.
+- `sortie` : `cargo`, `pytest`, `go`, `unittest`, sinon `generique`. Pour
+  pytest et unittest, mets l'option de durees dans `complet`
+  (`--durations=5`, `--durations 5`) : une suite de 30 s ou plus citera ses
+  bancs les plus lents. Pour go, `go test -v` (sans `-v`, pas de durees).
 - `unites` : la carte chemin → cible, **derivee du projet, pas devinee**.
   Rust : `cargo metadata --format-version 1 --no-deps`, un paquet par
   repertoire, cible `-p <nom>`. Python : un paquet source vers son repertoire de
@@ -58,6 +61,10 @@ iteration d'un lot (convention dans la skill, « Les tests ») :
 - `tout_si` : ce qui touche tout le monde — manifestes de dependances, verrous,
   configuration commune de compilation.
 - `delta` : le gabarit, par exemple `cargo test --no-fail-fast {cibles}`.
+
+Deux lanceurs aux sorties differentes (pytest et unittest, cargo et vitest) :
+declare-les chacun sous `tests.suites` — forme decrite dans la skill, « La
+section `tests` du manifeste ». Sinon, reste a plat.
 
 Puis verifie la carte : `python3 .githooks/atelier-tests.py delta --liste` apres
 avoir touche un fichier de chaque unite. **Un fichier « rattache a aucune

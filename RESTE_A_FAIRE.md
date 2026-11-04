@@ -11,15 +11,25 @@
 
 ## En cours
 
+- **Lot 1a — plusieurs suites de tests par projet** (branche `lot1-suites`).
+  **État : commité (`0cb82e9` code + tests, `7f1144e` suivi), poussé, PR #8
+  ouverte, non fusionnée.** Livré : forme `tests.suites.<nom>`, verdict par suite, `--suite`,
+  lecteur `unittest`, durées R3. 23 constats relus (passe adverse ×2, budget
+  tenu ; C0 corrigé). Registre : `~/projets/registres/atelier-claude-lot1a.md`.
+  Reste pour clore : fusion de la PR #8, puis archivage. Les bancs ne sont pas vérifiés
+  par mutation (voir « Dettes de testabilité » du registre).
+  - Les manifestes doivent porter `--durations` dans leur commande de test pour
+    que R3 rende quelque chose (ce dépôt compris : `.claude/project.json` ne
+    l'a pas encore).
+
 ## À faire
 
-- **Lot 1 — plusieurs suites de tests par projet.** `atelier-tests.py` n'accepte
-  qu'une `sortie` et un gabarit `delta` : impossible pour un projet Python + Rust
-  (Sophia). Forme cible : `tests.suites.<nom>` avec `sortie`, `complet`, `delta`,
-  `unites`, `tout_si` par suite ; une ligne de verdict par suite ; plusieurs
-  suites possibles dans un même langage. **Rétrocompatible** avec les manifestes
-  à suite unique. À concevoir avec les leviers R1, R3, R5, R6, R7 ci-dessous.
-  Manifeste cible : `~/projets/sophia` (non encore amorcé, en attente de ce lot).
+- **Lot 1 (reste) — suites de tests.** Le lot est découpé ; 1a est « En cours ».
+  Reste : **1b** R1 + R5 (`atelier-gate.sh --verdict`, empreinte), puis **R6**,
+  puis **R7** (nextest + suite doc-tests ; lecteur nextest absent). Amorçage de
+  `~/projets/sophia` (manifeste cible) : attend 1a. Leviers R1, R3, R5, R6, R7
+  décrits ci-dessous.
+
 - **Lot 2 — corrections de `hooks/garde_bash.py`** (relecture PR #4, 2026-11-04,
   aucun bloquant) :
   1. `tail -f` / `inotifywait` refusés même cités dans une chaîne (l. 34) ;
@@ -53,13 +63,24 @@
   - C3 `dossier-mutants.py` : survivants non UTF-8 ou `--contexte` sans valeur
     → trace, exit 1 ;
   - C6 `atelier-gate.sh` : repli « (aucune) » jamais affiché (priorité `%` / `or`).
+  - Laissés hors du lot 1a (registre `atelier-claude-lot1a.md`) :
+    - `delta` blanc en forme à plat, non refusé (#14, décision de la personne) ;
+    - `tests` répété au sommet, copie gardée à plat : forme à plat en silence
+      (résidu de #13) ;
+    - `FORCE_COLOR=1` colore le bilan unittest → compte faux (verdict juste) ;
+      probablement aussi pytest, non mesuré ;
+    - message « ni tests.X ni commande de repli » imprécis ;
+    - nom de mode contenant `/` → dans le nom du journal ;
+    - message d'exception commençant par un saut de ligne → détail `ValueError:`
+      seul.
 - **Triage — faux positifs** (justification : moins coûteux). Sur le lot 0, une
   zone de risque touchée par du seul format/lint est montée au niveau 2
   (2 passes adverses opus xhigh), abaissé à 1 par la personne. Piste :
   `triage-risque.py` ignore les lignes dont seul le formatage change (ou les
   compare à leur forme normalisée). Aussi : le mot `unsafe` dans une regex de
   `outils/dossier-mutants.py` (l. 34) déclenche le signal `memoire` (faux
-  positif lexical).
+  positif lexical). Contre-exemple utile au calibrage : sur le lot 1a, le
+  niveau 2 prédit était juste (la passe adverse 1 a trouvé un C0).
 - **Lot 3 — économies de jetons**, selon `docs/analyse-economies-tests.md`
   (mesure sur une seule session, 2026-10-02/03, lot Python sans Rust), par
   ordre gain/effort :
