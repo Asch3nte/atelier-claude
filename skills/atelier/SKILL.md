@@ -196,7 +196,9 @@ Deleguer au bon agent, un seul mandat chacun :
 | `expert-domaine` | porte les invariants et le savoir metier | `opus` |
 | `scribe` | tient les fichiers de suivi a jour | `sonnet` |
 
-Relecture normale : `pr-review-toolkit`. Securite : `claude-security`.
+Relecture normale : `pr-review-toolkit`, en `sonnet` par defaut — la relecture
+hostile qui la suit rattrape ce qu'elle manque ; `opus` quand aucune ne suivra.
+Securite : `claude-security`.
 
 ## Choisir le modele et l'effort
 
@@ -438,6 +440,11 @@ cadrage cite au lieu de le reraconter.** Il porte :
 - les affirmations refutees, avec leur mesure ;
 - les **populations residuelles** laissees par chaque correctif ;
 - les dettes de testabilite, et les bancs vacants connus.
+- **la carte de lecture** : les fichiers et les symboles que le lot touche, avec
+  `fichier:symbole` et une ligne de role chacun. Le premier agent qui a explore
+  l'ecrit ; les suivants la lisent au lieu de reexplorer. Mesure : un agent sans
+  carte fait vingt-cinq lectures a l'aveugle, chacune un tour au prix de tout
+  son contexte.
 
 Cout : une lecture de fichier. Ce qu'il achete : aucun agent ne redecouvre, aucun
 ne reattaque ce qui a deja tenu, et une passe qui aurait du chercher se contente
@@ -445,32 +452,134 @@ de verifier. C'est le levier qui rend une passe plus riche **sans l'allonger**.
 
 ## Le cout d'un chantier, et ou il se trouve
 
-Un lot conduit par l'atelier coute entre 100 000 et 200 000 jetons par agent.
-Ce cout n'est pas dans les rapports — un rapport fait un centieme du total.
-Il est dans **le contexte de l'agent, renvoye a chaque tour** : une sortie de
-`cargo test` de 5 000 jetons produite au dixieme tour d'un lot qui en comptera
-quatre-vingts est relue soixante-dix fois.
+**Mesure faite sur douze sessions d'un depot reel** (onkyo-console, tarif API
+public) : 207 sous-agents pour 819 $, et 520 $ d'orchestrateur en plus. Le poste
+n'est ni dans les rapports ni dans les sorties d'outils, deja filtrees : **62 %
+du cout est la relecture du contexte a chaque tour, 35 % sa reecriture quand le
+cache expire.** Le prix d'un travail est donc **tours × taille du contexte**, et
+chaque levier ci-dessous agit sur l'un ou l'autre.
 
-Trois leviers, par ordre d'effet :
+Deux faits de fonctionnement a connaitre :
 
-**1. La taille des sorties d'outils** — multipliee par le nombre de tours
-restants. Chaque definition d'agent porte desormais la regle : aucune commande ne
-deverse sa sortie brute, tout se filtre a la source. C'est le seul poste qui se
-compte en centaines de milliers de jetons.
+- **le cache d'un sous-agent vit cinq minutes, celui de la session principale une
+  heure.** Passe ce delai sans tour, le tour suivant reecrit tout le contexte a
+  1,25 fois (2 fois pour l'heure) le prix d'entree, au lieu de le relire a 0,1 ;
+- **un tour d'orchestrateur est le plus cher du chantier** : a 500k de contexte,
+  il coute cinq fois un tour d'agent a 100k.
 
-**2. Le nombre de tours.** Quatre-vingts appels d'outils pour un lot, c'est le
-signe d'un lot trop gros ou d'un cadrage trop maigre. Un lot bien cadre en
-demande vingt. **Preferer un aller-retour de plus a l'orchestrateur** — qui,
-lui, ne paie pas le contexte de l'agent — a vingt tours d'exploration a
-l'interieur d'un agent.
+Les leviers, par effet mesure :
 
-**3. Les consignes de l'orchestrateur.** Une consigne de deux mille mots repetee
-a trois agents coute moins que dix tours d'exploration, donc **ne l'amaigris pas
-au detriment de la precision** : un agent mal cadre explore, et explorer coute dix
-fois plus que lire. En revanche, **pointe les fichiers plutot que de recopier leur
-contenu**, et ne redonne pas a un agent ce qu'il va lire de toute facon.
+**1. Ne pas relancer un agent qui a rendu — 30 % de la facture mesuree.** Voir
+« Relancer un agent ou en ouvrir un neuf » : une relance de testeur a coute en
+moyenne plus que son premier mandat entier.
 
-### La verification par concentration et isolement, sans la payer au prix fort
+**2. L'orchestrateur ne travaille pas lui-meme, et ne vit pas plus d'un lot —
+39 %.** Voir « Ce que coute l'orchestrateur ».
+
+**3. Le nombre de tours.** Mesure : 77 tours par testeur, 57 par implementeur, un
+seul appel d'outil par tour dans plus de 90 % des cas. Un lot bien cadre en
+demande une vingtaine. Deux causes, deux remedes : les lectures une par une — les
+agents portent la regle de les regrouper — et l'exploration a l'aveugle — c'est la
+**carte de lecture** du registre qui la supprime.
+
+**4. La taille des sorties d'outils** — multipliee par le nombre de tours
+restants. Aucune commande ne deverse sa sortie brute, et les tests passent par
+`atelier-tests.py`. Ce levier est tenu : mesure, un agent recoit de 25k a 40k
+jetons de sorties sur tout son mandat.
+
+**5. Les consignes de l'orchestrateur.** Une consigne precise ecrite en un tour
+coute moins que dix tours d'exploration d'un agent, donc **ne l'amaigris pas au
+detriment de la precision**. En revanche, **pointe les fichiers plutot que de
+recopier leur contenu**, et ne redonne pas a un agent ce qu'il va lire de toute
+facon.
+
+## Relancer un agent ou en ouvrir un neuf
+
+Relancer un agent qui a rendu son rapport (`SendMessage`) parait economique : il
+« sait deja ». Mesure faite, c'est le poste le plus cher de l'atelier. Sur le meme
+depot, 45 relances de testeurs ont coute 261 $ — 5,8 $ chacune, **plus que le
+premier mandat entier de ces memes agents (3,8 $)**. Le testeur y etait repris
+avec 277k de contexte en moyenne, souvent des heures apres son rapport, parfois
+pour un lot nouveau :
+
+- son cache avait expire : le premier tour reecrit 277k ;
+- chaque tour suivant relit ces 277k, dont l'essentiel parle du travail d'avant ;
+- un agent neuf part de 11k et lit ce dont il a besoin.
+
+**La regle :**
+
+- **Relance** seulement si les trois tiennent : moins de cinq minutes depuis son
+  rapport (cache encore chaud), une suite courte — une dizaine de tours — et le
+  **meme** travail (une precision, une question sur son rapport).
+- **Sinon, un agent neuf**, cadre par le registre du lot : ce qu'il faut savoir
+  du travail precedent y est, en quelques centaines de lignes au lieu de 277k.
+- **Jamais de relance pour un lot nouveau.** C'est la que la facture explose : le
+  contexte du lot precedent est integralement repaye a chaque tour du suivant.
+
+Un correctif apres relecture, sur le meme lot, des heures plus tard, releve du
+second cas : agent neuf, registre a jour, carte de lecture.
+
+## Un agent n'attend pas : le travail long tourne hors de lui
+
+**Mesure du 22 au 25 septembre** (onkyo-console, 24 mandats de testeur, 105 $ —
+le premier poste de l'atelier) : **25 $ de reecriture de cache** chez trois
+testeurs, qui avaient lance un balayage de mutations puis l'avaient guette par
+des boucles `until grep -q …; do sleep`. Chaque reveil tombait apres le delai de
+cinq minutes et reecrivait 100k a 200k de contexte ; un seul de ces mandats a
+coute 17,7 $. Le cout d'un test n'est jamais son execution — une machine le fait
+pour rien —, c'est **l'agent qui le regarde tourner**.
+
+La regle, tenue par le hook `garde_bash.py` et non par la seule consigne :
+
+- **un sous-agent ne lance que ce qui rend son verdict en quelques minutes** —
+  bancs du delta, banc isole, passe bornee ;
+- **le travail long** — passe de mutation, suite complete, balayage — **se lance
+  par l'orchestrateur, en arriere-plan** (`run_in_background`) : il ne coute aucun
+  jeton pendant qu'il tourne, et le harnais previent quand il se termine. Il ecrit
+  un **verdict** (compte, rouges, survivants), pas un flot, dans un fichier ;
+- **le verdict va a un agent neuf**, avec la carte de lecture — `dossier-mutants.py`
+  pour des survivants —, jamais a l'agent qui a lance le travail et l'attendait.
+
+Le garde refuse, dans un sous-agent : une boucle qui guette une condition en
+dormant, un `sleep` nu d'une demi-minute ou plus, `tail -f` ; au testeur, un
+balayage de mutations ; et, dans un projet qui a `atelier-tests.py`, une suite
+lancee nue sans filtre. Il dit a l'agent quoi faire a la place.
+
+**Ne pas nourrir un mandat en cours.** Meme mesure : le testeur a 17,7 $ a recu
+cinq messages de l'orchestrateur pendant son travail (« le contrat a change »,
+« E1 et E2 sont corriges »), chacun apres une attente, chacun sur un contexte
+deja lourd de ce qui ne tenait plus. Quand le contrat bouge sous un agent,
+**laisse-le rendre ou arrete-le**, stabilise le contrat au registre, et ouvre un
+agent neuf — meme regle que la relance.
+
+## Ce que coute l'orchestrateur
+
+L'orchestrateur a pese 39 % de la facture mesuree : des sessions de 430k a 963k de
+contexte, dont une a 206 $ a elle seule, avec vingt expirations de cache d'une
+heure — chacune a plus de 4 $, a 963k.
+
+**Il ne fait pas le travail des agents, meme « pour verifier ».** Mesure : 87
+`cargo test`, 71 portes et 204 lectures de code lancees par l'orchestrateur
+lui-meme, chaque fois un tour au prix de tout son contexte. Un passage de
+`qa-runner` en `haiku` coute de l'ordre de 0,03 $ ; un tour d'orchestrateur a
+500k, 0,25 $. Donc :
+
+- **les portes et les tests se deleguent toujours a `qa-runner`** — y compris la
+  verification qu'un agent n'a pas menti sur son vert ;
+- **l'orchestrateur localise, il ne lit pas** : `grep -n`, `git diff --stat`,
+  `git log --oneline` pour cadrer ; lire des corps de fonction pour juger du code
+  est le travail d'un agent ;
+- **les rapports se lisent une fois**, et ce qui en compte va au registre — pas
+  une seconde lecture de la sortie de l'agent.
+
+**Une session par lot.** L'etat qui doit survivre au lot vit dans le suivi et
+dans le registre, pas dans le contexte de la session. Quand un lot est fusionne,
+le compte rendu se termine par l'invitation a ouvrir une session neuve
+(`/clear`) pour le suivant — l'orchestrateur ne peut pas vider son propre
+contexte, la personne si. Meme regle au retour d'une longue pause sur une
+session deja lourde : le premier message paierait la reecriture de tout.
+
+## La verification par concentration et isolement, sans la payer au prix fort
 
 Le protocole en trois passes (concentration, `--test-threads 1`, isolement banc
 par banc) a trouve trois bancs vacants dans ce depot, chacun revele par un mode
@@ -530,7 +639,7 @@ l'agent en rend n'est pas fiable (annonce « ~25 », mesure 69). Le cout se lit
 dans la notification de fin de l'agent, pas dans son rapport. Ce qui le fait
 baisser, c'est de retirer a l'agent ce qu'il aurait a chercher.
 
-### Ce qui n'est jamais une economie
+## Ce qui n'est jamais une economie
 
 Sauter un mandat, reduire un rapport, se passer d'une relecture, ou faire soi-meme
 ce qui revient a un agent. Le cout d'un defaut trouve trois lots plus tard depasse

@@ -2,8 +2,10 @@
 
 > Mis a jour le AAAA-MM-JJ
 >
-> Convention : une entree terminee, **validee et fusionnee** se raye
-> (`~~texte~~ ✅ **fait** (AAAA-MM-JJ)`) plutot que de disparaitre.
+> Convention : ce fichier ne porte **que l'ouvert**. Une entree terminee,
+> **validee et fusionnee** part dans `RESTE_A_FAIRE.archive.md`, par ajout en
+> fin de fichier (`cat >>`), rayee `~~texte~~ ✅ **fait** (AAAA-MM-JJ)` — et
+> sort d'ici dans le meme geste. L'archive ne se relit pas par defaut.
 > Une entree ne doit jamais decrire un etat faux. Verifier dans le code
 > avant d'ecrire ici — ce fichier peut etre perime.
 
@@ -12,5 +14,3 @@
 ## A faire
 
 ## Bloque
-
-## Fait

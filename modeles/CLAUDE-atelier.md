@@ -31,6 +31,23 @@ il n'a simplement pas rencontre l'angle mort cette fois-ci.
 Sauter une etape est un choix a **annoncer**, jamais un oubli a constater apres
 coup.
 
+### Ce qui coute, et que l'orchestrateur evite
+
+Mesure sur un depot reel : un tiers de la facture venait d'agents **relances**
+apres leur rapport, un autre tiers de l'orchestrateur lui-meme. D'ou quatre
+regles, detaillees dans la skill `atelier` :
+
+- **Un agent qui a rendu ne se relance pas**, sauf dans les cinq minutes, pour une
+  suite courte du meme travail. Sinon, un agent neuf, cadre par le registre du
+  lot.
+- **L'orchestrateur ne lance ni tests ni portes** — `qa-runner` le fait, pour
+  moins qu'un seul tour d'orchestrateur — et localise le code sans le lire.
+- **Un agent n'attend pas.** Passe de mutation, suite complete, balayage : c'est
+  l'orchestrateur qui les lance en arriere-plan, et un agent neuf qui en recoit le
+  verdict. Un contrat qui change ne s'envoie pas a un agent en plein travail.
+- **Une session par lot.** Lot fusionne : le suivi et le registre portent l'etat,
+  la personne ouvre une session neuve (`/clear`) pour le suivant.
+
 ### La seule sortie
 
 Une demande explicite **en debut de session** — par exemple « travail simple,

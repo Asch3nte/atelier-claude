@@ -1,12 +1,26 @@
 {
-  "description": "Rappel de tenue des fichiers de suivi. Capteur d'affichage seul : il emet un message et ne rend jamais de decision de permission.",
+  "description": "Rappel de tenue du suivi (Stop, affichage seul) et garde des commandes des sous-agents (PreToolUse Bash : refuse l'attente, le balayage de mutations par le testeur et la suite nue).",
   "hooks": {
     "Stop": [
       {
         "hooks": [
-          { "type": "command",
+          {
+            "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/verifie_suivi.py\"",
-            "timeout": 8 }
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/garde_bash.py\"",
+            "timeout": 5
+          }
         ]
       }
     ]
