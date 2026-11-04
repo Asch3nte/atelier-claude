@@ -11,14 +11,6 @@
 
 ## En cours
 
-- [ ] **Lot 0 — mise aux portes** (branche `amorcage-atelier`) — **fait dans
-  l'arbre, NON commité, NON poussé, NON fusionné**. Format fait (`ruff format
-  --check` vert), lint à 0 constat (3 `noqa` BLE001/S110 dans les hooks, pour
-  l'invariant « un hook ne plante jamais »), 212 tests de caractérisation
-  écrits et verts à la porte pre-commit. **Reste : commit, push (porte
-  pre-push), PR, merge** ; archiver alors cette entrée. Défauts révélés :
-  voir « Lot 4 ». Registre : `~/projets/registres/atelier-claude-lot0.md`.
-
 ## À faire
 
 - **Lot 1 — plusieurs suites de tests par projet.** `atelier-tests.py` n'accepte

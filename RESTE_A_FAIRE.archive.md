@@ -1,0 +1,12 @@
+# Archive du suivi — atelier-claude
+
+> Ajout seul, en fin de fichier. Ne se relit pas par défaut (grep si besoin).
+
+### En cours — archivé le 2026-11-04
+
+- ~~**Lot 0 — mise aux portes** (branche `amorcage-atelier`) : `ruff format`
+  vert, `ruff check` à 0 (3 `noqa` BLE001/S110 dans les hooks, invariant « un
+  hook ne plante jamais »), 212 tests de caractérisation. Commits 3bac5f1,
+  6567c1c, c20e696 ; PR #5 fusionnée (53a2354), CI verte. Défauts révélés :
+  lot 4. Registre : `~/projets/registres/atelier-claude-lot0.md`.~~
+  ✅ **fait** (2026-11-04)
