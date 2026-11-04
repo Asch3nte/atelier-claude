@@ -158,7 +158,7 @@ tournent. Sur onkyo-console : 49 s pour la suite, 1,4 a 7 s pour un paquet.
 |---|---|
 | `complet`, `rapide`, … | commandes nues ; `atelier-tests.py <cle>` lance la cle de ce nom |
 | `delta` | gabarit ; `{cibles}` recoit les cibles des unites touchees, `{fichiers}` les fichiers eux-memes (pour `jest --findRelatedTests`, `vitest related`) |
-| `sortie` | forme a lire : `cargo`, `pytest`, `go`, `generique` |
+| `sortie` | forme a lire : `cargo`, `pytest`, `go`, `unittest`, `generique` |
 | `unites` | prefixe de chemin → cible ; le plus long gagne. `null` : unite sans tests, dite comme telle |
 | `tout_si` | fichiers dont la modification concerne tout le monde — le delta devient complet |
 | `ignorer` | fichiers qui ne demandent aucun test |
@@ -167,6 +167,46 @@ tournent. Sur onkyo-console : 49 s pour la suite, 1,4 a 7 s pour un paquet.
 **Un fichier touche que rien ne rattache fait basculer le delta en complet**, et
 le script le dit. C'est volontaire : le cote sur, et un message qui fait completer
 la carte au lieu de payer la suite en silence.
+
+**Plusieurs lanceurs : la forme a suites.** Un projet qui a deux suites de
+natures differentes (pytest et unittest, cargo et vitest) les declare chacune
+sous `tests.suites` :
+
+```json
+"tests": {
+  "branche_principale": "main",
+  "ignorer": ["*.md", "docs/"],
+  "tout_si": ["pyproject.toml"],
+  "suites": {
+    "api":  { "complet": "uv run pytest -q --durations=5", "delta": "uv run pytest -q {cibles}",
+              "sortie": "pytest", "unites": { "src/api/": "tests/api/" } },
+    "core": { "complet": "python3 -m unittest --durations 5", "sortie": "unittest",
+              "unites": { "src/core/": null }, "tout_si": ["src/core/conf.py"] }
+  }
+}
+```
+
+La forme se lit a la **presence** de `suites`, pas a leur nombre. A cote de
+`suites`, seuls `ignorer`, `tout_si` (toutes les suites passent en complet) et
+`branche_principale` ; tout le reste se declare dans une suite : `complet`
+(obligatoire), `delta`, `sortie`, `unites`, `tout_si` (cette suite seule en
+complet) et les autres modes (`rapide`…). Un manifeste mal forme sort en 2 avant
+que rien ne tourne. Les suites tournent l'une apres l'autre, dans l'ordre du
+manifeste, **sans arret au premier rouge** ; chacune rend son bloc
+`TESTS <mode> [<nom>] : …` et son journal `tests-<mode>.<nom>.log`. Le delta
+rattache chaque fichier aux suites dont les unites le couvrent : une suite que
+rien ne touche dit `RIEN A LANCER`, un fichier qu'aucune suite ne rattache fait
+tout passer en complet. Un mode qu'une suite n'a pas y est `SANS OBJET` (vert).
+`--suite <nom>` restreint a une suite ; `-- args` l'exige des que plusieurs
+suites tourneraient. La forme a plat reste valide, sortie inchangee.
+
+**Les durees.** Une suite de 30 s ou plus cite ses trois bancs les plus lents
+(`lents : …`), meme verte — **si la commande du manifeste les demande** :
+`--durations=N` pour pytest, `--durations N` pour unittest (3.12+) ; go :
+avec `-v`. Le script n'ajoute jamais l'option ; sans elle, la ligne dit
+« durees non disponibles ». Une invocation de plus de 90 s se signale en
+derniere ligne (`⚠`) : le delai de l'outil Bash est de 120 s, le prochain
+passage doit partir en arriere-plan.
 
 ### Quelle suite, quand
 
