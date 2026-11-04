@@ -72,6 +72,12 @@
     R7 `cargo-nextest` ; R8 effort réduit du testeur (A/B d'abord).
 - **Incohérence** : `commands/atelier-chantier.md` (étape 3) donne `opus` comme
   défaut du testeur ; `SKILL.md` et `agents/testeur.md` disent `sonnet`.
+- **`pre-push` sur une suppression de branche** (justification : moins
+  coûteux). `modeles/githooks/pre-push` ignore l'entrée standard que git lui
+  passe et lance toute la suite même pour `git push origin --delete <branche>`
+  (212 tests, 8 s, constaté le 2026-11-04). Si toutes les lignes reçues ont un
+  SHA local nul (`0000…`), sortir à 0 sans rien lancer. Recopier dans
+  `.githooks/pre-push` de ce dépôt.
 - **Gabarit CI** : `modeles/github-workflows/ci.yml` n'installe pas `uv` pour
   les projets Python qui l'utilisent (ajouté à la main dans la CI de ce dépôt).
 
