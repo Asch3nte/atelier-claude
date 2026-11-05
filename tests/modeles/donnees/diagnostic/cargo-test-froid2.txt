@@ -1,0 +1,31 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.26
+   Compiling thiserror v1.0.69
+   Compiling syn v2.0.119
+   Compiling thiserror-impl v1.0.69
+   Compiling demo v0.1.0 (/tmp/corpus/rs)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.16s
+     Running unittests src/lib.rs (target2/debug/deps/demo-471e29d8370a1470)
+
+running 2 tests
+test tests::longueur ... FAILED
+test tests::rejects_error_input ... ok
+
+failures:
+
+---- tests::longueur stdout ----
+
+thread 'tests::longueur' (595506) panicked at src/lib.rs:16:21:
+assertion `left == right` failed
+  left: 2
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::longueur
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

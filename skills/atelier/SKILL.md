@@ -94,6 +94,10 @@ inferer un gestionnaire de paquets, ni coder en dur `cargo test` ou `pytest`.
   absente est une erreur de manifeste, pas une invitation a improviser.
 - `invariants` sont des contraintes **non negociables**, generalement decouvertes
   a la dure. Les violer est un defaut de correction, pas une question de style.
+- `empreinte_sans_index` (facultative, booleen) : `true` retire l'index de
+  l'empreinte de la porte pre-commit, donc le cache sert apres un `git add -A`.
+  Ne la mettre que si **aucune** etape de pre-commit ne lit l'index
+  (lint-staged, framework pre-commit, `git diff --cached`). Autre valeur = absente.
 - `domaine` pointe vers le document qui porte la connaissance metier. C'est la
   matiere de l'agent `expert-domaine`.
 - `tests` porte les commandes **nues** de la suite et la carte des unites ;

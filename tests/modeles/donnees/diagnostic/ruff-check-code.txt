@@ -1,0 +1,36 @@
+RUF059 Unpacked variable `r` is never used
+ --> mod.py:2:11
+  |
+1 | def charge(chemin):
+2 |     d, _, r = chemin.partition(":")  # error handling below
+  |           ^
+3 |     return d
+  |
+help: Prefix it with an underscore or any other dummy variable pattern
+  |
+1 | def charge(chemin):
+  -     d, _, r = chemin.partition(":")  # error handling below
+2 +     d, _, _r = chemin.partition(":")  # error handling below
+3 |     return d
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+F841 Local variable `b` is assigned to but never used
+ --> mod.py:7:8
+  |
+6 | def lit(x):
+7 |     a, b = x, "IsADirectoryError"
+  |        ^
+8 |     return a
+  |
+help: Remove assignment to unused variable `b`
+  |
+6 | def lit(x):
+  -     a, b = x, "IsADirectoryError"
+7 +     a, _b = x, "IsADirectoryError"
+8 |     return a
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+Found 2 errors.
+2 unsafe fixes available with `--fix --unsafe-fixes`.

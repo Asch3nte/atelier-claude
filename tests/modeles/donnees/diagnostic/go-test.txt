@@ -1,0 +1,5 @@
+=== RUN   TestSomme
+--- FAIL: TestSomme (0.00s)
+    somme_test.go:12: attendu 3, obtenu 2
+FAIL
+FAIL	exemple/somme	0.003s

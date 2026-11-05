@@ -1,6 +1,6 @@
 # Reste à faire — atelier-claude
 
-> Mis à jour le 2026-11-04
+> Mis à jour le 2026-11-05
 >
 > Convention : ce fichier ne porte **que l'ouvert**. Une entrée terminée,
 > **validée et fusionnée** part dans `RESTE_A_FAIRE.archive.md`, par ajout en
@@ -11,24 +11,45 @@
 
 ## En cours
 
-- **Lot 1a — plusieurs suites de tests par projet** (branche `lot1-suites`).
-  **État : commité (`0cb82e9` code + tests, `7f1144e` suivi), poussé, PR #8
-  ouverte, non fusionnée.** Livré : forme `tests.suites.<nom>`, verdict par suite, `--suite`,
-  lecteur `unittest`, durées R3. 23 constats relus (passe adverse ×2, budget
-  tenu ; C0 corrigé). Registre : `~/projets/registres/atelier-claude-lot1a.md`.
-  Reste pour clore : fusion de la PR #8, puis archivage. Les bancs ne sont pas vérifiés
-  par mutation (voir « Dettes de testabilité » du registre).
-  - Les manifestes doivent porter `--durations` dans leur commande de test pour
-    que R3 rende quelque chose (ce dépôt compris : `.claude/project.json` ne
-    l'a pas encore).
+- **Lot 1b — porte en un appel (`atelier-gate.sh --verdict`, R1) + empreinte
+  d'arbre pour pre-commit (R5)** (branche `lot1b-verdict`). État : **PR #9
+  ouverte, en attente de fusion** (commit `f14a843`, poussé ; portes pre-commit
+  et pre-push vertes, 680 réussis) — reste ici jusqu'à la fusion. Code et bancs
+  écrits ; relecture
+  normale + 3 passes adverses (budget 3 tenu ; classes max C2 → C3 → C3 ;
+  clôture sans 4e passe décidée par la personne) ; clé de manifeste facultative
+  `empreinte_sans_index` ajoutée (arbitrage A9 de la personne). Registre :
+  `~/projets/registres/atelier-claude-lot1b.md`. Restes ouverts : voir
+  « Restes du lot 1b » ci-dessous.
 
 ## À faire
 
-- **Lot 1 (reste) — suites de tests.** Le lot est découpé ; 1a est « En cours ».
-  Reste : **1b** R1 + R5 (`atelier-gate.sh --verdict`, empreinte), puis **R6**,
-  puis **R7** (nextest + suite doc-tests ; lecteur nextest absent). Amorçage de
-  `~/projets/sophia` (manifeste cible) : attend 1a. Leviers R1, R3, R5, R6, R7
-  décrits ci-dessous.
+- **Manifestes : `--durations`** dans la commande de test, pour que les durées
+  (R3, livrées par le lot 1a) rendent quelque chose. Ce dépôt compris :
+  `.claude/project.json` (`tests.complet`, `tests.delta`) ne l'a pas encore.
+
+- **Restes du lot 1b** (ouverts, laissés par le lot ; registre
+  `atelier-claude-lot1b.md`) :
+  - A14 : le diagnostic nomme un banc vert `#[should_panic]` sous
+    `cargo test -- --nocapture` / `--show-output` (verdict juste, diagnostic faux) ;
+  - A7 : `exec zsh -l` dans le profil de l'usager → faux PASS sur toutes les
+    portes (préexistant au lot) ;
+  - SIGTERM sur la porte tue `bash -lc` mais laisse orphelin son enfant
+    (`sleep` survit) ; tuer le groupe de processus = choix de conception ;
+  - `atelier-tests.py` : journaux affichés par `relpath` (`../..` en worktree)
+    et crée `./.git/atelier` hors dépôt ;
+  - dossiers `mkdtemp` de repli (L1, et porte imbriquée) jamais supprimés ;
+  - A13 résiduel : étape qui commite sous conteneur / espace de pid séparé
+    (non jouable par un banc) ; sous `env -i` l'attente du verrou tombe à 600 s ;
+  - résidu P1 : trace sur SIGINT avant la première instruction du heredoc
+    (code 130 juste, non fermable en Python sans contredire P2) ;
+  - dette : bancs du lot 1b non vérifiés par mutation (aucune porte de
+    mutation pour le bash).
+
+- **Lot 1 (reste) — suites de tests.** 1a est fusionné, 1b : PR #9 ouverte, en attente de fusion.
+  Reste : **R6**, puis **R7** (nextest + suite doc-tests ; lecteur nextest
+  absent). Amorçage de `~/projets/sophia` (manifeste cible) : n'attend plus
+  rien. Leviers R6, R7 décrits ci-dessous.
 
 - **Lot 2 — corrections de `hooks/garde_bash.py`** (relecture PR #4, 2026-11-04,
   aucun bloquant) :
@@ -85,20 +106,24 @@
   (mesure sur une seule session, 2026-10-02/03, lot Python sans Rust), par
   ordre gain/effort :
   - R4 le testeur écrit sa section du registre ;
-  - R1 une porte en un seul appel, verdict unique (qa-runner : −60 à 75 %) ;
-  - R3 durées des bancs dans le verdict + lecteur `unittest` ;
   - R2 fiche contrat/montage générée par script (−15 à 25 % du testeur) ;
-  - R6 mutant ponctuel par script ; R5 porte verte non relancée sur arbre
-    identique ; R9 bancs paramétrés / de propriété ; R10 préambule allégé ;
+  - R6 mutant ponctuel par script ; R9 bancs paramétrés / de propriété ; R10 préambule allégé ;
     R7 `cargo-nextest` ; R8 effort réduit du testeur (A/B d'abord).
 - **Incohérence** : `commands/atelier-chantier.md` (étape 3) donne `opus` comme
   défaut du testeur ; `SKILL.md` et `agents/testeur.md` disent `sonnet`.
 - **`pre-push` sur une suppression de branche** (justification : moins
   coûteux). `modeles/githooks/pre-push` ignore l'entrée standard que git lui
   passe et lance toute la suite même pour `git push origin --delete <branche>`
-  (212 tests, 8 s, constaté le 2026-11-04). Si toutes les lignes reçues ont un
+  (212 tests, 8 s, constaté le 2026-11-04 ; à nouveau le 2026-11-05 :
+  `git push origin --delete lot1-suites` a lancé 680 tests en 107 s pour rien). Si toutes les lignes reçues ont un
   SHA local nul (`0000…`), sortir à 0 sans rien lancer. Recopier dans
   `.githooks/pre-push` de ce dépôt.
+- **Contrôle d'une ligne du scribe aveugle sur ce dépôt** (justification : un
+  contrôle qui ne peut pas échouer coûte sans rien protéger). Les deux awk de
+  `agents/scribe.md` filtrent les entrées `- [ ]` / `- [x]`, alors que
+  `RESTE_A_FAIRE.md` écrit `- **…**` : ils rendent toujours une sortie vide,
+  dérive ou non (constaté le 2026-11-05). Élargir le contrôle au format
+  `- **…**`, ou dire dans `agents/scribe.md` à quel format il s'applique.
 - **Gabarit CI** : `modeles/github-workflows/ci.yml` n'installe pas `uv` pour
   les projets Python qui l'utilisent (ajouté à la main dans la CI de ce dépôt).
 

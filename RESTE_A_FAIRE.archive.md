@@ -10,3 +10,7 @@
   6567c1c, c20e696 ; PR #5 fusionnée (53a2354), CI verte. Défauts révélés :
   lot 4. Registre : `~/projets/registres/atelier-claude-lot0.md`.~~
   ✅ **fait** (2026-11-04)
+
+### En cours — archivé le 2026-11-04
+
+- ~~**Lot 1a — plusieurs suites de tests par projet** (branche `lot1-suites`). Livré : forme `tests.suites.<nom>`, verdict par suite, `--suite`, lecteur `unittest`, durées R3. 23 constats relus (passe adverse ×2, budget tenu ; C0 corrigé). Registre : `~/projets/registres/atelier-claude-lot1a.md`. Les bancs ne sont pas vérifiés par mutation (voir « Dettes de testabilité » du registre).~~ ✅ **fait** (2026-11-04) — PR #8 fusionnée, merge `7b3d774` sur main.
