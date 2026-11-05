@@ -12,9 +12,10 @@
 ## En cours
 
 - **Lot 1b — porte en un appel (`atelier-gate.sh --verdict`, R1) + empreinte
-  d'arbre pour pre-commit (R5)** (branche `lot1b-verdict`). État : terminé et
-  validé, **pas encore commité ni fusionné** (commit et PR à venir) — reste ici
-  jusqu'à la fusion. Code et bancs écrits, porte pre-commit verte ; relecture
+  d'arbre pour pre-commit (R5)** (branche `lot1b-verdict`). État : **PR #9
+  ouverte, en attente de fusion** (commit `f14a843`, poussé ; portes pre-commit
+  et pre-push vertes, 680 réussis) — reste ici jusqu'à la fusion. Code et bancs
+  écrits ; relecture
   normale + 3 passes adverses (budget 3 tenu ; classes max C2 → C3 → C3 ;
   clôture sans 4e passe décidée par la personne) ; clé de manifeste facultative
   `empreinte_sans_index` ajoutée (arbitrage A9 de la personne). Registre :
@@ -45,7 +46,7 @@
   - dette : bancs du lot 1b non vérifiés par mutation (aucune porte de
     mutation pour le bash).
 
-- **Lot 1 (reste) — suites de tests.** 1a est fusionné, 1b est « En cours ».
+- **Lot 1 (reste) — suites de tests.** 1a est fusionné, 1b : PR #9 ouverte, en attente de fusion.
   Reste : **R6**, puis **R7** (nextest + suite doc-tests ; lecteur nextest
   absent). Amorçage de `~/projets/sophia` (manifeste cible) : n'attend plus
   rien. Leviers R6, R7 décrits ci-dessous.
@@ -113,9 +114,16 @@
 - **`pre-push` sur une suppression de branche** (justification : moins
   coûteux). `modeles/githooks/pre-push` ignore l'entrée standard que git lui
   passe et lance toute la suite même pour `git push origin --delete <branche>`
-  (212 tests, 8 s, constaté le 2026-11-04). Si toutes les lignes reçues ont un
+  (212 tests, 8 s, constaté le 2026-11-04 ; à nouveau le 2026-11-05 :
+  `git push origin --delete lot1-suites` a lancé 680 tests en 107 s pour rien). Si toutes les lignes reçues ont un
   SHA local nul (`0000…`), sortir à 0 sans rien lancer. Recopier dans
   `.githooks/pre-push` de ce dépôt.
+- **Contrôle d'une ligne du scribe aveugle sur ce dépôt** (justification : un
+  contrôle qui ne peut pas échouer coûte sans rien protéger). Les deux awk de
+  `agents/scribe.md` filtrent les entrées `- [ ]` / `- [x]`, alors que
+  `RESTE_A_FAIRE.md` écrit `- **…**` : ils rendent toujours une sortie vide,
+  dérive ou non (constaté le 2026-11-05). Élargir le contrôle au format
+  `- **…**`, ou dire dans `agents/scribe.md` à quel format il s'applique.
 - **Gabarit CI** : `modeles/github-workflows/ci.yml` n'installe pas `uv` pour
   les projets Python qui l'utilisent (ajouté à la main dans la CI de ce dépôt).
 
