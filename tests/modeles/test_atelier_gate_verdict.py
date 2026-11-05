@@ -560,8 +560,29 @@ def test_hooks_du_depot_identiques_aux_modeles(racine, hook):
 
 def test_ci_yml_inchange_par_rapport_a_main(racine):
     chemin = "modeles/github-workflows/ci.yml"
+    # Clone superficiel (CI, fetch-depth 1) : `main` peut ne pas exister localement.
+    ref = None
+    for candidate in ("main", "origin/main"):
+        v = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(racine),
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                f"{candidate}^{{commit}}",
+            ],
+            capture_output=True,
+            check=False,
+        )
+        if v.returncode == 0:
+            ref = candidate
+            break
+    if ref is None:
+        pytest.skip("ni `main` ni `origin/main` n'est resoluble (clone superficiel)")
     r = subprocess.run(
-        ["git", "-C", str(racine), "show", f"main:{chemin}"], capture_output=True, check=False
+        ["git", "-C", str(racine), "show", f"{ref}:{chemin}"], capture_output=True, check=False
     )
     assert r.returncode == 0
     assert (racine / chemin).read_bytes() == r.stdout

@@ -968,21 +968,33 @@ def autre_proprietaire():
             script = 'mkdir -m 777 "$1" && chown 1:1 "$1"'
         else:
             script = 'ln -s "$2" "$1" && chown -h 1:1 "$1"'
-        subprocess.run(
-            [
-                "unshare",
-                "--map-root-user",
-                "--map-auto",
-                "sh",
-                "-c",
-                script,
-                "sh",
-                str(chemin),
-                str(lien_vers),
-            ],
-            check=True,
-            timeout=20,
-        )
+        # Essai reel : la sonde `true` peut passer alors que le chown vers un autre
+        # uid echoue (userns restreints par AppArmor, pas de plage subuid en CI).
+        # Preparation impossible, pas un defaut : skip.
+        try:
+            r = subprocess.run(
+                [
+                    "unshare",
+                    "--map-root-user",
+                    "--map-auto",
+                    "sh",
+                    "-c",
+                    script,
+                    "sh",
+                    str(chemin),
+                    str(lien_vers),
+                ],
+                capture_output=True,
+                check=False,
+                timeout=20,
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            pytest.skip(f"preparation impossible (unshare --map-auto) : {e}")
+        if r.returncode != 0:
+            pytest.skip(
+                "preparation impossible : unshare --map-auto a echoue "
+                f"(code {r.returncode}) : {r.stderr.decode(errors='replace').strip()[:200]}"
+            )
         crees.append(chemin)
         assert os.lstat(chemin).st_uid != os.getuid()
 
