@@ -1,0 +1,9 @@
+
+/home/u/app/src/components/ErrorBoundary.tsx
+  12:5  warning  Unexpected console statement  no-console
+
+/home/u/app/src/api.ts
+  3:10  error  'x' is defined but never used  @typescript-eslint/no-unused-vars
+
+✖ 2 problems (1 error, 1 warning)
+

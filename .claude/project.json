@@ -1,6 +1,7 @@
 {
   "nom": "atelier-claude",
   "stack": ["python"],
+  "empreinte_sans_index": true,
   "racine_tests": "tests",
   "commandes": {
     "install": "uv sync",
@@ -25,6 +26,9 @@
       "modeles/": "tests/modeles/",
       "hooks/": "tests/hooks/",
       "outils/": "tests/outils/",
+      "tests/modeles/": "tests/modeles/",
+      "tests/hooks/": "tests/hooks/",
+      "tests/outils/": "tests/outils/",
       "tests/": "tests/"
     },
     "tout_si": ["pyproject.toml", "uv.lock", "tests/conftest.py"],

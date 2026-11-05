@@ -1,0 +1,8 @@
+unformatted: File would be reformatted
+ --> mal_formate.py:1:6
+  |
+  - x = {  'a':1,'b':"IsADirectoryError" }
+1 + x = {"a": 1, "b": "IsADirectoryError"}
+  |
+
+1 file would be reformatted

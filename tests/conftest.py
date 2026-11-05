@@ -22,6 +22,9 @@ def _env_isole(monkeypatch, tmp_path):
     for cle in list(os.environ):
         if cle.startswith("GIT_") or cle == "CI":
             monkeypatch.delenv(cle, raising=False)
+    # [M1] lancee par une porte (pre-push), la suite herite de cette variable :
+    # les portes des bancs se croiraient imbriquees (ni verrou ni cache).
+    monkeypatch.delenv("ATELIER_PORTE_EN_COURS", raising=False)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_AUTHOR_NAME", "banc")

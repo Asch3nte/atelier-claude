@@ -128,7 +128,7 @@ molle et l'autre ferme, se lisent comme une seule regle molle.
 
 ## 5. Verifier avant de livrer
 
-Fais reellement tourner `./.githooks/atelier-gate.sh pre-commit`, puis
+Fais reellement tourner `./.githooks/atelier-gate.sh --verdict pre-commit`, puis
 `python3 .githooks/atelier-tests.py complet` une fois : si la premiere ligne dit
 « compte non reconnu », la `sortie` choisie ne lit pas ce lanceur — corrige-la. S'il echoue
 parce que le projet est vide, c'est normal — dis-le. S'il echoue parce qu'une

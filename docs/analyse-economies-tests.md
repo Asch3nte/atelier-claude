@@ -291,8 +291,11 @@ l'agent passe des tours à accélérer un banc.
 
   À l'appel suivant de la même porte, si l'empreinte est identique et le
   verdict PASS : `PORTE pre-commit : PASS (déjà verte sur cet arbre il y a 4
-  min)`, sans rien relancer. Le hook `pre-commit` en profite : la plupart du
-  temps, il passe sur l'arbre que le qa-runner vient de valider.
+  min)`, sans rien relancer. L'empreinte contient aussi l'index et la
+  branche : le hook `pre-commit` ne saute donc après un passage du qa-runner
+  (arbre non indexé, puis `git add -A && git commit`) que si le manifeste porte
+  `"empreinte_sans_index": true`, qui retire `index=` du texte haché. Sans la
+  clé, seule la reprise du même commit saute.
 - **Gain.** En jetons, presque nul ici : aucun agent n'a relancé une porte sur
   un arbre identique. En temps de mur, **≈ 2,5 min par commit** qui suit un
   passage du qa-runner (110 s de suite Python, plus le reste).

@@ -1,0 +1,3 @@
+cc -c foo.c
+foo.c:3:5: error: unknown type name 'strin'
+make: *** [Makefile:3: foo.o] Error 1
