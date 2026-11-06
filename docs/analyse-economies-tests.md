@@ -314,11 +314,24 @@ l'agent passe des tours à accélérer un banc.
   paramétrée par un ensemble de chemins.
 
 #### R6. Un banc de mutant ponctuel par script — `outils/mutant-ponctuel.py`
+- **Réalisé** (2026-11-05). La question multi-suites s'est réglée sans
+  toucher à `atelier-tests.py` : la copie est `git init`-ée (un commit sans le
+  fichier cible, un avec), et témoin comme mutant lancent
+  `atelier-tests.py delta --depuis HEAD~1`, qui choisit la suite comme la
+  porte.
 - **Mécanisme.**
-  `mutant-ponctuel.py <fichier>:<ligne> '<remplacement>' [-- filtre]` copie
-  l'unité dans un répertoire temporaire, applique la mutation et lance la suite
-  de l'unité par `atelier-tests.py` (dans la copie). Il rend
-  `TUÉ par N bancs : a, b, c` ou `SURVIT`, puis supprime la copie. Rust :
+  `mutant-ponctuel.py <fichier>:<ligne> '<remplacement>' [--suite NOM]
+  [--delai S] [--sans-temoin] [-- filtre]` copie le dépôt entier (fichiers
+  suivis et non suivis non ignorés) dans un répertoire temporaire, applique la
+  mutation, lance le témoin puis le mutant par une copie non mutée
+  d'`atelier-tests.py` et supprime la copie ; un survivant passe encore un
+  témoin négatif (cible remplacée par une ligne de rebut : au moins un banc nommé doit tomber ; cela prouve qu'un banc lit la copie, pas que les bancs utiles l'exercent). Il rend
+  `TUÉ par N banc(s) : a, b, c` (exit 0), `SURVIT` (exit 1), ou exit 2 quand
+  il ne peut conclure (témoin rouge, rien à lancer, atelier-tests sans
+  verdict, 0 banc réussi, sélections différentes entre témoin et mutant,
+  témoin négatif vert ou sans banc nommé, cible figurant dans la commande de la suite, comptes incohérents, écriture refusée au-delà d'un lien, cible modifiée
+  pendant la copie). La sortie brute va à
+  `<git-dir>/atelier/mutant-ponctuel.<pid>.log`. Rust :
   `cargo mutants --file <f> --re <motif>` couvre déjà le besoin. Python :
   rien dans le dépôt ; c'est là que le script sert.
 - **Gain.** 9 tours de qa-runner deviennent un appel ; mieux, l'orchestrateur
@@ -326,14 +339,13 @@ l'agent passe des tours à accélérer un banc.
   (≈ 0,05 $ et un tour d'orchestrateur par mutant). Rare dans la session
   mesurée (1 occurrence), mais c'est la seule « porte de mutation » qu'a le
   code Python d'onkyo-console.
-- **Coût.** Faible (≈ 80 lignes).
+- **Coût.** Un script d'environ 900 lignes (copie, nettoyage sous signaux,
+  délai, témoin) : bien plus que l'estimation initiale de 80.
 - **Risque qualité.** Positif : la vérification qu'un banc mord devient assez
   bon marché pour être faite plus souvent.
 - **Python + Rust.** Surtout Python.
-- **Interaction multi-suites.** Il lui faut la suite de l'unité mutée :
-  `atelier-tests.py delta --depuis` ne s'applique pas à une copie ; prévoir
-  `atelier-tests.py <suite> --racine <dir>` ou une sélection explicite de
-  suite.
+- **Interaction multi-suites.** Réglée sans `--racine` : voir la puce
+  Réalisé. `--suite NOM` restreint à une suite d'une forme à suites.
 
 ### Leviers de qualité ou de temps, gain en jetons secondaire
 
@@ -446,7 +458,7 @@ déléguer).
 | 3 | **R3** temps des bancs dans le verdict + lecteur `unittest` | 2–3 tours par mandat quand la suite est lente | faible | positif | **direct** (un lecteur par suite) |
 | 4 | **R2** fiche de contrat et de montage | 15–25 % du testeur | moyen | positif | faible (aiguillage par langage) |
 | 5 | Corriger « testeur : défaut `opus` » dans `atelier-chantier.md` | évite un ×1,7 accidentel | nul | nul | aucun |
-| 6 | **R6** mutant ponctuel par script | 9 tours → 0 par mutant | faible | positif | moyen (suite de l'unité) |
+| 6 | **R6** mutant ponctuel par script (fait) | 9 tours → 0 par mutant | faible | positif | moyen (suite de l'unité) |
 | 7 | **R5** empreinte d'arbre pour `pre-commit` | ≈ 2,5 min de mur par commit, jetons ≈ 0 | faible après R1 | à borner | moyen (même empreinte) |
 | 8 | **R9** bancs paramétrés et de propriété | 5–10 % de la sortie | nul | positif si l'oracle est indépendant | aucun |
 | 9 | **R10** alléger le préambule | 3–5 % du testeur, 10–15 % du qa-runner | faible | faible si l'on ne retire que des doublons | aucun |

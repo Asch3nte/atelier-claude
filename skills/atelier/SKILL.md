@@ -678,6 +678,37 @@ des bancs voisins. Quatre regles :
    bancs temporels et fabrique de faux CAUGHT —, est la seule qui fonde les
    acceptations.
 
+**Un mutant isole se verifie par script, pas par un agent.** Savoir si un banc
+mord sur une ligne precise — un survivant a confirmer, du Python sans passe de
+mutation — coutait une dizaine de tours de qa-runner (muter, lancer, lire,
+restaurer). `outils/mutant-ponctuel.py <fichier>:<ligne> '<remplacement>'
+[--suite NOM] [-- filtre]` le fait dans une copie temporaire du depot, jamais
+dans le depot : temoin d'abord (la meme suite sur la copie non mutee doit etre
+verte), puis le mutant, la suite etant choisie par le delta d'`atelier-tests.py`
+comme a la porte, et le verdict rendu par une copie non mutee
+d'`atelier-tests.py`. Un SURVIT n'est rendu qu'apres un **temoin negatif** :
+la cible remplacee par une ligne de rebut (que Python, JSON, TOML, INI et le
+shell refusent, mais pas YAML ni les formats de texte libre) doit faire tomber
+au moins un banc nomme (sinon la suite ne lit pas le fichier de la copie —
+chemin absolu, installation editable —, n'y cherche qu'un motif absent, ou le
+format accepte ce contenu) ; il prouve qu'un banc lit la copie, pas que les
+bancs utiles l'exercent. Les entrees de PYTHONPATH sous l'origine sont
+renvoyees vers la copie. `--sans-temoin-negatif` le saute et le dit (SURVIT non
+confirme : pour lint, grep, forme `generique`). Une cible qui figure dans la
+commande de la suite (script lance par elle) est refusee, exit 2. Il rend une
+ligne : `TUÉ par N banc(s) : …` ou `TUÉ (…)` (exit 0), `SURVIT` (exit 1), ou
+`RIEN A LANCER` / `TEMOIN ROUGE` / `ERREUR` (exit 2, ni l'un ni l'autre :
+atelier-tests sans verdict, 0 banc reussi ni echoue, selections differentes
+entre temoin et mutant, comptes incoherents, cible executee par la commande de la suite (script-enveloppe), temoin negatif vert, sans banc nomme ou sans verdict, erreur
+interne) ; aussi exit 2, sur stderr : une ecriture que la garde refuse (un
+dossier du depot remplace par un lien) ou une cible modifiee pendant la
+copie — relancer une fois l'edition finie. La sortie brute va a `<git-dir>/atelier/mutant-ponctuel.<pid>.log`
+(un journal par lancement, non purge ; `<git-dir>` = `.git`, ou le dossier du
+worktree).
+**L'orchestrateur le lance en arriere-plan** (`run_in_background`) — il dure ce
+que durent deux passages de la suite, trois pour un survivant — et le
+verdict va a l'agent neuf qui en a besoin. Rust : `cargo mutants --file <f> --re <motif>` couvre deja le besoin.
+
 **Un plafond d'appels ecrit dans la consigne ne tient pas**, et le compte que
 l'agent en rend n'est pas fiable (annonce « ~25 », mesure 69). Le cout se lit
 dans la notification de fin de l'agent, pas dans son rapport. Ce qui le fait
