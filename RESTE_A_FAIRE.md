@@ -1,6 +1,6 @@
 # Reste à faire — atelier-claude
 
-> Mis à jour le 2026-11-05
+> Mis à jour le 2026-11-06
 >
 > Convention : ce fichier ne porte **que l'ouvert**. Une entrée terminée,
 > **validée et fusionnée** part dans `RESTE_A_FAIRE.archive.md`, par ajout en
@@ -11,16 +11,15 @@
 
 ## En cours
 
-- **Lot 1b — porte en un appel (`atelier-gate.sh --verdict`, R1) + empreinte
-  d'arbre pour pre-commit (R5)** (branche `lot1b-verdict`). État : **PR #9
-  ouverte, en attente de fusion** (commit `f14a843`, poussé ; portes pre-commit
-  et pre-push vertes, 680 réussis) — reste ici jusqu'à la fusion. Code et bancs
-  écrits ; relecture
-  normale + 3 passes adverses (budget 3 tenu ; classes max C2 → C3 → C3 ;
-  clôture sans 4e passe décidée par la personne) ; clé de manifeste facultative
-  `empreinte_sans_index` ajoutée (arbitrage A9 de la personne). Registre :
-  `~/projets/registres/atelier-claude-lot1b.md`. Restes ouverts : voir
-  « Restes du lot 1b » ci-dessous.
+- **Lot R6 — mutant ponctuel par script** (`outils/mutant-ponctuel.py`,
+  `tests/outils/test_mutant_ponctuel.py`, doc dans `skills/atelier/SKILL.md` et
+  `docs/analyse-economies-tests.md`). Branche `lot1-r6-mutant-ponctuel`.
+  **État : PR #10 ouverte, en attente de fusion (commit c96375e) ; portes
+  pre-commit et pre-push vertes ; relecture normale + 2 passes adverses
+  (budget 2 tenu ; classes C0 → C3) ; correctifs de la passe 2 appliqués sans
+  3e passe (décision de la personne).** Registre :
+  `~/projets/registres/atelier-claude-lot1-r6.md`. Restes ouverts : voir
+  « Restes du lot R6 » plus bas.
 
 ## À faire
 
@@ -45,9 +44,35 @@
     (code 130 juste, non fermable en Python sans contredire P2) ;
   - dette : bancs du lot 1b non vérifiés par mutation (aucune porte de
     mutation pour le bash).
+  - CI : `test_ci_yml_inchange_par_rapport_a_main` se saute (clone
+    superficiel) ; il ne comparerait réellement qu'avec `fetch-depth: 0` ou un
+    `git fetch origin main` dans le workflow.
 
-- **Lot 1 (reste) — suites de tests.** 1a est fusionné, 1b : PR #9 ouverte, en attente de fusion.
-  Reste : **R6**, puis **R7** (nextest + suite doc-tests ; lecteur nextest
+- **`main` non protégée sur GitHub** : dépôt privé, compte gratuit —
+  protection de branche et rulesets refusés (403). Config prête, à appliquer
+  si passage à Pro ou dépôt public : PR obligatoire, check « Portes de qualite »
+  strict, pas de force-push ni suppression, `enforce_admins`.
+
+- **Restes du lot R6** (ouverts, laissés par le lot ; registre
+  `atelier-claude-lot1-r6.md`) :
+  - B1 résidu : installation non éditable + étape de la suite qui lit la copie
+    (le témoin négatif rougit sans que les bancs utiles exercent la copie) ;
+  - B2 non couvert par `cible_executee` : `bash -c '…'`, `env X=1 cible`,
+    `xargs`, exécution indirecte (Makefile, tox.ini, conftest.py) ;
+  - A5 (course entre `copier` et la relecture de la cible) sans banc : il
+    faudrait un point d'injection entre les deux ;
+  - journaux `mutant-ponctuel.<pid>.log` jamais purgés (`<git-dir>/atelier/`) ;
+  - dépôt imbriqué non suivi dans l'origine → `FileExistsError` dans `copier`
+    → exit 2 « erreur interne » (préexistant, côté sûr) ;
+  - messages de sortie sans accents (`temoin negatif : rouge`…), alors que la
+    ligne de tête est accentuée (T2-1, C6) ; bancs tolérants `[eé]` ;
+  - durée du fichier de bancs : ~56 s à 70 cas, plus depuis (130 cas) ; le
+    témoin négatif ajoute un passage par SURVIT ;
+  - résidus signaux annoncés : `setsid` échappe au groupe, signal pendant
+    `Popen` avant nommage de `proc`, fenêtre `finally`→blocage.
+
+- **Lot 1 (reste) — suites de tests.** 1a est fusionné, 1b est fusionné (PR #9, 2026-11-05).
+  R6 est en cours (voir « En cours »). Reste : **R7** (nextest + suite doc-tests ; lecteur nextest
   absent). Amorçage de `~/projets/sophia` (manifeste cible) : n'attend plus
   rien. Leviers R6, R7 décrits ci-dessous.
 
@@ -107,8 +132,20 @@
   ordre gain/effort :
   - R4 le testeur écrit sa section du registre ;
   - R2 fiche contrat/montage générée par script (−15 à 25 % du testeur) ;
-  - R6 mutant ponctuel par script ; R9 bancs paramétrés / de propriété ; R10 préambule allégé ;
+  - R6 mutant ponctuel par script (en cours, voir « En cours ») ; R9 bancs paramétrés / de propriété ; R10 préambule allégé ;
     R7 `cargo-nextest` ; R8 effort réduit du testeur (A/B d'abord).
+- **Lot 4 (ajout, constat A6 du lot R6)** : `atelier-tests.py`
+  (`fichiers_touches`) rend orphelin tout nom non ASCII — `git diff
+  --name-only` sans `-z`, et `core.quotePath` par défaut. Escalade en
+  COMPLET, porte comprise.
+- **Incident du 2026-11-06 : un sous-agent efface le dépôt** (justification :
+  moins coûteux). Un sous-agent a passé la racine du dépôt (`$PWD`) à un script
+  de repro de relecteur qui vide sa base (`shutil.rmtree`) : arbre et `.git`
+  détruits, restauration snapper nécessaire. Pistes : que les scripts de repro
+  des relecteurs refusent une base non vide ou hors scratchpad ; ou que
+  `garde_bash.py` refuse à un sous-agent un argument égal à la racine du
+  dépôt. À évaluer contre « épurer / moins coûteux ». Détail : section
+  Incident du registre `atelier-claude-lot1-r6.md`.
 - **Incohérence** : `commands/atelier-chantier.md` (étape 3) donne `opus` comme
   défaut du testeur ; `SKILL.md` et `agents/testeur.md` disent `sonnet`.
 - **`pre-push` sur une suppression de branche** (justification : moins
