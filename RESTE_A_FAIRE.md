@@ -14,9 +14,10 @@
 - **Lot R6 — mutant ponctuel par script** (`outils/mutant-ponctuel.py`,
   `tests/outils/test_mutant_ponctuel.py`, doc dans `skills/atelier/SKILL.md` et
   `docs/analyse-economies-tests.md`). Branche `lot1-r6-mutant-ponctuel`.
-  **État : portes vertes ; relecture normale + 2 passes adverses (budget 2
-  tenu ; classes C0 → C3) ; correctifs de la passe 2 appliqués sans 3e passe
-  (décision de la personne) ; NON COMMITÉ, NON FUSIONNÉ.** Registre :
+  **État : PR #10 ouverte, en attente de fusion (commit c96375e) ; portes
+  pre-commit et pre-push vertes ; relecture normale + 2 passes adverses
+  (budget 2 tenu ; classes C0 → C3) ; correctifs de la passe 2 appliqués sans
+  3e passe (décision de la personne).** Registre :
   `~/projets/registres/atelier-claude-lot1-r6.md`. Restes ouverts : voir
   « Restes du lot R6 » plus bas.
 
