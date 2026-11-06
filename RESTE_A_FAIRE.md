@@ -13,12 +13,14 @@
 
 - **Lot Garde — corrections de `hooks/garde_bash.py`** (branche
   `lot2-garde-bash`, registre `~/projets/registres/atelier-claude-lot2-garde.md`).
-  **État : code et bancs prêts, NON commité, NON fusionné.** Porte pre-commit
+  **État : commité sur la branche, PR à ouvrir, NON fusionné.** Porte pre-commit
   verte (594 bancs) ; relecture normale + 2 passes adverses (budget 2 tenu,
   classes C3 → C3 → C3, pas de C0-C2 ; arrêt décidé par la personne, pas de
   3e passe) ; 4 mutants ponctuels tués sur les correctifs PA2 (pas de passe de
   mutation complète : voir dette dans « Restes du lot Garde »). Reste pour
   clore : commit, validation, fusion, puis archiver cette entrée.
+  Le banc `test_validite_de_trente_minutes` a reçu dix secondes de marge
+  (commit c306f48), après un rouge au pre-push.
   Périmètre absorbé (anciennes entrées « Lot 2 » et « Incident du 2026-11-06 »,
   reprises ci-dessous sans perte ; vérifier au registre ce que le lot couvre
   point par point avant d'archiver) :
@@ -143,6 +145,15 @@
   - C3 `dossier-mutants.py` : survivants non UTF-8 ou `--contexte` sans valeur
     → trace, exit 1 ;
   - C6 `atelier-gate.sh` : repli « (aucune) » jamais affiché (priorité `%` / `or`).
+  - C3 `atelier-gate.sh` : SIGINT perdu au démarrage. Le `SystemExit(130)` levé
+    par le gestionnaire de signal tombe dans un rappel weakref de l'import
+    Python (`Exception ignored while calling weakref callback`), il est avalé,
+    et la porte continue jusqu'à `PASS` rc=0 au lieu de sortir en 130. Fenêtre
+    de quelques ms ; `test_sigint_au_groupe_au_demarrage_jamais_de_code_1_ni_trace_hors_residu_accepte`
+    rougit par intermittence (3/15 instants au pre-push du lot Garde,
+    2026-11-06), bloquant le push. Préexistant : `modeles/atelier-gate.sh` non
+    touché par le lot. Piste : le gestionnaire pose un drapeau et la sortie se
+    décide hors du rappel.
   - Laissés hors du lot 1a (registre `atelier-claude-lot1a.md`) :
     - `delta` blanc en forme à plat, non refusé (#14, décision de la personne) ;
     - `tests` répété au sommet, copie gardée à plat : forme à plat en silence
