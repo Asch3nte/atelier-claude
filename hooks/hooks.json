@@ -1,5 +1,5 @@
 {
-  "description": "Rappel de tenue du suivi (Stop, affichage seul) et garde des commandes des sous-agents (PreToolUse Bash : refuse l'attente, le balayage de mutations par le testeur et la suite nue).",
+  "description": "Rappel de tenue du suivi (Stop, affichage seul) et garde-fou de dissuasion des sous-agents (PreToolUse Bash : refuse un rm recursif ou un script hors du depot qui vise la racine ; dans un depot de l'atelier, refuse aussi l'attente, le balayage de mutations par le testeur et la suite nue).",
   "hooks": {
     "Stop": [
       {

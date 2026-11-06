@@ -573,21 +573,28 @@ cinq minutes et reecrivait 100k a 200k de contexte ; un seul de ces mandats a
 coute 17,7 $. Le cout d'un test n'est jamais son execution — une machine le fait
 pour rien —, c'est **l'agent qui le regarde tourner**.
 
-La regle, tenue par le hook `garde_bash.py` et non par la seule consigne :
+La regle, avec le hook `garde_bash.py` pour garde-fou de dissuasion — il refuse les
+formes connues, un agent qui veut le contourner y arrive :
 
 - **un sous-agent ne lance que ce qui rend son verdict en quelques minutes** —
   bancs du delta, banc isole, passe bornee ;
-- **le travail long** — passe de mutation, suite complete, balayage — **se lance
-  par l'orchestrateur, en arriere-plan** (`run_in_background`) : il ne coute aucun
-  jeton pendant qu'il tourne, et le harnais previent quand il se termine. Il ecrit
+- **les portes et le delta vont a `qa-runner`**, suite complete de porte comprise ;
+- **le travail long hors porte** — passe de mutation, suite complete hors porte,
+  balayage — **se lance par l'orchestrateur, en arriere-plan**
+  (`run_in_background`), jamais par un sous-agent, que le reveil paierait d'une
+  reecriture de contexte : il ne coute aucun jeton pendant qu'il tourne, et le
+  harnais previent quand il se termine. Il ecrit
   un **verdict** (compte, rouges, survivants), pas un flot, dans un fichier ;
 - **le verdict va a un agent neuf**, avec la carte de lecture — `dossier-mutants.py`
   pour des survivants —, jamais a l'agent qui a lance le travail et l'attendait.
 
-Le garde refuse, dans un sous-agent : une boucle qui guette une condition en
-dormant, un `sleep` nu d'une demi-minute ou plus, `tail -f` ; au testeur, un
-balayage de mutations ; et, dans un projet qui a `atelier-tests.py`, une suite
-lancee nue sans filtre. Il dit a l'agent quoi faire a la place.
+Le garde refuse, dans un sous-agent d'un depot qui porte `.claude/project.json` :
+une boucle qui guette une condition en dormant, un `sleep` d'une demi-minute ou
+plus, `tail -f`, `inotifywait` ; au testeur, un balayage de mutations ; et, si le
+depot a `atelier-tests.py`, une suite lancee nue sans cible ni filtre. Dans tout
+depot, il refuse aussi un `rm` recursif sur la racine du depot, un de ses
+ancetres, son `.git` ou `$HOME`, et un script hors du depot qui recoit l'un de ces
+dossiers (sauf `.git`) en argument. Il dit a l'agent quoi faire a la place.
 
 **Ne pas nourrir un mandat en cours.** Meme mesure : le testeur a 17,7 $ a recu
 cinq messages de l'orchestrateur pendant son travail (« le contrat a change »,

@@ -11,15 +11,50 @@
 
 ## En cours
 
-- **Lot R6 — mutant ponctuel par script** (`outils/mutant-ponctuel.py`,
-  `tests/outils/test_mutant_ponctuel.py`, doc dans `skills/atelier/SKILL.md` et
-  `docs/analyse-economies-tests.md`). Branche `lot1-r6-mutant-ponctuel`.
-  **État : PR #10 ouverte, en attente de fusion (commit c96375e) ; portes
-  pre-commit et pre-push vertes ; relecture normale + 2 passes adverses
-  (budget 2 tenu ; classes C0 → C3) ; correctifs de la passe 2 appliqués sans
-  3e passe (décision de la personne).** Registre :
-  `~/projets/registres/atelier-claude-lot1-r6.md`. Restes ouverts : voir
-  « Restes du lot R6 » plus bas.
+- **Lot Garde — corrections de `hooks/garde_bash.py`** (branche
+  `lot2-garde-bash`, registre `~/projets/registres/atelier-claude-lot2-garde.md`).
+  **État : commité sur la branche, PR à ouvrir, NON fusionné.** Porte pre-commit
+  verte (594 bancs) ; relecture normale + 2 passes adverses (budget 2 tenu,
+  classes C3 → C3 → C3, pas de C0-C2 ; arrêt décidé par la personne, pas de
+  3e passe) ; 4 mutants ponctuels tués sur les correctifs PA2 (pas de passe de
+  mutation complète : voir dette dans « Restes du lot Garde »). Reste pour
+  clore : commit, validation, fusion, puis archiver cette entrée.
+  Le banc `test_validite_de_trente_minutes` a reçu dix secondes de marge
+  (commit c306f48), après un rouge au pre-push.
+  Périmètre absorbé (anciennes entrées « Lot 2 » et « Incident du 2026-11-06 »,
+  reprises ci-dessous sans perte ; vérifier au registre ce que le lot couvre
+  point par point avant d'archiver) :
+  - Ancien « Lot 2 » (relecture PR #4, 2026-11-04, aucun bloquant) :
+    1. `tail -f` / `inotifywait` refusés même cités dans une chaîne ; idem pour
+       la boucle d'attente ;
+    2. branche `\[\s+-[ef]` morte (`\b` devant `[`) : `while [ -f x ]; do
+       sleep 5; done` passait ;
+    3. règle « suite nue » trop large (`pytest -k foo` refusé) et contournable
+       (tout `|` ou `>` la lève) ; `uv run pytest` nu passait, idem `poetry run
+       pytest`, `npx jest` ;
+    4. corps de heredoc ignoré même quand il est exécuté (`bash <<EOF`) ;
+    5. `sleep` vu seulement en début de ligne ; `1h`, `30s`, `&& sleep` passaient ;
+    6. portée : tous les sous-agents de toutes les sessions, pas seulement
+       `atelier:*` ;
+    7. `endswith("testeur")` et dépendance silencieuse à `agent_type` /
+       `agent_id` ;
+    8. `.githooks/atelier-tests.py` cherché dans le cwd, pas à la racine du dépôt ;
+    9. prose contradictoire sur qui lance suite complète et mutations
+       (atelier-chantier.md:142 vs « portes : qa-runner, toujours » ;
+       testeur.md:47 ; qa-runner.md:104-108). **Correction de l'affirmation
+       antérieure : un sous-agent PEUT lancer en arrière-plan ; c'est une
+       consigne de coût, pas une impossibilité.**
+    Et la prose doit dire « garde-fou de dissuasion », pas « tenu
+    mécaniquement ».
+  - Ancien « Incident du 2026-11-06 : un sous-agent efface le dépôt »
+    (justification : moins coûteux). Un sous-agent a passé la racine du dépôt
+    (`$PWD`) à un script de repro de relecteur qui vide sa base
+    (`shutil.rmtree`) : arbre et `.git` détruits, restauration snapper
+    nécessaire. Pistes : que les scripts de repro des relecteurs refusent une
+    base non vide ou hors scratchpad ; ou que `garde_bash.py` refuse à un
+    sous-agent un argument égal à la racine du dépôt (piste retenue par le
+    lot). Détail : section Incident du registre `atelier-claude-lot1-r6.md`.
+  - Suite : « Restes du lot Garde » ci-dessous.
 
 ## À faire
 
@@ -71,32 +106,33 @@
   - résidus signaux annoncés : `setsid` échappe au groupe, signal pendant
     `Popen` avant nommage de `proc`, fenêtre `finally`→blocage.
 
-- **Lot 1 (reste) — suites de tests.** 1a est fusionné, 1b est fusionné (PR #9, 2026-11-05).
-  R6 est en cours (voir « En cours »). Reste : **R7** (nextest + suite doc-tests ; lecteur nextest
-  absent). Amorçage de `~/projets/sophia` (manifeste cible) : n'attend plus
-  rien. Leviers R6, R7 décrits ci-dessous.
+- **Lot 1 (reste) — suites de tests.** 1a, 1b et R6 sont fusionnés. Reste : **R7** (nextest +
+  suite doc-tests ; lecteur nextest absent). Amorçage de `~/projets/sophia` (manifeste cible) :
+  n'attend plus rien. Levier R7 décrit ci-dessous.
 
-- **Lot 2 — corrections de `hooks/garde_bash.py`** (relecture PR #4, 2026-11-04,
-  aucun bloquant) :
-  1. `tail -f` / `inotifywait` refusés même cités dans une chaîne (l. 34) ;
-     idem pour la boucle d'attente (l. 32) ;
-  2. branche `\[\s+-[ef]` morte (`\b` devant `[`, l. 32) — confirmé :
-     `while [ -f x ]; do sleep 5; done` passe effectivement ;
-  3. règle « suite nue » trop large (`pytest -k foo` refusé) et contournable
-     (tout `|` ou `>` la lève) (l. 75-82) ; `uv run pytest` nu passe (alors que
-     c'est la commande de test du manifeste de ce dépôt), idem `poetry run
-     pytest`, `npx jest` ;
-  4. corps de heredoc ignoré même quand il est exécuté (`bash <<EOF`) (l. 49-55) ;
-  5. `sleep` vu seulement en début de ligne ; `1h`, `30s`, `&& sleep` passent (l. 33) ;
-  6. portée : tous les sous-agents de toutes les sessions, pas seulement
-     `atelier:*` (l. 95) ;
-  7. `endswith("testeur")` et dépendance silencieuse à `agent_type` / `agent_id` (l. 68, 95) ;
-  8. `.githooks/atelier-tests.py` cherché dans le cwd, pas à la racine du dépôt (l. 75) ;
-  9. prose contradictoire sur qui lance suite complète et mutations
-     (atelier-chantier.md:142 vs « portes : qa-runner, toujours » ;
-     testeur.md:47 ; qa-runner.md:104-108) — un sous-agent ne peut pas lancer
-     en arrière-plan.
-  Et la prose doit dire « garde-fou de dissuasion », pas « tenu mécaniquement ».
+- **Restes du lot Garde** (ouverts, laissés par le lot ; registre
+  `~/projets/registres/atelier-claude-lot2-garde.md`). Rien n'est fusionné :
+  à rouvrir après la fusion du lot.
+  - **PA2-5 (C3)** : refus à tort du suivi hors travail ordinaire (nom déjà
+    affecté à la racine puis réaffecté : `d=.; for d in build dist; ...`,
+    `unset`, `+=`, `bash -c`).
+  - **PA2-6 (C3)** : `CITE` ne couvre que `"$(` collé et sans `"` avant `<<` ;
+    `git commit -m "$(cat <<'EOF' ... "a; sleep 60; b" ... EOF)"` refusé à tort.
+  - **PA2-7 (C5)** : docstring « sortie en 0 sur toute erreur ou au bout de
+    `DELAI` » inexacte (stdout fermé ou `/dev/full` sur un refus : rc=120 ;
+    `SIGALRM` après remise du gestionnaire par défaut : rc=-14).
+  - **PA1-9 (C3)** : `$`, `?`, `*` ou `` ` `` dans le chemin du dépôt
+    (`rm -rf $PWD` passe) ; tester `mot` avant la substitution dans `resoudre`.
+  - Populations résiduelles, une ligne chacune :
+    - script non suivi dans le dépôt qui reçoit `.` ;
+    - `uv run --directory` ;
+    - `BASE=$PWD python3 s.py` ;
+    - `R=$PWD; cd X; rm -rf $R` ;
+    - `./scratchpad/x .` par lien sortant ;
+    - dépôt voisin visé par `rm -rf` ;
+    - réaction de Claude Code à l'expiration d'un hook : non mesurée.
+  - **Dette** : seuls 4 mutants ponctuels ont été lancés sur les correctifs
+    PA2 ; pas de passe de mutation complète sur `garde_bash.py`.
 - **Lot 4 — défauts révélés par la caractérisation du lot 0** (bugs figés tels
   quels par des bancs `# CARACTERISATION:` qui rougiront à la correction ; les
   réécrire alors vers le comportement correct) :
@@ -109,6 +145,15 @@
   - C3 `dossier-mutants.py` : survivants non UTF-8 ou `--contexte` sans valeur
     → trace, exit 1 ;
   - C6 `atelier-gate.sh` : repli « (aucune) » jamais affiché (priorité `%` / `or`).
+  - C3 `atelier-gate.sh` : SIGINT perdu au démarrage. Le `SystemExit(130)` levé
+    par le gestionnaire de signal tombe dans un rappel weakref de l'import
+    Python (`Exception ignored while calling weakref callback`), il est avalé,
+    et la porte continue jusqu'à `PASS` rc=0 au lieu de sortir en 130. Fenêtre
+    de quelques ms ; `test_sigint_au_groupe_au_demarrage_jamais_de_code_1_ni_trace_hors_residu_accepte`
+    rougit par intermittence (3/15 instants au pre-push du lot Garde,
+    2026-11-06), bloquant le push. Préexistant : `modeles/atelier-gate.sh` non
+    touché par le lot. Piste : le gestionnaire pose un drapeau et la sortie se
+    décide hors du rappel.
   - Laissés hors du lot 1a (registre `atelier-claude-lot1a.md`) :
     - `delta` blanc en forme à plat, non refusé (#14, décision de la personne) ;
     - `tests` répété au sommet, copie gardée à plat : forme à plat en silence
@@ -132,20 +177,22 @@
   ordre gain/effort :
   - R4 le testeur écrit sa section du registre ;
   - R2 fiche contrat/montage générée par script (−15 à 25 % du testeur) ;
-  - R6 mutant ponctuel par script (en cours, voir « En cours ») ; R9 bancs paramétrés / de propriété ; R10 préambule allégé ;
+  - R9 bancs paramétrés / de propriété ; R10 préambule allégé ;
     R7 `cargo-nextest` ; R8 effort réduit du testeur (A/B d'abord).
 - **Lot 4 (ajout, constat A6 du lot R6)** : `atelier-tests.py`
   (`fichiers_touches`) rend orphelin tout nom non ASCII — `git diff
   --name-only` sans `-z`, et `core.quotePath` par défaut. Escalade en
   COMPLET, porte comprise.
-- **Incident du 2026-11-06 : un sous-agent efface le dépôt** (justification :
-  moins coûteux). Un sous-agent a passé la racine du dépôt (`$PWD`) à un script
-  de repro de relecteur qui vide sa base (`shutil.rmtree`) : arbre et `.git`
-  détruits, restauration snapper nécessaire. Pistes : que les scripts de repro
-  des relecteurs refusent une base non vide ou hors scratchpad ; ou que
-  `garde_bash.py` refuse à un sous-agent un argument égal à la racine du
-  dépôt. À évaluer contre « épurer / moins coûteux ». Détail : section
-  Incident du registre `atelier-claude-lot1-r6.md`.
+- **Délai des bancs d'alarme de `tests/hooks/`** (justification : moins
+  coûteux). Le delta de `tests/hooks/` est passé de 16 s à environ 45 s : les
+  bancs d'alarme attendent `DELAI = 4` s chacun. Piste : rendre le délai
+  réglable (variable d'environnement lue par le hook) pour que ces bancs
+  l'abaissent.
+- **`hooks/garde_bash.py` devenu un analyseur de shell** (justification :
+  épurer). Le fichier est passé de 116 à 573 lignes ; les classes de défauts
+  n'ont pas décliné sur 3 relectures (C3 → C3 → C3). À réévaluer si un nouveau
+  lot y rouvre des refus à tort : choisir alors entre simplifier (refuser
+  moins, assumer le garde-fou de dissuasion) et continuer d'étendre.
 - **Incohérence** : `commands/atelier-chantier.md` (étape 3) donne `opus` comme
   défaut du testeur ; `SKILL.md` et `agents/testeur.md` disent `sonnet`.
 - **`pre-push` sur une suppression de branche** (justification : moins

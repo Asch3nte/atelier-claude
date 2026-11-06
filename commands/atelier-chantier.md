@@ -139,10 +139,11 @@ relecture » des heures plus tard : agent neuf, registre a jour, carte de lectur
 
 ## Le travail long ne s'attend pas dans un agent
 
-Une passe de mutation, une suite complete, un balayage : **tu les lances toi-meme
-en arriere-plan** (`run_in_background`), un tour, et tu ne lis que le verdict
-qu'ils ecrivent. Pendant qu'ils tournent, rien ne se paie ; le harnais te previent
-a la fin. Le verdict part ensuite a un agent **neuf**. Un sous-agent qui guette
+Les portes et le delta vont a `qa-runner`, suite complete de porte comprise. Le
+travail long hors porte — passe de mutation, suite complete hors porte, balayage —,
+**tu le lances toi-meme en arriere-plan** (`run_in_background`), un tour, et tu ne
+lis que le verdict qu'il ecrit. Pendant qu'il tourne, rien ne se paie ; le harnais
+te previent a la fin. Le verdict part ensuite a un agent **neuf**. Un sous-agent qui guette
 un travail long paie une reecriture de tout son contexte a chaque reveil — le
 hook `garde_bash.py` le lui refuse.
 

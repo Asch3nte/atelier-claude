@@ -86,7 +86,8 @@ dont un quart en reecritures de cache — des boucles `sleep` qui guettaient un
 balayage de mutations, chaque reveil apres cinq minutes reecrivant tout le
 contexte. Un agent n'attend donc plus : le travail long est lance en arriere-plan
 par l'orchestrateur, sans cout pendant qu'il tourne, et son verdict va a un agent
-neuf. Le hook `PreToolUse` `garde_bash.py` le tient mecaniquement.
+neuf. Le hook `PreToolUse` `garde_bash.py` en est le garde-fou de dissuasion : il
+refuse les formes connues, un agent qui veut le contourner y arrive.
 
 Le suivi ne garde que l'ouvert : ce qui est fait et fusionne part dans
 `RESTE_A_FAIRE.archive.md`, **par ajout seul**, et l'archive ne se relit pas par
