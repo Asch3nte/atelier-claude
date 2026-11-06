@@ -458,9 +458,9 @@ def test_etape_qui_cree_un_non_suivi_pass_sans_json(lancer_porte, vert):
 
 @pytest.mark.parametrize(
     "decalage,minutes",
-    [(-1799, 29), (-1800, None), (60, None), (-150, 2), (0, 0)],
+    [(-1790, 29), (-1800, None), (60, None), (-150, 2), (0, 0)],
     ids=[
-        "moins-1799-saute",
+        "moins-1790-saute",
         "moins-1800-relance",
         "futur-relance",
         "moins-150-deux-min",
@@ -468,9 +468,10 @@ def test_etape_qui_cree_un_non_suivi_pass_sans_json(lancer_porte, vert):
     ],
 )
 def test_validite_de_trente_minutes(lancer_porte, vert, decalage, minutes):
-    # `date` reecrite apres un vrai PASS. La borne 1799 suppose moins d'une
-    # seconde entre l'ecriture et la lecture de l'horloge par la porte : la
-    # porte n'offre pas d'horloge injectable (dette signalee au registre).
+    # `date` reecrite apres un vrai PASS. Le cas -1790 laisse dix secondes de
+    # marge avant les 30 min (1790 s = 29 min) ; le cas -1800 est la borne exacte
+    # et ne s'inverse pas si une seconde s'ecoule. La porte n'offre pas d'horloge
+    # injectable (dette signalee au registre).
     d, c = vert()
     passer(lancer_porte, d)
     p = json_cache(d)
