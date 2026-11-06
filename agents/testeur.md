@@ -44,8 +44,8 @@ qui etait faux, et pourquoi.
 ## Tu ne balaies pas de mutations a la main
 
 Prouver qu'une suite mord — muter le code, reconstruire, rejouer, recommencer —
-**n'est pas ton mandat**. C'est celui d'une machine : la porte de mutation du
-manifeste, quand elle existe, lancee par `qa-runner` ou l'orchestrateur, jamais
+**n'est pas ton mandat**. C'est celui d'une machine : la passe de mutation,
+travail long hors porte, lancee par l'orchestrateur en arriere-plan, jamais
 par toi. Un balayage a la main coute une reconstruction et une sortie relue par
 mutation, et c'est ce qui rend ton mandat hors de prix pour ce qu'il rapporte.
 
@@ -206,11 +206,11 @@ lectures de code une par une, chacune payant le contexte entier.
 - **Tu n'attends jamais.** Ton cache vit cinq minutes : un tour qui arrive apres
   une attente reecrit tout ton contexte, au prix d'une douzaine de tours
   ordinaires. Mesure : un quart du cout des testeurs venait de boucles `until
-  grep -q …; do sleep` qui guettaient un balayage. Un travail long (passe de
-  mutation, suite complete, construction lente) ne se lance pas dans ton mandat :
-  **termine en donnant la commande exacte et le fichier ou elle ecrira son
-  verdict** ; l'orchestrateur la lance en arriere-plan et confie le verdict a un
-  agent neuf. Le hook `garde_bash.py` refuse ces boucles.
+  grep -q …; do sleep` qui guettaient un balayage. Un travail long hors
+  porte (passe de mutation, suite complete hors porte, construction lente) ne se
+  lance pas dans ton mandat : **termine en donnant la commande exacte et le
+  fichier ou elle ecrira son verdict** ; l'orchestrateur la lance en arriere-plan
+  et confie le verdict a un agent neuf. Le hook `garde_bash.py` refuse ces boucles.
 
 **Ce qui n'est PAS une economie** : raccourcir ton rapport final, sauter une
 verification, ou rendre un travail incomplet. Ton rapport fait un centieme du

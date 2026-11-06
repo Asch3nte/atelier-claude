@@ -18,3 +18,7 @@
 ### En cours — archivé le 2026-11-05
 
 - ~~Lot 1b — porte en un appel (`atelier-gate.sh --verdict`, R1) + empreinte d'arbre pour pre-commit (R5)~~ ✅ **fait** (2026-11-05) — PR #9 fusionnée dans `main` (merge `19b1bae`), CI verte, branche `lot1b-verdict` supprimée. Relecture normale + 3 passes adverses (classes max C2 → C3 → C3), clé de manifeste facultative `empreinte_sans_index` (arbitrage A9). Registre : `~/projets/registres/atelier-claude-lot1b.md`. Restes ouverts : section « Restes du lot 1b ».
+
+### En cours — archivé le 2026-11-06
+
+- ~~Lot R6 — mutant ponctuel par script (`outils/mutant-ponctuel.py`, `tests/outils/test_mutant_ponctuel.py`, doc dans `skills/atelier/SKILL.md` et `docs/analyse-economies-tests.md`)~~ ✅ **fait** (2026-11-06) — PR #10 fusionnée dans `main` (merge `7440ab3`), CI verte, branche locale supprimée. Relecture normale + 2 passes adverses (budget 2 tenu ; classes C0 → C3), correctifs de la passe 2 appliqués sans 3e passe (décision de la personne). Registre : `~/projets/registres/atelier-claude-lot1-r6.md`. Restes ouverts : section « Restes du lot R6 ».
