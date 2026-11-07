@@ -62,9 +62,9 @@ du defaut**. Un ecart silencieux est aussi opaque qu'une etape sautee en silence
 
 3. **`testeur`** — ecrit les tests. Donne-lui **le contrat attendu**, pas
    l'implementation : c'est ce qui empeche le test d'epouser le defaut.
-   Defaut `opus`, et ne descends pas sous `opus` sur une suite **parallele** ou
-   sur du code concurrent : c'est la que les tests faux sont les plus couteux,
-   parce qu'ils passent.
+   Defaut `sonnet`, `opus` sur echec constate. Ne descends pas sous `opus` sur
+   une suite **parallele** ou sur du code concurrent : c'est la que les tests
+   faux sont les plus couteux, parce qu'ils passent.
 
 4. **`qa-runner`** — porte `pre-commit`. Si elle echoue, retour a l'etape 2 avec
    les faits. Ne passe pas a la relecture sur du code qui ne compile pas.
