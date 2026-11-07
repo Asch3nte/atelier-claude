@@ -67,6 +67,14 @@ jobs:
         with:
           python-version: '3.x'
 
+      - uses: astral-sh/setup-uv@v6
+        if: steps.m.outputs.python == 'true'
+        with:
+          # Sans cache uv, l'etape finale de l'action echoue (mesure : lu dans
+          # src/save-cache.ts de setup-uv, non joue sur un runner) ; le cache
+          # n'apporte rien ici.
+          enable-cache: false
+
       - name: Installer les dependances
         if: steps.m.outputs.install == 'true'
         run: ./.githooks/atelier-gate.sh installation

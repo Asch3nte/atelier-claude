@@ -94,23 +94,33 @@ fichier de suivi que tu as touche. **Ce qu'ils affichent est soit une entree que
 tu as manquee, soit une contradiction legitime — et alors tu dis laquelle et
 pourquoi, au rapport.**
 
+Ils lisent les entrees `- [ ]`, `- **…**` et `- ~~…` : sans case a cocher, une
+entree du fichier actif compte comme ouverte. Une `- [x]` est close.
+
 **1. Le corps dit « fait », le marqueur dit « a faire ».**
 
 ```sh
-awk 'function f(  c){c=tolower(b); if(o && c ~ /fusionne dans|\*\*fusionne|est fusionne|anc.tre de|sur .main. \(|✅ \*\*fait/) print "OUVERTE MAIS DITE FAITE, ligne " d; o=0}
-/^- \[/{f(); o=/^- \[ \]/; d=NR; b=$0; next} /^#/{f()} o{b=b" "$0} END{f()}' <fichier>
+awk 'function f(  c){c=tolower(b); if(o && c ~ /fusionn(e|é)e? dans|\*\*fusionn(e|é)|est fusionn(e|é)|anc(e|ê)tre de|sur .main. \(|✅ \*\*fait|~~/) print "OUVERTE MAIS DITE FAITE, ligne " d; o=0}
+/^- (\[|\*\*|~~)/{f(); o=/^- (\[ \]|\*\*|~~)/; d=NR; b=$0; next} /^#/{f()} o{b=b" "$0} END{f()}' <fichier>
 ```
 
 **2. Une entree ouverte cite un commit deja dans la branche principale.**
 
 ```sh
 awk 'function f(  i,n,t){if(o){n=split(b,t,/[^0-9a-f]+/); for(i=1;i<=n;i++) if(length(t[i])>=7 && length(t[i])<=40) print d"\t"t[i]} o=0}
-/^- \[/{f(); o=/^- \[ \]/; d=NR; b=$0; next} /^#/{f()} o{b=b" "$0} END{f()}' <fichier> | sort -u |
+/^- (\[|\*\*|~~)/{f(); o=/^- (\[ \]|\*\*|~~)/; d=NR; b=$0; next} /^#/{f()} o{b=b" "$0} END{f()}' <fichier> | sort -u |
 while IFS=$'\t' read -r l h; do
   git cat-file -e "$h^{commit}" 2>/dev/null || continue
   git merge-base --is-ancestor "$h" main 2>/dev/null && echo "ligne $l : commit $h deja dans main"
 done
 ```
+
+Le controle 1 reconnait « fusionne dans » et « fusionnee dans », avec ou sans
+accent, « est fusionne », « **fusionne » et tout `~~` : une entree rayee n'a rien
+a faire dans le fichier actif. Il ne reconnait pas « sont fusionnes » : une
+entree ouverte dit legitimement que ses parties le sont. Le controle 2 cite aussi
+les commits d'une entree ouverte qui recense ce qu'un lot deja fusionne a laisse :
+contradiction legitime, a dire au rapport.
 
 **Ce qu'ils n'attrapent pas, et il faut le savoir.** Mesure faite sur les quatre
 entrees fausses d'un depot reel : les controles en trouvent **trois**. La

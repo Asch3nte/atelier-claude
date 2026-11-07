@@ -71,3 +71,20 @@
   >     sous-agent un argument égal à la racine du dépôt (piste retenue par le
   >     lot). Détail : section Incident du registre `atelier-claude-lot1-r6.md`.
   >   - Suite : « Restes du lot Garde » ci-dessous.
+
+### En cours — archivé le 2026-11-07
+
+- ~~**Lot Faux verts** (branche `lot3-faux-verts`, registre `~/projets/registres/atelier-claude-lot3-faux-verts.md`). Périmètre : F1-F7, T1, G1-G10, H1-H5. Relecture normale C3 ; passe adverse 1 C3 (passe 2 écartée par la personne le 2026-11-07) ; 6 mutants ponctuels tués sur H1-H3 ; pas de passe de mutation complète.~~ ✅ **fait** (2026-11-07) — fusionné (PR #12, merge `bcf39a2`), branche supprimée. Restes ouverts : voir « Restes du lot Faux verts ».
+
+### À faire — Lot 4 — défauts révélés par la caractérisation du lot 0 — archivé le 2026-11-07
+
+- ~~C3 `atelier-tests.py --depuis <ref inexistante>` → « RIEN A LANCER » (faux vert ; devrait échouer en erreur d'usage)~~ ✅ **fait** (2026-11-07) — lot Faux verts, PR #12
+- ~~C3 `atelier-tests.py` et `triage-risque.py` : manifeste JSON valide mais non-objet (`[]`) → trace Python, exit 1 au lieu de 2~~ ✅ **fait** (2026-11-07) — lot Faux verts, PR #12
+- ~~C3 `verifie_suivi.py` : fichier de suivi non UTF-8 → rappel entièrement muet (sans bloquer)~~ ✅ **fait** (2026-11-07) — lot Faux verts, PR #12
+- ~~C3 `dossier-mutants.py` : survivants non UTF-8 ou `--contexte` sans valeur → trace, exit 1~~ ✅ **fait** (2026-11-07) — lot Faux verts, PR #12
+- ~~C6 `atelier-gate.sh` : repli « (aucune) » jamais affiché (priorité `%` / `or`)~~ ✅ **fait** (2026-11-07) — lot Faux verts, PR #12
+- ~~C3 `atelier-gate.sh` : SIGINT perdu au démarrage (`SystemExit(130)` avalé dans un rappel weakref de l'import Python ; la porte va jusqu'à `PASS` rc=0)~~ ✅ **fait** (2026-11-07) — lot Faux verts, PR #12 ; résidus PA1-1 / PA1-2 acceptés, voir « Restes du lot Faux verts »
+
+### À faire — Lot 4 (ajout, constat A6 du lot R6) — archivé le 2026-11-07
+
+- ~~`atelier-tests.py` (`fichiers_touches`) rend orphelin tout nom non ASCII (`git diff --name-only` sans `-z`, `core.quotePath`) ; escalade en COMPLET, porte comprise~~ ✅ **fait** (2026-11-07) — lot Faux verts (F7), PR #12

@@ -18,8 +18,8 @@
     "ci": ["format:check", "lint", "test"]
   },
   "tests": {
-    "complet": "uv run pytest -q",
-    "delta": "uv run pytest -q {cibles}",
+    "complet": "uv run pytest -q --durations=5",
+    "delta": "uv run pytest -q --durations=5 {cibles}",
     "sortie": "pytest",
     "branche_principale": "main",
     "unites": {

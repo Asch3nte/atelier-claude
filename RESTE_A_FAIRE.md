@@ -11,22 +11,21 @@
 
 ## En cours
 
-- **Lot Faux verts** (branche `lot3-faux-verts`, registre
-  `~/projets/registres/atelier-claude-lot3-faux-verts.md`). **État : écrit,
-  porte pre-commit verte (1 569 bancs), non commité, non fusionné.** Relecture
-  normale C3 ; passe adverse 1 C3 (budget 2, 1 consommée ; passe 2 écartée par
-  la personne le 2026-11-07) ; 6 mutants ponctuels tués sur H1-H3 (dont
-  `--literal-pathspecs`, tué par
-  `test_nom_en_forme_de_motif_ne_ramasse_pas_ses_voisins`) ; pas de passe de
-  mutation complète. Périmètre : F1-F7, T1, G1-G10, H1-H5. Reste pour clore :
-  commit, fusion, puis archiver cette entrée et les points de « Lot 4 » qu'elle
-  couvre. Restes ouverts : voir « Restes du lot Faux verts ».
+- **Lot Finitions** (branche `lot4-finitions`, registre
+  `~/projets/registres/atelier-claude-lot4-finitions.md`). **État : commité,
+  poussé, PR ouverte, en attente de fusion.** Relecture normale `opus`, R1-R4 corrigés ; pas de passe adverse
+  (niveau 1, relevé par l'orchestrateur, le triage rendait 0). Couvre, à
+  archiver à la fusion : `--durations`, « Incohérence » testeur, `pre-push`
+  sur une suppression, « Contrôle d'une ligne du scribe », « Gabarit CI » et la
+  ligne CI des Restes du lot 1b. Restes : voir « Restes du lot Finitions ».
 
 ## À faire
 
 - **Manifestes : `--durations`** dans la commande de test, pour que les durées
   (R3, livrées par le lot 1a) rendent quelque chose. Ce dépôt compris :
   `.claude/project.json` (`tests.complet`, `tests.delta`) ne l'a pas encore.
+  *Pris par le lot Finitions (En cours) : ce dépôt est couvert dans l'arbre de
+  travail, non fusionné ; les manifestes des autres dépôts ne le sont pas.*
 
 - **Restes du lot 1b** (ouverts, laissés par le lot ; registre
   `atelier-claude-lot1b.md`) :
@@ -47,7 +46,8 @@
     mutation pour le bash).
   - CI : `test_ci_yml_inchange_par_rapport_a_main` se saute (clone
     superficiel) ; il ne comparerait réellement qu'avec `fetch-depth: 0` ou un
-    `git fetch origin main` dans le workflow.
+    `git fetch origin main` dans le workflow. *Pris par le lot Finitions (En cours),
+    non fusionné : banc remplacé.*
 
 - **`main` non protégée sur GitHub** : dépôt privé, compte gratuit —
   protection de branche et rulesets refusés (403). Config prête, à appliquer
@@ -99,42 +99,19 @@
     - réaction de Claude Code à l'expiration d'un hook : non mesurée.
   - **Dette** : seuls 4 mutants ponctuels ont été lancés sur les correctifs
     PA2 ; pas de passe de mutation complète sur `garde_bash.py`.
-- **Lot 4 — défauts révélés par la caractérisation du lot 0.**
-  *Les points C3 `--depuis`, C3 manifeste non-objet, C3 `verifie_suivi.py`, C3
-  `dossier-mutants.py`, C6 repli « (aucune) » et C3 SIGINT perdu sont pris par
-  le « Lot Faux verts » (En cours) ; ils restent listés jusqu'à sa fusion. Les
-  six « Laissés hors du lot 1a » restent ouverts, hors lot.* Bugs figés tels
-  quels par des bancs `# CARACTERISATION:` qui rougiront à la correction ; les
-  réécrire alors vers le comportement correct) :
-  - C3 `atelier-tests.py --depuis <ref inexistante>` → « RIEN A LANCER » (faux
-    vert ; devrait échouer en erreur d'usage) ;
-  - C3 `atelier-tests.py` et `triage-risque.py` : manifeste JSON valide mais
-    non-objet (`[]`) → trace Python, exit 1 au lieu de 2 ;
-  - C3 `verifie_suivi.py` : fichier de suivi non UTF-8 → rappel entièrement
-    muet (sans bloquer) ;
-  - C3 `dossier-mutants.py` : survivants non UTF-8 ou `--contexte` sans valeur
-    → trace, exit 1 ;
-  - C6 `atelier-gate.sh` : repli « (aucune) » jamais affiché (priorité `%` / `or`).
-  - C3 `atelier-gate.sh` : SIGINT perdu au démarrage. Le `SystemExit(130)` levé
-    par le gestionnaire de signal tombe dans un rappel weakref de l'import
-    Python (`Exception ignored while calling weakref callback`), il est avalé,
-    et la porte continue jusqu'à `PASS` rc=0 au lieu de sortir en 130. Fenêtre
-    de quelques ms ; `test_sigint_au_groupe_au_demarrage_ni_code_1_ni_trace_hors_residu_accepte`
-    rougit par intermittence (3/15 instants au pre-push du lot Garde,
-    2026-11-06), bloquant le push. Préexistant : `modeles/atelier-gate.sh` non
-    touché par le lot. Piste : le gestionnaire pose un drapeau et la sortie se
-    décide hors du rappel.
-  - Laissés hors du lot 1a (registre `atelier-claude-lot1a.md`) :
-    - `delta` blanc en forme à plat, non refusé (#14, décision de la personne) ;
-    - `tests` répété au sommet, copie gardée à plat : forme à plat en silence
-      (résidu de #13) ;
-    - `FORCE_COLOR=1` colore le bilan unittest → compte faux (verdict juste) ;
-      probablement aussi pytest, non mesuré ;
-    - message « ni tests.X ni commande de repli » imprécis ;
-    - nom de mode contenant `/` → dans le nom du journal ;
-    - message d'exception commençant par un saut de ligne → détail `ValueError:`
-      seul.
-- **Restes du lot Faux verts** (ouverts, laissés par le lot ; registre
+- **Laissés hors du lot 1a** (registre `atelier-claude-lot1a.md` ; reste de
+  l'ancien « Lot 4 — défauts révélés par la caractérisation du lot 0 », dont
+  le reste est parti avec le lot Faux verts, fusionné (PR #12)). Hors lot, ouverts :
+  - `delta` blanc en forme à plat, non refusé (#14, décision de la personne) ;
+  - `tests` répété au sommet, copie gardée à plat : forme à plat en silence
+    (résidu de #13) ;
+  - `FORCE_COLOR=1` colore le bilan unittest → compte faux (verdict juste) ;
+    probablement aussi pytest, non mesuré ;
+  - message « ni tests.X ni commande de repli » imprécis ;
+  - nom de mode contenant `/` → dans le nom du journal ;
+  - message d'exception commençant par un saut de ligne → détail `ValueError:`
+    seul.
+- **Restes du lot Faux verts** (lot fusionné, PR #12 ; ouverts, laissés par le lot ; registre
   `~/projets/registres/atelier-claude-lot3-faux-verts.md`) :
   - résidu accepté par la personne (2026-11-07) : PA1-1 (SIGINT absorbé par
     bash pendant un `$(...)` du démarrage de `atelier-gate.sh`, 73/27 947 sous
@@ -162,6 +139,22 @@
     peut-être illisible après retrait de la copie ;
   - dette : bancs de signaux par copie dépendants des ancres du gabarit ; pas
     de passe de mutation complète.
+- **Restes du lot Finitions** (ouverts, laissés par le lot ; registre
+  `~/projets/registres/atelier-claude-lot4-finitions.md`) :
+  - `pre-push` : le hook se bloque sur `read` si un lanceur manuel garde ouvert
+    un tube sur l'entrée standard (git, lui, la ferme) ; non mesuré ;
+  - les projets déjà amorcés gardent l'ancien hook et l'ancien gabarit CI tant
+    qu'on ne les recopie pas ;
+  - contrôle 1 du scribe : « non fusionné dans `main` » crie à tort, le motif
+    ne connaît pas la négation ;
+  - contrôle 2 : bloc marqué `sh` mais `$'\t'` est un bashisme ; aucun mutant
+    fin joué dessus ;
+  - `commands/atelier-init.md` ne parle de `--durations` que pour `complet`
+    (pas pour `delta`) ;
+  - bancs K2 sautés si `gawk` manque, alors que les commandes appellent `awk` ;
+    doublon C6 `test_hook_du_depot_identique_au_gabarit` ;
+  - R2 : `enable-cache: false` sur `setup-uv` lu dans la source de l'action,
+    non joué sur un runner.
 - **Triage — faux positifs** (justification : moins coûteux). Sur le lot 0, une
   zone de risque touchée par du seul format/lint est montée au niveau 2
   (2 passes adverses opus xhigh), abaissé à 1 par la personne. Piste :
@@ -179,11 +172,6 @@
   - R2 fiche contrat/montage générée par script (−15 à 25 % du testeur) ;
   - R9 bancs paramétrés / de propriété ; R10 préambule allégé ;
     R7 `cargo-nextest` ; R8 effort réduit du testeur (A/B d'abord).
-- **Lot 4 (ajout, constat A6 du lot R6)** — pris par le « Lot Faux verts »
-  (F7), listé jusqu'à sa fusion : `atelier-tests.py`
-  (`fichiers_touches`) rend orphelin tout nom non ASCII — `git diff
-  --name-only` sans `-z`, et `core.quotePath` par défaut. Escalade en
-  COMPLET, porte comprise.
 - **Délai des bancs d'alarme de `tests/hooks/`** (justification : moins
   coûteux). Le delta de `tests/hooks/` est passé de 16 s à environ 45 s : les
   bancs d'alarme attendent `DELAI = 4` s chacun. Piste : rendre le délai
@@ -196,20 +184,24 @@
   moins, assumer le garde-fou de dissuasion) et continuer d'étendre.
 - **Incohérence** : `commands/atelier-chantier.md` (étape 3) donne `opus` comme
   défaut du testeur ; `SKILL.md` et `agents/testeur.md` disent `sonnet`.
+  *Pris par le lot Finitions (En cours), non fusionné.*
 - **`pre-push` sur une suppression de branche** (justification : moins
   coûteux). `modeles/githooks/pre-push` ignore l'entrée standard que git lui
   passe et lance toute la suite même pour `git push origin --delete <branche>`
   (212 tests, 8 s, constaté le 2026-11-04 ; à nouveau le 2026-11-05 :
   `git push origin --delete lot1-suites` a lancé 680 tests en 107 s pour rien). Si toutes les lignes reçues ont un
   SHA local nul (`0000…`), sortir à 0 sans rien lancer. Recopier dans
-  `.githooks/pre-push` de ce dépôt.
+  `.githooks/pre-push` de ce dépôt. *Pris par le lot Finitions (En cours), non
+  fusionné.*
 - **Contrôle d'une ligne du scribe aveugle sur ce dépôt** (justification : un
   contrôle qui ne peut pas échouer coûte sans rien protéger). Les deux awk de
   `agents/scribe.md` filtrent les entrées `- [ ]` / `- [x]`, alors que
   `RESTE_A_FAIRE.md` écrit `- **…**` : ils rendent toujours une sortie vide,
   dérive ou non (constaté le 2026-11-05). Élargir le contrôle au format
-  `- **…**`, ou dire dans `agents/scribe.md` à quel format il s'applique.
+  `- **…**`, ou dire dans `agents/scribe.md` à quel format il s'applique. *Pris par le lot
+  Finitions (En cours), non fusionné.*
 - **Gabarit CI** : `modeles/github-workflows/ci.yml` n'installe pas `uv` pour
-  les projets Python qui l'utilisent (ajouté à la main dans la CI de ce dépôt).
+  les projets Python qui l'utilisent (ajouté à la main dans la CI de ce dépôt). *Pris par le lot Finitions (En cours),
+  non fusionné.*
 
 ## Bloqué
