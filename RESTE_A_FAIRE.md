@@ -11,21 +11,14 @@
 
 ## En cours
 
-- **Lot Finitions** (branche `lot4-finitions`, registre
-  `~/projets/registres/atelier-claude-lot4-finitions.md`). **État : commité,
-  poussé, PR ouverte, en attente de fusion.** Relecture normale `opus`, R1-R4 corrigés ; pas de passe adverse
-  (niveau 1, relevé par l'orchestrateur, le triage rendait 0). Couvre, à
-  archiver à la fusion : `--durations`, « Incohérence » testeur, `pre-push`
-  sur une suppression, « Contrôle d'une ligne du scribe », « Gabarit CI » et la
-  ligne CI des Restes du lot 1b. Restes : voir « Restes du lot Finitions ».
+Aucun chantier en cours.
 
 ## À faire
 
 - **Manifestes : `--durations`** dans la commande de test, pour que les durées
-  (R3, livrées par le lot 1a) rendent quelque chose. Ce dépôt compris :
-  `.claude/project.json` (`tests.complet`, `tests.delta`) ne l'a pas encore.
-  *Pris par le lot Finitions (En cours) : ce dépôt est couvert dans l'arbre de
-  travail, non fusionné ; les manifestes des autres dépôts ne le sont pas.*
+  (R3, livrées par le lot 1a) rendent quelque chose. Ce dépôt est couvert (lot
+  Finitions, PR #13) ; restent les manifestes `.claude/project.json`
+  (`tests.complet`, `tests.delta`) des autres dépôts.
 
 - **Restes du lot 1b** (ouverts, laissés par le lot ; registre
   `atelier-claude-lot1b.md`) :
@@ -44,10 +37,6 @@
     (code 130 juste, non fermable en Python sans contredire P2) ;
   - dette : bancs du lot 1b non vérifiés par mutation (aucune porte de
     mutation pour le bash).
-  - CI : `test_ci_yml_inchange_par_rapport_a_main` se saute (clone
-    superficiel) ; il ne comparerait réellement qu'avec `fetch-depth: 0` ou un
-    `git fetch origin main` dans le workflow. *Pris par le lot Finitions (En cours),
-    non fusionné : banc remplacé.*
 
 - **`main` non protégée sur GitHub** : dépôt privé, compte gratuit —
   protection de branche et rulesets refusés (403). Config prête, à appliquer
@@ -139,7 +128,7 @@
     peut-être illisible après retrait de la copie ;
   - dette : bancs de signaux par copie dépendants des ancres du gabarit ; pas
     de passe de mutation complète.
-- **Restes du lot Finitions** (ouverts, laissés par le lot ; registre
+- **Restes du lot Finitions** (lot fusionné, PR #13 ; ouverts, laissés par le lot ; registre
   `~/projets/registres/atelier-claude-lot4-finitions.md`) :
   - `pre-push` : le hook se bloque sur `read` si un lanceur manuel garde ouvert
     un tube sur l'entrée standard (git, lui, la ferme) ; non mesuré ;
@@ -182,26 +171,5 @@
   n'ont pas décliné sur 3 relectures (C3 → C3 → C3). À réévaluer si un nouveau
   lot y rouvre des refus à tort : choisir alors entre simplifier (refuser
   moins, assumer le garde-fou de dissuasion) et continuer d'étendre.
-- **Incohérence** : `commands/atelier-chantier.md` (étape 3) donne `opus` comme
-  défaut du testeur ; `SKILL.md` et `agents/testeur.md` disent `sonnet`.
-  *Pris par le lot Finitions (En cours), non fusionné.*
-- **`pre-push` sur une suppression de branche** (justification : moins
-  coûteux). `modeles/githooks/pre-push` ignore l'entrée standard que git lui
-  passe et lance toute la suite même pour `git push origin --delete <branche>`
-  (212 tests, 8 s, constaté le 2026-11-04 ; à nouveau le 2026-11-05 :
-  `git push origin --delete lot1-suites` a lancé 680 tests en 107 s pour rien). Si toutes les lignes reçues ont un
-  SHA local nul (`0000…`), sortir à 0 sans rien lancer. Recopier dans
-  `.githooks/pre-push` de ce dépôt. *Pris par le lot Finitions (En cours), non
-  fusionné.*
-- **Contrôle d'une ligne du scribe aveugle sur ce dépôt** (justification : un
-  contrôle qui ne peut pas échouer coûte sans rien protéger). Les deux awk de
-  `agents/scribe.md` filtrent les entrées `- [ ]` / `- [x]`, alors que
-  `RESTE_A_FAIRE.md` écrit `- **…**` : ils rendent toujours une sortie vide,
-  dérive ou non (constaté le 2026-11-05). Élargir le contrôle au format
-  `- **…**`, ou dire dans `agents/scribe.md` à quel format il s'applique. *Pris par le lot
-  Finitions (En cours), non fusionné.*
-- **Gabarit CI** : `modeles/github-workflows/ci.yml` n'installe pas `uv` pour
-  les projets Python qui l'utilisent (ajouté à la main dans la CI de ce dépôt). *Pris par le lot Finitions (En cours),
-  non fusionné.*
 
 ## Bloqué

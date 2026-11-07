@@ -88,3 +88,56 @@
 ### À faire — Lot 4 (ajout, constat A6 du lot R6) — archivé le 2026-11-07
 
 - ~~`atelier-tests.py` (`fichiers_touches`) rend orphelin tout nom non ASCII (`git diff --name-only` sans `-z`, `core.quotePath`) ; escalade en COMPLET, porte comprise~~ ✅ **fait** (2026-11-07) — lot Faux verts (F7), PR #12
+
+### Lot Finitions et entrées couvertes — archivé le 2026-11-07
+
+_(section d'origine : À faire (Restes du lot 1b))_
+- ~~CI : `test_ci_yml_inchange_par_rapport_a_main` se saute (clone
+      superficiel) ; il ne comparerait réellement qu'avec `fetch-depth: 0` ou un
+      `git fetch origin main` dans le workflow. *Pris par le lot Finitions (En cours),
+      non fusionné : banc remplacé.*~~ ✅ **fait** (2026-11-07) — lot Finitions, PR #13, merge `42ec626`
+
+_(section d'origine : En cours)_
+- ~~**Lot Finitions** (branche `lot4-finitions`, registre
+    `~/projets/registres/atelier-claude-lot4-finitions.md`). **État : commité,
+    poussé, PR ouverte, en attente de fusion.** Relecture normale `opus`, R1-R4 corrigés ; pas de passe adverse
+    (niveau 1, relevé par l'orchestrateur, le triage rendait 0). Couvre, à
+    archiver à la fusion : `--durations`, « Incohérence » testeur, `pre-push`
+    sur une suppression, « Contrôle d'une ligne du scribe », « Gabarit CI » et la
+    ligne CI des Restes du lot 1b. Restes : voir « Restes du lot Finitions ».~~ ✅ **fait** (2026-11-07) — lot Finitions, PR #13, merge `42ec626`
+
+_(section d'origine : À faire)_
+- ~~**Incohérence** : `commands/atelier-chantier.md` (étape 3) donne `opus` comme
+    défaut du testeur ; `SKILL.md` et `agents/testeur.md` disent `sonnet`.
+    *Pris par le lot Finitions (En cours), non fusionné.*~~ ✅ **fait** (2026-11-07) — lot Finitions, PR #13, merge `42ec626`
+
+_(section d'origine : À faire)_
+- ~~**`pre-push` sur une suppression de branche** (justification : moins
+    coûteux). `modeles/githooks/pre-push` ignore l'entrée standard que git lui
+    passe et lance toute la suite même pour `git push origin --delete <branche>`
+    (212 tests, 8 s, constaté le 2026-11-04 ; à nouveau le 2026-11-05 :
+    `git push origin --delete lot1-suites` a lancé 680 tests en 107 s pour rien). Si toutes les lignes reçues ont un
+    SHA local nul (`0000…`), sortir à 0 sans rien lancer. Recopier dans
+    `.githooks/pre-push` de ce dépôt. *Pris par le lot Finitions (En cours), non
+    fusionné.*~~ ✅ **fait** (2026-11-07) — lot Finitions, PR #13, merge `42ec626`
+
+_(section d'origine : À faire)_
+- ~~**Contrôle d'une ligne du scribe aveugle sur ce dépôt** (justification : un
+    contrôle qui ne peut pas échouer coûte sans rien protéger). Les deux awk de
+    `agents/scribe.md` filtrent les entrées `- [ ]` / `- [x]`, alors que
+    `RESTE_A_FAIRE.md` écrit `- **…**` : ils rendent toujours une sortie vide,
+    dérive ou non (constaté le 2026-11-05). Élargir le contrôle au format
+    `- **…**`, ou dire dans `agents/scribe.md` à quel format il s'applique. *Pris par le lot
+    Finitions (En cours), non fusionné.*~~ ✅ **fait** (2026-11-07) — lot Finitions, PR #13, merge `42ec626`
+
+_(section d'origine : À faire)_
+- ~~**Gabarit CI** : `modeles/github-workflows/ci.yml` n'installe pas `uv` pour
+    les projets Python qui l'utilisent (ajouté à la main dans la CI de ce dépôt). *Pris par le lot Finitions (En cours),
+    non fusionné.*~~ ✅ **fait** (2026-11-07) — lot Finitions, PR #13, merge `42ec626`
+
+_(section d'origine : À faire (partie couverte de --durations : ce dépôt))_
+- ~~**Manifestes : `--durations`** dans la commande de test, pour que les durées
+    (R3, livrées par le lot 1a) rendent quelque chose. Ce dépôt compris :
+    `.claude/project.json` (`tests.complet`, `tests.delta`) ne l'a pas encore.
+    *Pris par le lot Finitions (En cours) : ce dépôt est couvert dans l'arbre de
+    travail, non fusionné ; les manifestes des autres dépôts ne le sont pas.*~~ ✅ **fait** (2026-11-07) — lot Finitions, PR #13, merge `42ec626`
