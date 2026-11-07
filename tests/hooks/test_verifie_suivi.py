@@ -7,6 +7,7 @@ decision ; invariant du manifeste : ne plante jamais de facon bloquante.
 """
 
 import json
+import os
 import subprocess
 import sys
 
@@ -138,13 +139,48 @@ def test_depuis_un_sous_repertoire(suivi, projet, ecrit):
     assert ": src/a.py. " in suivi(d / "src")
 
 
-def test_suivi_non_utf8_tait_tout(suivi, projet, ecrit):
-    # CARACTERISATION: comportement douteux — un fichier de suivi non UTF-8 leve
-    # UnicodeDecodeError, qui n'est pas un OSError : l'exception remonte au
-    # `except Exception` global et le rappel « code modifie » est perdu aussi.
-    d = projet({"RESTE_A_FAIRE.md": b"- \xff\xfe ~~x~~\n"})
+def test_suivi_non_utf8_n_eteint_pas_le_rappel(suivi, projet, ecrit):
+    # [F3] le montage `suivi` exige aussi rc 0 et stderr vide : non bloquant.
+    d = projet({"RESTE_A_FAIRE.md": b"- \xff\xfe a faire\n"})
     ecrit(d, {"src/a.py": "m\n"})
-    assert suivi(d) is None
+    assert ": src/a.py. " in suivi(d)
+
+
+def test_suivi_non_utf8_compte_toujours_les_rayees(suivi, projet, ecrit):
+    d = projet({"RESTE_A_FAIRE.md": b"- \xff\xfe ~~x~~\n- ~~y~~\n- a faire\n"})
+    ecrit(d, {"src/a.py": "m\n"})
+    message = suivi(d)
+    assert "2 entree(s) rayee(s) encore dans RESTE_A_FAIRE.md" in message
+    assert ": src/a.py. " in message
+
+
+def test_suivi_non_utf8_arbre_propre_rayee_seule(suivi, projet):
+    d = projet({"RESTE_A_FAIRE.md": b"- \xff ~~x~~\n"})
+    assert "1 entree(s) rayee(s) encore dans RESTE_A_FAIRE.md" in suivi(d)
+
+
+NOM_NON_UTF8 = os.fsdecode(b"src/\xff.py")
+
+
+@pytest.mark.parametrize("etat", ["nouveau", "modifie"])
+def test_nom_non_utf8_n_eteint_pas_le_rappel(suivi, projet, ecrit, git, etat):
+    # [G5] core.quotePath=false : git rend l'octet tel quel. Le montage `suivi` exige
+    # aussi rc 0 et stderr vide.
+    d = projet({NOM_NON_UTF8: "x\n"} if etat == "modifie" else None)
+    git(d, "config", "core.quotePath", "false")
+    ecrit(d, {NOM_NON_UTF8: "m\n"})
+    message = suivi(d)
+    assert message is not None
+    assert "1 fichier(s) de code modifie(s) sans mise a jour de RESTE_A_FAIRE.md" in message
+
+
+def test_nom_non_utf8_n_eteint_pas_les_rayees(suivi, projet, ecrit, git):
+    d = projet({"RESTE_A_FAIRE.md": "- ~~x~~\n"})
+    git(d, "config", "core.quotePath", "false")
+    ecrit(d, {NOM_NON_UTF8: "m\n"})
+    message = suivi(d)
+    assert message is not None
+    assert "1 entree(s) rayee(s) encore dans RESTE_A_FAIRE.md" in message
 
 
 @pytest.mark.parametrize(

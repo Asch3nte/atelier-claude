@@ -22,3 +22,52 @@
 ### En cours — archivé le 2026-11-06
 
 - ~~Lot R6 — mutant ponctuel par script (`outils/mutant-ponctuel.py`, `tests/outils/test_mutant_ponctuel.py`, doc dans `skills/atelier/SKILL.md` et `docs/analyse-economies-tests.md`)~~ ✅ **fait** (2026-11-06) — PR #10 fusionnée dans `main` (merge `7440ab3`), CI verte, branche locale supprimée. Relecture normale + 2 passes adverses (budget 2 tenu ; classes C0 → C3), correctifs de la passe 2 appliqués sans 3e passe (décision de la personne). Registre : `~/projets/registres/atelier-claude-lot1-r6.md`. Restes ouverts : section « Restes du lot R6 ».
+
+### En cours — archivé le 2026-11-06
+
+- ~~Lot Garde — corrections de `hooks/garde_bash.py`~~ ✅ **fait** (2026-11-06) — PR #11, merge 2d200f4 sur main ; points 1-9 du Lot 2 et Incident vérifiés couverts au registre et dans le code (point 8 : `.githooks/atelier-tests.py` cherché à la racine du dépôt, `racine_de`) ; restes ouverts dans « Restes du lot Garde ». Entrée telle qu'elle était :
+
+  > - **Lot Garde — corrections de `hooks/garde_bash.py`** (branche
+  >   `lot2-garde-bash`, registre `~/projets/registres/atelier-claude-lot2-garde.md`).
+  >   **État : commité sur la branche, PR à ouvrir, NON fusionné.** Porte pre-commit
+  >   verte (594 bancs) ; relecture normale + 2 passes adverses (budget 2 tenu,
+  >   classes C3 → C3 → C3, pas de C0-C2 ; arrêt décidé par la personne, pas de
+  >   3e passe) ; 4 mutants ponctuels tués sur les correctifs PA2 (pas de passe de
+  >   mutation complète : voir dette dans « Restes du lot Garde »). Reste pour
+  >   clore : commit, validation, fusion, puis archiver cette entrée.
+  >   Le banc `test_validite_de_trente_minutes` a reçu dix secondes de marge
+  >   (commit c306f48), après un rouge au pre-push.
+  >   Périmètre absorbé (anciennes entrées « Lot 2 » et « Incident du 2026-11-06 »,
+  >   reprises ci-dessous sans perte ; vérifier au registre ce que le lot couvre
+  >   point par point avant d'archiver) :
+  >   - Ancien « Lot 2 » (relecture PR #4, 2026-11-04, aucun bloquant) :
+  >     1. `tail -f` / `inotifywait` refusés même cités dans une chaîne ; idem pour
+  >        la boucle d'attente ;
+  >     2. branche `\[\s+-[ef]` morte (`\b` devant `[`) : `while [ -f x ]; do
+  >        sleep 5; done` passait ;
+  >     3. règle « suite nue » trop large (`pytest -k foo` refusé) et contournable
+  >        (tout `|` ou `>` la lève) ; `uv run pytest` nu passait, idem `poetry run
+  >        pytest`, `npx jest` ;
+  >     4. corps de heredoc ignoré même quand il est exécuté (`bash <<EOF`) ;
+  >     5. `sleep` vu seulement en début de ligne ; `1h`, `30s`, `&& sleep` passaient ;
+  >     6. portée : tous les sous-agents de toutes les sessions, pas seulement
+  >        `atelier:*` ;
+  >     7. `endswith("testeur")` et dépendance silencieuse à `agent_type` /
+  >        `agent_id` ;
+  >     8. `.githooks/atelier-tests.py` cherché dans le cwd, pas à la racine du dépôt ;
+  >     9. prose contradictoire sur qui lance suite complète et mutations
+  >        (atelier-chantier.md:142 vs « portes : qa-runner, toujours » ;
+  >        testeur.md:47 ; qa-runner.md:104-108). **Correction de l'affirmation
+  >        antérieure : un sous-agent PEUT lancer en arrière-plan ; c'est une
+  >        consigne de coût, pas une impossibilité.**
+  >     Et la prose doit dire « garde-fou de dissuasion », pas « tenu
+  >     mécaniquement ».
+  >   - Ancien « Incident du 2026-11-06 : un sous-agent efface le dépôt »
+  >     (justification : moins coûteux). Un sous-agent a passé la racine du dépôt
+  >     (`$PWD`) à un script de repro de relecteur qui vide sa base
+  >     (`shutil.rmtree`) : arbre et `.git` détruits, restauration snapper
+  >     nécessaire. Pistes : que les scripts de repro des relecteurs refusent une
+  >     base non vide ou hors scratchpad ; ou que `garde_bash.py` refuse à un
+  >     sous-agent un argument égal à la racine du dépôt (piste retenue par le
+  >     lot). Détail : section Incident du registre `atelier-claude-lot1-r6.md`.
+  >   - Suite : « Restes du lot Garde » ci-dessous.

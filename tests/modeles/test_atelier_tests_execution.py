@@ -9,6 +9,7 @@ Les « suites » sont des `cat` de fausses sorties : rien de long ne tourne.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -126,13 +127,200 @@ def test_repli_refuse_de_boucler_sur_lui_meme(script, projet):
     assert "mode 'complet' : ni tests.complet ni commande de repli" in r.stderr
 
 
-def test_manifeste_qui_n_est_pas_un_objet(script, depot):
-    # CARACTERISATION: comportement douteux — un manifeste JSON valide mais qui
-    # n'est pas un objet (liste) fait planter le script par AttributeError :
-    # trace Python et code 1 (« rouge ») au lieu du code 2 « manifeste » documente.
-    r = lancer(script, depot(manifeste="[]"), "complet")
-    assert r.returncode == 1
-    assert "AttributeError" in r.stderr
+def refus(r, *mots):
+    """Convention d'erreur d'entree : code 2, une ligne qui nomme le probleme, pas
+    de trace, et surtout pas de « rien a lancer »."""
+    assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
+    assert "Traceback" not in r.stderr, r.stderr
+    lignes = r.stderr.strip().splitlines()
+    assert len(lignes) == 1, r.stderr
+    assert lignes[0].startswith("atelier-tests: "), r.stderr
+    for mot in mots:
+        assert mot in lignes[0], r.stderr
+    assert "RIEN A LANCER" not in r.stdout, r.stdout
+
+
+@pytest.mark.parametrize("texte", ["[]", "null", "3", '"x"'])
+@pytest.mark.parametrize("args", [["complet"], ["delta"], ["delta", "--liste"]])
+def test_manifeste_qui_n_est_pas_un_objet(script, depot, texte, args):
+    # [F2] JSON valide, racine non-objet.
+    r = lancer(script, depot(manifeste=texte), *args)
+    refus(r, "manifeste illisible")
+    assert r.stdout == ""
+
+
+# ---------------------------------------------------------------- [F1] --depuis
+
+
+@pytest.fixture
+def lot_commite(projet, ecrit, git):
+    """Arbre propre, un commit de code sur une branche de lot : une base mal lue
+    rend alors « aucun fichier touche » sans que rien ne le trahisse."""
+
+    def _lot(tests=None):
+        d = projet(tests={"delta": "touch lance.txt; cat sortie.txt # {cibles}", **(tests or {})})
+        git(d, "checkout", "-q", "-b", "lot")
+        ecrit(d, {"src/a.py": "m\n"})
+        git(d, "commit", "-qam", "lot")
+        return d
+
+    return _lot
+
+
+@pytest.mark.parametrize("liste", [[], ["--liste"]], ids=["lance", "liste"])
+@pytest.mark.parametrize(
+    "base, nom",
+    [
+        pytest.param("ref-inexistante", "ref-inexistante", id="inexistante"),
+        pytest.param("src/a.py", "src/a.py", id="fichier-suivi"),
+        pytest.param("--cached", "--cached", id="option-cached"),
+        pytest.param("--stat", "--stat", id="option-stat"),
+        pytest.param("--", "--", id="double-tiret"),
+        pytest.param("", "''", id="chaine-vide"),
+    ],
+)
+def test_depuis_qui_n_est_pas_une_revision_refuse(script, lot_commite, base, nom, liste):
+    d = lot_commite()
+    r = lancer(script, d, "delta", "--depuis", base, *liste)
+    refus(r, nom)
+    assert not (d / "lance.txt").exists()
+
+
+@pytest.mark.parametrize("base", ["HEAD", "lot", "sha"])
+def test_depuis_valide_sans_changement_reste_rien_a_lancer(script, lot_commite, git, base):
+    d = lot_commite()
+    base = git(d, "rev-parse", "HEAD") if base == "sha" else base
+    r = lancer(script, d, "delta", "--depuis", base)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.startswith("TESTS delta : RIEN A LANCER — ")
+    assert r.stderr == ""
+    assert not (d / "lance.txt").exists()
+
+
+@pytest.mark.parametrize("depuis", [[], ["--depuis", "main"]], ids=["defaut", "explicite"])
+@pytest.mark.parametrize("panne", ["diff", "ls-files"])
+def test_git_qui_echoue_ne_vaut_pas_aucun_fichier_touche(
+    script, lot_commite, tmp_path, panne, depuis
+):
+    # Une commande git qui echoue, reference valide ou non : aucune base, meme par
+    # defaut, ne transforme la panne en vert.
+    d = lot_commite()
+    b = tmp_path / "bin-git"
+    b.mkdir()
+    faux = b / "git"
+    faux.write_text(
+        f'#!/bin/sh\nif [ "$1" = {panne} ]; then echo "fatal: panne" >&2; exit 128; fi\n'
+        f'exec {shutil.which("git")} "$@"\n'
+    )
+    faux.chmod(0o755)
+    env = {"PATH": f"{b}{os.pathsep}{os.environ['PATH']}"}
+    refus(lancer(script, d, "delta", *depuis, env=env))
+    assert not (d / "lance.txt").exists()
+
+
+@pytest.mark.parametrize(
+    "panne, lecture", [("diff", "depuis 'HEAD'"), ("ls-files", "sur les non suivis")]
+)
+@pytest.mark.parametrize("dit", ["", "fatal: panne"], ids=["muet", "bavard"])
+def test_git_qui_echoue_le_refus_nomme_la_lecture(
+    script, lot_commite, tmp_path, panne, lecture, dit
+):
+    # [R4] stderr vide : le message finissait sur le tiret, sans rien nommer ; et il
+    # nommait la base meme quand `ls-files` avait echoue.
+    d = lot_commite()
+    b = tmp_path / "bin-git"
+    b.mkdir()
+    faux = b / "git"
+    parole = f'echo "{dit}" >&2; ' if dit else ""
+    faux.write_text(
+        f'#!/bin/sh\nif [ "$1" = {panne} ]; then {parole}exit 3; fi\n'
+        f'exec {shutil.which("git")} "$@"\n'
+    )
+    faux.chmod(0o755)
+    env = {"PATH": f"{b}{os.pathsep}{os.environ['PATH']}"}
+    r = lancer(script, d, "delta", "--depuis", "HEAD", env=env)
+    refus(r, lecture, dit or "code 3")
+    if panne == "ls-files":
+        assert "depuis" not in r.stderr, r.stderr
+    assert not (d / "lance.txt").exists()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["delta"], ["delta", "--liste"], ["delta", "--depuis", "HEAD"], ["complet"]],
+    ids=["delta", "liste", "depuis", "complet"],
+)
+def test_git_absent_du_path_refuse_sans_trace(script, projet, tmp_path, args):
+    # [G6]
+    d = projet(tests={"complet": "touch lance.txt", "delta": "touch lance.txt # {cibles}"})
+    vide = tmp_path / "bin-vide"
+    vide.mkdir()
+    r = lancer(script, d, *args, env={"PATH": str(vide)})
+    refus(r, "git")
+    assert r.stdout == ""
+    assert not (d / "lance.txt").exists()
+
+
+@pytest.mark.parametrize("depuis", [[], ["--depuis", "HEAD"]], ids=["defaut", "explicite"])
+def test_hors_depot_git_refuse(script, tmp_path, ecrit, depuis):
+    d = tmp_path / "pas-un-depot"
+    ecrit(d, {".claude/project.json": json.dumps({"tests": {"delta": "touch lance.txt"}})})
+    env = {"GIT_CEILING_DIRECTORIES": str(tmp_path)}
+    refus(lancer(script, d, "delta", *depuis, env=env), "pas de depot git")
+    assert not (d / "lance.txt").exists()
+
+
+@pytest.fixture
+def sans_commit(tmp_path, git, ecrit):
+    """Depot sans aucun commit, manifeste ecarte du delta."""
+    d = tmp_path / "neuf"
+    d.mkdir()
+    git(d, "init", "-q", "-b", "main")
+    conf = {
+        "delta": "touch lance.txt; cat sortie.txt # {cibles}",
+        "sortie": "pytest",
+        "unites": {"src/": "tests/"},
+        "ignorer": [".claude/", "sortie.txt", "lance.txt"],
+    }
+    ecrit(d, {".claude/project.json": json.dumps({"tests": conf}), "sortie.txt": PYTEST_VERT})
+    return d
+
+
+@pytest.mark.parametrize("indexe", [True, False], ids=["indexe", "non-suivi"])
+def test_depot_sans_commit_le_delta_part_de_l_arbre_vide(script, sans_commit, ecrit, git, indexe):
+    # Le premier commit reste possible : ses fichiers comptent.
+    ecrit(sans_commit, {"src/a.py": "a\n"})
+    if indexe:
+        git(sans_commit, "add", "src/a.py")
+    r = lancer(script, sans_commit, "delta")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (sans_commit / "lance.txt").exists()
+
+
+def test_depot_sans_commit_ni_code_rien_a_lancer(script, sans_commit):
+    r = lancer(script, sans_commit, "delta")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.startswith("TESTS delta : RIEN A LANCER — ")
+
+
+def test_depot_sans_commit_depuis_head_refuse(script, sans_commit, ecrit, git):
+    ecrit(sans_commit, {"src/a.py": "a\n"})
+    git(sans_commit, "add", "src/a.py")
+    refus(lancer(script, sans_commit, "delta", "--depuis", "HEAD"), "HEAD")
+
+
+# ------------------------------------------------- [F7] nom hors UTF-8, de bout en bout
+
+
+@pytest.mark.parametrize("gabarit", ["{cibles}", "{fichiers}"])
+def test_nom_non_utf8_ne_plante_pas_le_delta_et_reste_rattache(script, projet, gabarit):
+    d = projet(tests={"delta": f"touch lance.txt; cat sortie.txt # {gabarit}"})
+    (d / os.fsdecode(b"src/\xff.py")).write_text("x\n")
+    r = lancer(script, d, "delta")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Traceback" not in r.stderr
+    assert "COMPLET" not in r.stdout
+    assert (d / "lance.txt").exists()
 
 
 # ---------------------------------------------------------------- --liste et delta
