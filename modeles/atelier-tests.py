@@ -6,7 +6,8 @@
     mode    delta, ou toute cle-commande de la section `tests` du manifeste
             (complet, rapide...). `delta` ne lance que les unites touchees
             depuis la branche principale.
-    --depuis REF   base du delta (defaut : merge-base avec tests.branche_principale)
+    --depuis REF   base du delta (defaut : merge-base avec tests.branche_principale ;
+                   sans merge-base, le delta escalade en complet)
     --liste        dit ce que delta lancerait, sans rien lancer
     --suite NOM    forme a suites : ne lance que cette suite
     -- args        ajoutes tels quels a la commande (un filtre de nom de banc) ;
@@ -75,8 +76,15 @@ def sortir(message, code=2):
     sys.exit(code)
 
 
+def lancer_git(*args, **options):
+    try:
+        return subprocess.run(["git", *args], capture_output=True, check=False, **options)
+    except OSError as e:
+        sortir(f"git introuvable — {e.strerror}")
+
+
 def git(*args):
-    r = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+    r = lancer_git(*args, text=True)
     return r.stdout.strip() if r.returncode == 0 else None
 
 
@@ -96,17 +104,50 @@ def correspond(chemin, motif):
     return fnmatch.fnmatch(chemin, motif) or fnmatch.fnmatch(os.path.basename(chemin), motif)
 
 
+def chemins_git(lecture, *args):
+    """Les chemins d'une commande git en `-z` : ni guillemets ni octal, quel que
+    soit core.quotePath, et un nom non UTF-8 survit en surrogateescape. Un echec
+    de git sort en 2 : il ne vaut jamais « aucun fichier touche »."""
+    r = lancer_git(*args)
+    if r.returncode != 0:
+        erreur = os.fsdecode(r.stderr).strip().split("\n")[0]
+        sortir(f"delta impossible {lecture} — {erreur or f'git {args[0]} : code {r.returncode}'}")
+    return [os.fsdecode(f) for f in r.stdout.split(b"\0") if f]
+
+
 def fichiers_touches(base):
     """Tout ce qui differe de `base` dans l'arbre de travail — commits de la
     branche, index et modifications non indexees — plus les non suivis. Le lot
-    en cours n'est souvent pas encore commite : l'ignorer viderait le delta."""
-    suivis = git("diff", "--name-only", base) or ""
-    nouveaux = git("ls-files", "--others", "--exclude-standard") or ""
-    return sorted({f for f in (suivis + "\n" + nouveaux).splitlines() if f})
+    en cours n'est souvent pas encore commite : l'ignorer viderait le delta.
+    `--end-of-options` et `--` forcent `base` a etre une revision : sans eux, un
+    nom de fichier passe pour un chemin, et une valeur en `-` pour une option.
+    `--no-renames` : un renommage touche son origine autant que son arrivee.
+    `--ignore-submodules=none` : un sous-module change (config `ignore`) est un
+    fichier touche, sinon un simple bump rendrait un delta vide."""
+    suivis = chemins_git(
+        f"depuis '{base}'",
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--ignore-submodules=none",
+        "-z",
+        "--end-of-options",
+        base,
+        "--",
+    )
+    nouveaux = chemins_git("sur les non suivis", "ls-files", "-z", "--others", "--exclude-standard")
+    return sorted(set(suivis + nouveaux))
 
 
 def base_du_delta(conf, depuis):
-    if depuis:
+    """Rend (base, nom de la base), ou (None, raison) si le delta n'a pas de base."""
+    if git("rev-parse", "--git-dir") is None:
+        sortir("delta impossible : pas de depot git.")
+    if depuis is not None:
+        # `--` seul est le separateur de chemins de git : `diff ... -- --` reussit
+        # et rend un delta vide (mesure).
+        if depuis == "--":
+            sortir("delta impossible depuis '--' — pas une revision")
         return depuis, depuis
     branche = conf.get("branche_principale", "main")
     for ref in (branche, "origin/" + branche):
@@ -115,7 +156,15 @@ def base_du_delta(conf, depuis):
             # Sur la branche principale elle-meme, merge-base == HEAD : le delta
             # est alors ce qui n'est pas encore commite, ce qui est le bon sens.
             return mb, f"{ref}@{mb[:7]}"
-    return "HEAD", f"HEAD (branche '{branche}' introuvable)"
+    # Sans aucun commit, HEAD n'existe pas : le delta part de l'arbre vide, sinon
+    # les fichiers indexes du premier commit disparaissent.
+    if git("rev-parse", "-q", "--verify", "HEAD") is None:
+        return git(
+            "hash-object", "-t", "tree", os.devnull
+        ), f"HEAD (branche '{branche}' introuvable)"
+    # Partir de HEAD oublierait les commits de la branche : rien a lancer sur un lot
+    # commite (mesure). Ni exit 2 : un depot sans cette branche doit rester utilisable.
+    return None, f"pas de merge-base avec la branche '{branche}' (absente, ou clone superficiel)"
 
 
 def unite_de(chemin, unites):
@@ -139,6 +188,8 @@ def commande_delta(modele, cibles, retenus):
 def selectionner(conf, depuis):
     """Rend (commande | None, description, raison_d_escalade | None)."""
     base, nom_base = base_du_delta(conf, depuis)
+    if base is None:
+        return None, nom_base, nom_base
     touches = fichiers_touches(base)
     if not touches:
         return None, f"aucun fichier modifie depuis {nom_base}", None
@@ -193,6 +244,8 @@ def selectionner_suites(conf, suites, depuis):
     raison_d_escalade | None)} pour toutes les suites, `--suite` ou non : un
     fichier n'est orphelin que si aucune suite du manifeste ne le rattache."""
     base, nom_base = base_du_delta(conf, depuis)
+    if base is None:
+        return {nom: (None, nom_base, nom_base) for nom, _ in suites}
     touches = fichiers_touches(base)
     if not touches:
         desc = f"aucun fichier modifie depuis {nom_base}"
@@ -698,7 +751,7 @@ def dossier_des_journaux(racine):
 def executer(commande, journal):
     """Lance `commande`, sortie brute au journal. Rend (code, duree, lignes)."""
     debut = time.time()
-    with open(journal, "w") as j:
+    with open(journal, "w", errors="replace") as j:
         j.write(f"$ {commande}\n")
         j.flush()
         # Shell login, pour la meme raison qu'atelier-gate.sh : rustup, nvm,
@@ -885,6 +938,8 @@ def main(argv):
         sortir(f"manifeste illisible — {e}")
     except RecursionError:
         sortir("manifeste illisible — imbrication trop profonde.")
+    if not isinstance(m, dict):
+        sortir("manifeste illisible — la racine n'est pas un objet.")
     conf = m.get("tests") or {}
 
     # La forme se lit a la presence de `suites`, jamais a leur nombre : une
@@ -934,4 +989,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    # Un nom de fichier non UTF-8 (surrogateescape) ne doit pas faire planter un print.
+    sys.stdout.reconfigure(errors="replace")
     sys.exit(main(sys.argv[1:]))

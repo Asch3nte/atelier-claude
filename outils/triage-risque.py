@@ -41,6 +41,7 @@ pas au cas par cas. Code de sortie 0, ou 2 si git ou le manifeste echouent.
 
 import fnmatch
 import json
+import os
 import re
 import subprocess
 import sys
@@ -103,28 +104,68 @@ HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
 def git(*args):
-    r = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+    r = subprocess.run(
+        ["git", *args],
+        capture_output=True,
+        check=False,
+    )
+    # fsdecode : un nom non UTF-8 survit en surrogateescape et reste ouvrable.
+    r.stdout, r.stderr = os.fsdecode(r.stdout), os.fsdecode(r.stderr)
     if r.returncode != 0:
-        raise RuntimeError(f"git {' '.join(args)} : {r.stderr.strip()}")
+        erreur = r.stderr.strip().split("\n")[
+            0
+        ]  # la premiere ligne dit la cause, le reste est de l'aide
+        raise RuntimeError(f"git {' '.join(args)} : {erreur or f'code {r.returncode}'}")
     return r.stdout
 
 
 def lignes_ajoutees(base):
-    """{fichier: [(numero, texte)]} des lignes ajoutees depuis `base`."""
+    """{fichier: [(numero, texte)]} des lignes ajoutees depuis `base`. Les chemins
+    viennent de `-z` : l'en-tete `+++` du patch reste cite meme avec `-z` (mesure,
+    git 2.55), d'ou un diff par fichier. Un renomme y compte comme un fichier neuf."""
     ajouts = {}
-    courant, numero = None, 0
-    for l in git("diff", "-U0", "--no-color", base).splitlines():
-        if l.startswith("+++ "):
-            chemin = l[4:]
-            courant = None if chemin == "/dev/null" else chemin[2:]
-            if courant:
-                ajouts.setdefault(courant, [])
-        elif m := HUNK.match(l):
-            numero = int(m.group(1))
-        elif courant and l.startswith("+"):
-            ajouts[courant].append((numero, l[1:]))
-            numero += 1
-    for chemin in git("ls-files", "--others", "--exclude-standard").splitlines():
+    # `--end-of-options` et `--` forcent `base` a etre une revision : sans eux, un nom
+    # de fichier passe pour un chemin et `--cached` pour une option (mesure : niveau 0).
+    suivis = git(
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=d",
+        "--ignore-submodules=none",
+        "-z",
+        "--end-of-options",
+        base,
+        "--",
+    )
+    racine = git("rev-parse", "--show-toplevel").rstrip("\n")
+    for chemin in filter(None, suivis.split("\0")):
+        ajouts[chemin], numero = [], 0
+        # `-C racine` : `-z` rend des chemins depuis la racine, un pathspec part du dossier
+        # courant. `--literal-pathspecs` : le nom n'est pas un motif (un chemin qui ne
+        # correspondrait a rien rendrait un diff vide, donc niveau 0). Ni diff externe ni
+        # textconv, `--text` : un binaire ou de l'UTF-16 donne quand meme ses lignes.
+        for l in git(
+            "--literal-pathspecs",
+            "-C",
+            racine,
+            "diff",
+            "-U0",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--text",
+            "--ignore-submodules=none",
+            "--end-of-options",
+            base,
+            "--",
+            chemin,
+        ).splitlines():
+            if m := HUNK.match(l):
+                numero = int(m.group(1))
+            elif numero and l.startswith("+"):  # numero nul : encore dans l'en-tete
+                ajouts[chemin].append((numero, l[1:]))
+                numero += 1
+    for chemin in filter(None, git("ls-files", "-z", "--others", "--exclude-standard").split("\0")):
         try:
             with open(chemin, encoding="utf-8", errors="replace") as f:
                 ajouts[chemin] = list(enumerate(f.read().splitlines(), 1))
@@ -156,9 +197,13 @@ def lignes_de_production(chemin, ajouts):
 def manifeste(chemin=".claude/project.json"):
     try:
         with open(chemin, encoding="utf-8") as f:
-            return json.load(f)
+            projet = json.load(f)
     except FileNotFoundError:
         return {}
+    if not isinstance(projet, dict):
+        print("triage-risque: manifeste illisible — la racine n'est pas un objet", file=sys.stderr)
+        sys.exit(2)
+    return projet
 
 
 def main(argv):
@@ -172,6 +217,8 @@ def main(argv):
         else:
             print(__doc__.split("\n\n")[1], file=sys.stderr)
             return 2
+    if base == "--":  # separateur de chemins : `diff -- --` reussit et rend un delta vide
+        raise RuntimeError("base '--' : pas une revision")
     projet = manifeste()
     if base is None:
         branche = projet.get("tests", {}).get("branche_principale") or "main"
@@ -214,6 +261,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="replace")  # un nom non UTF-8 ne fait pas planter un print
     try:
         sys.exit(main(sys.argv[1:]))
     except (RuntimeError, json.JSONDecodeError) as e:

@@ -13,6 +13,7 @@ import os
 import re
 import signal
 import subprocess
+import textwrap
 import time
 from pathlib import Path
 
@@ -1824,9 +1825,10 @@ def test_deux_portes_concurrentes_la_seconde_dit_qu_elle_attend_puis_aboutit(
 # ----------------------------------------- [P1] [A15] Ctrl-C au demarrage de la porte
 #
 # Contrat P1 : python lance avec `-S`, gestionnaire en premiere instruction.
-# Residu accepte : un SIGINT pendant `import signal` lui-meme, ou avant la premiere
-# instruction (`<stdin>`, ligne 0). Aucun code 1 (celui
-# d'un FAIL) quel que soit l'instant.
+# Residu accepte : un SIGINT pendant l'import du module de signaux, ou avant la
+# premiere instruction (`<stdin>`, ligne 0), code 130 juste. Amendement F6 : pendant
+# l'initialisation de l'interpreteur, avant le heredoc, aussi `Fatal Python error`
+# rc=1 ou une trace sans `<stdin>` (`_residu_initialisation`). Jamais PASS ni JSON.
 
 INSTANTS_P1 = [round(i * 0.08 / 14, 4) for i in range(15)]  # 0 a 80 ms
 
@@ -1859,12 +1861,20 @@ def _lignes_import_signal_des_heredocs():
     }
 
 
-def test_sigint_au_groupe_au_demarrage_jamais_de_code_1_ni_trace_hors_residu_accepte(
-    vert, env_porte
-):
+def _residu_initialisation(rc, sortie):
+    """Les deux seules formes de l'amendement F6, signal pendant l'initialisation de
+    l'interpreteur : aucune ligne du heredoc n'a tourne, donc pas de `<stdin>`."""
+    if 'File "<stdin>"' in sortie:
+        return False
+    if rc == 1:
+        return re.match(r"Fatal Python error: init_", sortie) is not None
+    return rc in (130, -signal.SIGINT) and "KeyboardInterrupt" in sortie
+
+
+def test_sigint_au_groupe_au_demarrage_ni_code_1_ni_trace_hors_residu_accepte(vert, env_porte):
     d, _ = vert(commandes={"dort": "sleep 5"}, etapes=["dort"])
-    # Residu accepte (decision P1) : `import signal`, et la ligne 0 (instruction
-    # d'entree du module, signal arrive pendant l'initialisation de l'interpreteur).
+    # Residu accepte (decision P1) : l'import du module de signaux, et la ligne 0
+    # (instruction d'entree du module, signal pendant l'initialisation).
     tolerees = _lignes_import_signal_des_heredocs() | {0}
     issues = []
     for instant in INSTANTS_P1:
@@ -1890,20 +1900,28 @@ def test_sigint_au_groupe_au_demarrage_jamais_de_code_1_ni_trace_hors_residu_acc
             except ProcessLookupError:
                 pass
             p.wait()
-        issues.append((instant, p.returncode, sortie))
+        issues.append((instant, p.returncode, sortie, json_cache(d).exists()))
     fautes = []
-    for instant, rc, sortie in issues:
+    for instant, rc, sortie, json_ecrit in issues:
         a = f"{instant * 1000:.1f} ms, rc={rc}"
-        if rc not in (130, -signal.SIGINT):  # 1 = le code d'un FAIL
+        residu = _residu_initialisation(rc, sortie)
+        # Residu accepte (decision H5) : un SIGINT absorbe par bash pendant un `$(...)`
+        # du demarrage, ou avale avant le gestionnaire. La porte va au bout, verdict
+        # vrai, rc=0, JSON ecrit : l'interruption est perdue. Seul ce PASS-la passe ;
+        # un PASS avec un autre code reste une faute. L'interdiction du PASS pour un
+        # signal recu par python est gardee par les bancs deterministes de F6.
+        pass_residu = rc == 0 and "PORTE pre-commit : PASS" in sortie
+        if pass_residu:
+            continue
+        if rc not in (130, -signal.SIGINT) and not residu:  # 1 = le code d'un FAIL
             fautes.append(f"{a} : code attendu 130\n{sortie}")
         if "PORTE pre-commit : PASS" in sortie:
-            fautes.append(f"{a} : PASS\n{sortie}")
-        if "Traceback" in sortie or "KeyboardInterrupt" in sortie:
+            fautes.append(f"{a} : PASS avec rc != 0\n{sortie}")
+        if json_ecrit:
+            fautes.append(f"{a} : JSON ecrit\n{sortie}")
+        if ("Traceback" in sortie or "KeyboardInterrupt" in sortie) and not residu:
             stdin = re.findall(r'File "<stdin>", line (\d+)', sortie)
-            pendant_import_signal = "/signal.py" in sortie or (
-                bool(stdin) and int(stdin[-1]) in tolerees
-            )
-            if not pendant_import_signal:
+            if not (stdin and int(stdin[-1]) in tolerees):
                 fautes.append(f"{a} : trace hors du residu accepte\n{sortie}")
     assert not fautes, f"{len(fautes)}/{len(issues)} instants :\n" + "\n".join(fautes)
     assert not list(Path(env_porte["TMPDIR"]).iterdir())
@@ -1979,3 +1997,374 @@ def test_signal_ignore_a_l_entree_la_porte_continue_et_rend_son_verdict(
     assert "Traceback" not in err, err
     assert json.loads(json_cache(d).read_text())["verdict"] == "PASS"
     assert c.valeur() == 1
+
+
+# ------------------------------------ [F6] un signal recu ne finit jamais en PASS rc=0
+#
+# Rien de ces bancs n'attend un delai : le signal part soit de la porte elle-meme, a
+# un point choisi (copie du gabarit, seul moyen d'atteindre un `__del__` ou le milieu
+# de `mkdtemp` : le gabarit n'a pas de point d'entree, voir Dettes du registre), soit
+# du banc, une fois qu'une marque prouve que le processus cible est en place. Les
+# delais de `communicate` sont des plafonds, pas des hypotheses.
+
+SIGNAUX = [
+    pytest.param(signal.SIGINT, id="INT"),
+    pytest.param(signal.SIGTERM, id="TERM"),
+    pytest.param(signal.SIGHUP, id="HUP"),
+]
+
+# `__del__` : le SystemExit du gestionnaire y est avale par l'interpreteur. `time.sleep`
+# garantit que le gestionnaire tourne dedans, pas au retour.
+AVALE = """\
+import os as _os, time as _t
+class _Avale:
+    def __del__(self):
+        _os.kill(_os.getpid(), {sig})
+        _t.sleep(0.05)
+_Avale()
+"""
+
+# lieu -> (ancre, indentation) : le code entre juste avant l'ancre.
+LIEUX_AVALES = {
+    "lecteur": ("    lignes=[]\n", 4),
+    "avant-etapes": ("echecs = 0\npris = set()\n", 0),
+    "avant-cache": ("    if avant and not SANS_CACHE and invalidable", 4),
+    "avant-verdict": ("if CACHE:\n    if (echecs or absentes)", 0),
+}
+
+
+def _copie_de_la_porte(tmp_path, ancre, remplacement):
+    texte = GATE.read_text()
+    assert texte.count(ancre) == 1, f"ancre perdue dans le gabarit : {ancre!r}"
+    copie = tmp_path / "porte-injectee.sh"
+    copie.write_text(texte.replace(ancre, remplacement))
+    return copie
+
+
+def _avale_a(tmp_path, lieu, sig):
+    ancre, marge = LIEUX_AVALES[lieu]
+    code = textwrap.indent(AVALE.format(sig=int(sig)), " " * marge)
+    return _copie_de_la_porte(tmp_path, ancre, code + ancre)
+
+
+# [G1] derniers lieux avant de rendre la main : le code entre juste apres l'ancre, donc
+# avant la relecture de `_recu`. L'ancre ne porte pas cette relecture : sans elle, le
+# banc rougit sur le verdict, pas sur « ancre perdue ».
+AVANT_DE_RENDRE = {
+    "deja-verte": ("        if n is not None:\n", 12),
+    "fin-du-lecteur": ('    print("\\n".join(lignes))\n', 4),
+}
+
+
+def _avale_avant_de_rendre(tmp_path, lieu, sig):
+    ancre, marge = AVANT_DE_RENDRE[lieu]
+    code = textwrap.indent(AVALE.format(sig=int(sig)), " " * marge)
+    return _copie_de_la_porte(tmp_path, ancre, ancre + code)
+
+
+def _lancer_sans_signaux_herites(porte, d, env, *args, pre=_sans_signaux_herites):
+    return subprocess.run(
+        ["bash", str(porte), *args],
+        check=False,
+        cwd=d,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        preexec_fn=pre,
+    )
+
+
+def _interrompue(r, d, sig, env_porte):
+    """M4 : 128+n, aucun PASS ni au terminal ni au JSON, aucune trace, aucun temporaire."""
+    sortie = r.stdout + r.stderr
+    assert r.returncode == 128 + sig, sortie
+    assert "PASS" not in sortie, sortie
+    assert "Traceback" not in sortie and "Exception ignored" not in sortie, sortie
+    assert not json_cache(d).exists()
+    assert not list(Path(env_porte["TMPDIR"]).iterdir())
+
+
+@pytest.mark.parametrize("sig", SIGNAUX)
+@pytest.mark.parametrize("lieu", list(LIEUX_AVALES))
+def test_signal_avale_dans_un_del_jamais_de_pass(tmp_path, vert, env_porte, lieu, sig):
+    d, _ = vert()
+    copie = _avale_a(tmp_path, lieu, sig)
+    r = _lancer_sans_signaux_herites(copie, d, env_porte, "--verdict", "pre-commit")
+    _interrompue(r, d, sig, env_porte)
+
+
+@pytest.mark.parametrize("sig", SIGNAUX)
+def test_signal_avale_par_le_lecteur_en_mode_classique(tmp_path, vert, env_porte, sig):
+    d, c = vert()
+    copie = _avale_a(tmp_path, "lecteur", sig)
+    r = _lancer_sans_signaux_herites(copie, d, env_porte, "pre-commit")
+    _interrompue(r, d, sig, env_porte)
+    assert c.valeur() == 0
+
+
+@pytest.mark.parametrize("sig", SIGNAUX)
+def test_signal_avale_avant_la_sortie_deja_verte_jamais_de_pass(
+    tmp_path, lancer_porte, vert, env_porte, sig
+):
+    # [G1] le `__del__` ne tourne que si le cache est valide : le signal ne part que
+    # sur ce chemin, et sans lui la porte rendrait `PASS (deja verte...)`.
+    d, _ = vert()
+    passer(lancer_porte, d)
+    copie = _avale_avant_de_rendre(tmp_path, "deja-verte", sig)
+    r = _lancer_sans_signaux_herites(copie, d, env_porte, "--verdict", "pre-commit")
+    sortie = r.stdout + r.stderr
+    assert r.returncode == 128 + sig, sortie
+    assert "PASS" not in sortie, sortie
+    assert "Traceback" not in sortie and "Exception ignored" not in sortie, sortie
+
+
+@pytest.mark.parametrize("sig", SIGNAUX)
+@pytest.mark.parametrize("mode", [["--verdict"], []], ids=["verdict", "classique"])
+def test_signal_avale_a_la_fin_du_lecteur_jamais_de_pass(tmp_path, vert, env_porte, mode, sig):
+    # [G1] apres le `print` : les etapes sont deja rendues, seul le code de sortie arrete
+    # la porte.
+    d, c = vert()
+    copie = _avale_avant_de_rendre(tmp_path, "fin-du-lecteur", sig)
+    r = _lancer_sans_signaux_herites(copie, d, env_porte, *mode, "pre-commit")
+    _interrompue(r, d, sig, env_porte)
+    assert c.valeur() == 0
+
+
+@pytest.mark.parametrize("lieu", list(AVANT_DE_RENDRE))
+def test_signal_ignore_a_l_entree_avant_de_rendre_verdict_normal(
+    tmp_path, lancer_porte, vert, env_porte, lieu
+):
+    # [P2] sur les memes lieux : la relecture ne doit pas prendre un signal ignore.
+    d, _ = vert()
+    if lieu == "deja-verte":
+        passer(lancer_porte, d)
+    copie = _avale_avant_de_rendre(tmp_path, lieu, signal.SIGINT)
+    r = _lancer_sans_signaux_herites(
+        copie, d, env_porte, "--verdict", "pre-commit", pre=_ignorer(signal.SIGINT)
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "PORTE pre-commit : PASS" in r.stdout.splitlines()[-1]
+
+
+@pytest.mark.parametrize("lieu", ["lecteur", "avant-etapes", "avant-verdict"])
+def test_signal_ignore_a_l_entree_et_envoye_dans_un_del_verdict_normal(
+    tmp_path, vert, env_porte, lieu
+):
+    # [P2] le drapeau n'existe que pour un signal que la porte a pris en charge.
+    d, c = vert()
+    copie = _avale_a(tmp_path, lieu, signal.SIGINT)
+    r = _lancer_sans_signaux_herites(
+        copie, d, env_porte, "--verdict", "pre-commit", pre=_ignorer(signal.SIGINT)
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.stdout.splitlines()[-1] == "PORTE pre-commit : PASS"
+    assert c.valeur() == 1
+    assert json.loads(json_cache(d).read_text())["verdict"] == "PASS"
+
+
+# Le signal tombe la ou une sortie immediate perdait le nom du temporaire, sautait son
+# retrait ou laissait un PASS deja ecrit.
+TUE = "os.kill(os.getpid(), {sig})"
+FENETRES = {
+    "fin-de-mkdtemp": (
+        'tmp = tempfile.mkdtemp(prefix="atelier-index-")',
+        "tmp = (lambda t: (" + TUE + ', t)[1])(tempfile.mkdtemp(prefix="atelier-index-"))',
+    ),
+    "avant-rmtree": (
+        "if tmp:\n            shutil.rmtree(tmp, ignore_errors=True)",
+        "if tmp:\n            " + TUE + "\n            shutil.rmtree(tmp, ignore_errors=True)",
+    ),
+    "apres-ecriture-du-json": (
+        "        ecrire_cache(avant)\n",
+        "        ecrire_cache(avant)\n        " + TUE + "\n",
+    ),
+}
+
+
+@pytest.mark.parametrize("sig", SIGNAUX)
+@pytest.mark.parametrize("fenetre", list(FENETRES))
+def test_signal_dans_une_fenetre_de_temporaire_rien_ne_reste(
+    tmp_path, vert, env_porte, fenetre, sig
+):
+    ancre, remplacement = FENETRES[fenetre]
+    d, _ = vert()
+    copie = _copie_de_la_porte(tmp_path, ancre, remplacement.format(sig=int(sig)))
+    r = _lancer_sans_signaux_herites(copie, d, env_porte, "--verdict", "pre-commit")
+    _interrompue(r, d, sig, env_porte)
+
+
+@pytest.mark.parametrize("sig", SIGNAUX)
+def test_signal_pendant_l_empreinte_aucun_index_temporaire(tmp_path, vert, env_porte, sig):
+    # Sans copie : la porte reelle, tenue dans l'empreinte par un `node -v` qui dort.
+    marque = tmp_path / "en-cours"
+    b = tmp_path / "bin-lent"
+    b.mkdir()
+    node = b / "node"
+    node.write_text(f"#!/bin/sh\n: > '{marque}'\nsleep 60\n")
+    node.chmod(0o755)
+    d, c = vert()
+    p = subprocess.Popen(
+        ["bash", str(GATE), "--verdict", "pre-commit"],
+        cwd=d,
+        env=dict(env_porte, PATH=str(b) + os.pathsep + env_porte["PATH"]),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+        preexec_fn=_sans_signaux_herites,  # noqa: PLW1509
+    )
+    try:
+        _attendre(marque)
+        p.send_signal(sig)
+        sortie, erreur = p.communicate(timeout=30)
+    finally:
+        _tuer_le_groupe(p)
+    _interrompue(
+        subprocess.CompletedProcess(p.args, p.returncode, sortie, erreur), d, sig, env_porte
+    )
+    assert c.valeur() == 0
+
+
+def _tuer_le_groupe(p):
+    try:
+        os.killpg(p.pid, signal.SIGKILL)  # ce qui aurait survecu de l'etape
+    except ProcessLookupError:
+        pass
+    p.wait()
+
+
+@pytest.mark.parametrize(
+    "args", [["--verdict", "pre-commit"], ["pre-commit"]], ids=["verdict", "classique"]
+)
+@pytest.mark.parametrize("sig", SIGNAUX)
+def test_lecteur_tue_par_un_signal_sans_gestionnaire_128_plus_n(
+    tmp_path, vert, env_porte, sig, args
+):
+    # Le lecteur seul meurt du signal, bash ne recoit rien : un `python3` factice,
+    # mort avant tout gestionnaire, sur la porte reelle.
+    b = tmp_path / "bin-lecteur"
+    b.mkdir()
+    faux = b / "python3"
+    faux.write_text(f"#!/bin/sh\nkill -{int(sig)} $$\n")
+    faux.chmod(0o755)
+    d, c = vert()
+    env = dict(env_porte, PATH=str(b) + os.pathsep + env_porte["PATH"])
+    r = _lancer_sans_signaux_herites(GATE, d, env, *args)
+    _interrompue(r, d, sig, env_porte)
+    assert "illisible" not in r.stderr
+    assert c.valeur() == 0
+
+
+@pytest.mark.parametrize(
+    "args", [["--verdict", "pre-commit"], ["pre-commit"]], ids=["verdict", "classique"]
+)
+@pytest.mark.parametrize("sig", SIGNAUX)
+def test_lecteur_seul_recoit_le_signal_son_gestionnaire_rend_128_plus_n(
+    tmp_path, vert, env_porte, sig, args
+):
+    # Meme issue, le gestionnaire du lecteur en place : `sys.exit` le fait sortir en 128+n.
+    ancre = "    lignes=[]\n"
+    code = f"    import os as _os\n    _os.kill(_os.getpid(), {int(sig)})\n"
+    d, c = vert()
+    copie = _copie_de_la_porte(tmp_path, ancre, code + ancre)
+    r = _lancer_sans_signaux_herites(copie, d, env_porte, *args)
+    _interrompue(r, d, sig, env_porte)
+    assert "illisible" not in r.stderr
+    assert c.valeur() == 0
+
+
+def _attrape(sig, marque):
+    """Etape qui attrape `sig`, le dit par sa marque une fois le gestionnaire pose,
+    et sort en 0 au signal. `signal.pause` : aucun delai a tenir."""
+    return (
+        "python3 -c 'import pathlib, signal, sys; "
+        f"signal.signal({int(sig)}, lambda *_: sys.exit(0)); "
+        f'pathlib.Path("{marque}").touch(); signal.pause()\''
+    )
+
+
+def _porte_classique_interrompue(
+    d, env_porte, marque, envoyer, pre=_sans_signaux_herites, avant_fin=None
+):
+    p = subprocess.Popen(
+        ["bash", str(GATE), "pre-commit"],
+        cwd=d,
+        env=env_porte,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
+        preexec_fn=pre,  # noqa: PLW1509
+    )
+    try:
+        _attendre(marque)
+        envoyer(p)
+        if avant_fin:
+            avant_fin()
+        sortie, _ = p.communicate(timeout=30)
+    finally:
+        _tuer_le_groupe(p)
+    return p.returncode, sortie
+
+
+def test_mode_classique_etape_qui_attrape_sigint_et_sort_en_0_code_130(tmp_path, vert, env_porte):
+    marque = tmp_path / "en-cours"
+    d, c = vert(
+        commandes={"attrape": _attrape(signal.SIGINT, marque)}, etapes=["attrape", "compte"]
+    )
+    rc, sortie = _porte_classique_interrompue(
+        d, env_porte, marque, lambda p: os.killpg(p.pid, signal.SIGINT)
+    )
+    assert rc == 130, sortie
+    assert "PASS" not in sortie, sortie
+    assert c.valeur() == 0
+
+
+@pytest.mark.parametrize(
+    "sig", [pytest.param(signal.SIGTERM, id="TERM"), pytest.param(signal.SIGHUP, id="HUP")]
+)
+def test_mode_classique_etape_qui_attrape_et_sort_en_0_jamais_de_pass(
+    tmp_path, vert, env_porte, sig
+):
+    # bash meurt du signal : -n vu d'ici, 128+n vu d'un shell parent.
+    marque = tmp_path / "en-cours"
+    d, c = vert(commandes={"attrape": _attrape(sig, marque)}, etapes=["attrape", "compte"])
+    rc, sortie = _porte_classique_interrompue(d, env_porte, marque, lambda p: os.killpg(p.pid, sig))
+    assert rc in (128 + sig, -sig), sortie
+    assert "PASS" not in sortie, sortie
+    assert c.valeur() == 0
+
+
+def test_mode_classique_sigint_ignore_a_l_entree_verdict_normal(tmp_path, vert, env_porte):
+    # [P2] meme etape : la porte ignorait le signal, elle rend son verdict.
+    marque = tmp_path / "en-cours"
+    d, c = vert(
+        commandes={"attrape": _attrape(signal.SIGINT, marque)}, etapes=["attrape", "compte"]
+    )
+    rc, sortie = _porte_classique_interrompue(
+        d, env_porte, marque, lambda p: os.killpg(p.pid, signal.SIGINT), pre=_ignorer(signal.SIGINT)
+    )
+    assert rc == 0, sortie
+    assert sortie.splitlines()[-1] == "PORTE pre-commit : PASS"
+    assert c.valeur() == 1
+
+
+def test_mode_classique_sigint_a_la_porte_seule_code_130(tmp_path, vert, env_porte):
+    # L'etape ne recoit rien et finit en 0, liberee apres le signal : `kill` a rendu,
+    # le signal est deja pendant sur bash.
+    marque = tmp_path / "en-cours"
+    libre = tmp_path / "libre"
+    d, c = vert(
+        commandes={"tient": f": > '{marque}'; while [ ! -e '{libre}' ]; do sleep 0.02; done"},
+        etapes=["tient", "compte"],
+    )
+    rc, sortie = _porte_classique_interrompue(
+        d, env_porte, marque, lambda p: p.send_signal(signal.SIGINT), avant_fin=libre.touch
+    )
+    assert rc == 130, sortie
+    assert "PASS" not in sortie, sortie
+    assert c.valeur() == 0

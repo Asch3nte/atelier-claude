@@ -238,22 +238,88 @@ def test_missed_absent(dossier, arbre):
     assert r.stderr.startswith("dossier-mutants: [Errno 2] ")
 
 
+def refus(r, *mots):
+    """Convention d'erreur d'entree : code 2, une ligne qui nomme ce qui ne va pas."""
+    assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
+    assert "Traceback" not in r.stderr, r.stderr
+    lignes = r.stderr.strip().splitlines()
+    assert len(lignes) == 1, r.stderr
+    assert lignes[0].startswith("dossier-mutants: "), r.stderr
+    for mot in mots:
+        assert mot in lignes[0], r.stderr
+    assert r.stdout == ""
+
+
 def test_missed_non_utf8(dossier, arbre):
-    # CARACTERISATION: comportement douteux — un fichier de survivants non UTF-8
-    # leve UnicodeDecodeError (pas un OSError) : trace et code 1, alors que la
-    # docstring promet le code 2 « si MISSED est illisible ».
+    # [F4]
     (arbre / "missed.txt").write_bytes(b"\xff\xfe:1:1: x\n")
-    r = dossier(arbre, None)
-    assert r.returncode == 1
-    assert "UnicodeDecodeError" in r.stderr
+    refus(dossier(arbre, None), "missed.txt")
 
 
-def test_option_sans_valeur(dossier, arbre):
-    # CARACTERISATION: comportement douteux — `--contexte` sans valeur (ou non
-    # entiere) plante par IndexError/ValueError, trace et code 1, sans usage.
-    r = dossier(arbre, "", "--contexte")
-    assert r.returncode == 1
-    assert "IndexError" in r.stderr
+@pytest.mark.parametrize("option", ["--contexte", "--bancs"])
+@pytest.mark.parametrize(
+    "valeur", [[], ["abc"], ["1.5"], [""]], ids=["sans", "mot", "float", "vide"]
+)
+def test_option_sans_entier_erreur_d_usage(dossier, arbre, option, valeur):
+    # [F4] les quatre entrees d'usage, et leurs voisines.
+    refus(dossier(arbre, "", option, *valeur), option)
+
+
+@pytest.mark.parametrize(
+    "option, valeur",
+    [("--contexte", "-1"), ("--contexte", "-3"), ("--bancs", "-1"), ("--bancs", "0")],
+)
+def test_option_hors_bornes_refusee(dossier, arbre, option, valeur):
+    # [G7] les bornes : `--contexte` a partir de 0, `--bancs` a partir de 1.
+    r = dossier(arbre, "caisse/src/lib.rs:2:7: replace + with - in additionner\n", option, valeur)
+    refus(r, option)
+
+
+def test_contexte_zero_garde_la_ligne_du_survivant(dossier, arbre):
+    r = dossier(
+        arbre, "caisse/src/lib.rs:2:7: replace + with - in additionner\n", "--contexte", "0"
+    )
+    out = sortie(r)
+    assert "a + b" in out
+    assert "      1 pub fn additionner" not in out
+    assert "      3 }" not in out
+
+
+def test_bancs_un_accepte(dossier, arbre):
+    r = dossier(arbre, "caisse/src/lib.rs:2:7: replace + with - in additionner\n", "--bancs", "1")
+    assert sortie(r).startswith("# Dossier de tri — 1 survivant(s)\n")
+
+
+def test_option_entiere_acceptee(dossier, arbre):
+    r = dossier(
+        arbre, "caisse/src/lib.rs:2:7: replace + with - in additionner\n", "--contexte", "1"
+    )
+    assert sortie(r).startswith("# Dossier de tri — 1 survivant(s)\n")
+
+
+def test_source_non_utf8_n_interrompt_pas_le_dossier(dossier, arbre, ecrit):
+    # [F4] la source citee d'abord porte un octet invalide sur la ligne mutee ; le
+    # survivant suivant, dans un autre fichier, sort quand meme.
+    brut = LIB.encode().replace(b"    a + b\n", b"    a + b // \xff\n")
+    assert b"\xff" in brut
+    ecrit(arbre, {"caisse/src/lib.rs": brut, "caisse/src/z.rs": "pub fn z() -> i32 {\n    1\n}\n"})
+    r = dossier(
+        arbre,
+        "caisse/src/lib.rs:2:7: replace + with - in additionner\n"
+        "caisse/src/z.rs:2:5: replace z -> i32 with 0\n",
+    )
+    out = sortie(r)
+    assert out.startswith("# Dossier de tri — 2 survivant(s)\n")
+    assert "## caisse/src/lib.rs" in out
+    assert "a + b // " in out
+    assert "## caisse/src/z.rs" in out
+
+
+def test_banc_non_utf8_n_interrompt_pas_le_dossier(dossier, arbre, ecrit):
+    # [F4] meme entree par l'autre lecture : la recherche des bancs appelants.
+    ecrit(arbre, {"caisse/tests/it.rs": IT.encode() + b"// \xff\n"})
+    r = dossier(arbre, "caisse/src/lib.rs:2:7: replace + with - in additionner\n")
+    assert "## caisse/src/lib.rs" in sortie(r)
 
 
 @pytest.fixture

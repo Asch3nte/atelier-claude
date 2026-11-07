@@ -66,13 +66,15 @@ fi
 # qu'aucune cle ne porte et que l'encodage retire des commandes : une cle ne
 # peut pas les imiter.
 ETAPES="$(python3 -S - "$MANIFESTE" "$PORTE" <<'PY'
-import signal,sys
-# Gestionnaire en premiere instruction, `-S` (pas de `site`, dont l'import etait
-# interruptible en code 1 : A15 ; aucune dependance au `site` ici, stdlib seule).
-# Un signal ignore a l'entree le reste (A16).
-for _s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
-    if signal.getsignal(_s) is not signal.SIG_IGN:
-        signal.signal(_s, lambda n,_f: sys.exit(128+n))
+import _signal,sys
+# Meme gestionnaire que la porte, plus bas : voir ses commentaires.
+_recu=[]
+def _sur_signal(n,_f):
+    _recu.append(128+n); sys.exit(128+n)
+sys.unraisablehook=lambda u: _recu or sys.__unraisablehook__(u)
+for _s in (_signal.SIGINT, _signal.SIGTERM, _signal.SIGHUP):
+    if _signal.getsignal(_s)!=_signal.SIG_IGN:
+        _signal.signal(_s, _sur_signal)
 import json
 def invalide(raison):
     print("\rMANIFESTE_INVALIDE\t%s"%raison); sys.exit(0)
@@ -92,7 +94,7 @@ try:
     if not isinstance(portes,dict): invalide("'portes' n'est pas un objet")
     if not isinstance(cmds,dict): invalide("'commandes' n'est pas un objet")
     if porte not in portes:
-        print("\rPORTE_INCONNUE\t%s"%", ".join(sorted(portes)) or "(aucune)"); sys.exit(0)
+        print("\rPORTE_INCONNUE\t%s"%(", ".join(sorted(portes)) or "(aucune)")); sys.exit(0)
     if not isinstance(portes[porte],list): invalide("la porte '%s' n'est pas une liste"%porte)
     lignes=[]
     for cle in portes[porte]:
@@ -105,12 +107,17 @@ try:
         if "\0" in cmd: invalide("commande %s : octet nul"%json.dumps(cle))
         lignes.append("%s\t%s"%(cle,encode(cmd)))
     print("\n".join(lignes))
+    if _recu: sys.exit(_recu[0])  # en dernier : bash ne voit que le code de sortie
 except SystemExit:
     raise
 except BaseException as e:
     invalide("%s: %s"%(type(e).__name__,e))
 PY
-)" || { echo "atelier: manifeste illisible — lecteur en echec (code $?)" >&2; oublier_empreinte; exit 2; }
+)" || {
+  CODE=$?; oublier_empreinte
+  case "$CODE" in 129|130|143) exit "$CODE" ;; esac  # signal recu par le lecteur seul
+  echo "atelier: manifeste illisible — lecteur en echec (code $CODE)" >&2; exit 2
+}
 
 case "$ETAPES" in
   $'\r'MANIFESTE_INVALIDE*) echo "atelier: manifeste illisible — ${ETAPES#*$'\t'}" >&2; oublier_empreinte; exit 2 ;;
@@ -127,20 +134,44 @@ if [ -n "$VERDICT" ]; then
   # l'heritent pas : subprocess ferme les descripteurs >= 3 (close_fds, defaut ;
   # mesure : /proc/<pid>/fd/3 absent dans l'etape, lu ou non).
   exec python3 -S - "$RACINE" "$MANIFESTE" "$PORTE" "$GITDIR" "$IMBRIQUEE" 3<<<"$ETAPES" <<'PY'
-import signal, sys
+import _signal, sys
 # Gestionnaire en PREMIERE instruction, python lance avec `-S` (aucune dependance au
 # `site` : stdlib seule) : un SIGINT pendant l'import de `site` ou des modules
-# ci-dessous sortait en trace, voire en code 1 (A15, balayage mesure). Residu : un
-# signal pendant `import signal` lui-meme (mesure A15 : 3/61). Un signal IGNORE a
-# l'entree le reste (job `&` non interactif, `nohup`) : A16.
+# ci-dessous sortait en trace, voire en code 1 (mesure, balayage). `_signal` et non
+# `signal` : deja dans sys.modules a l'entree (mesure), son import n'execute aucun
+# python, quand `import signal` tire `enum`, ou un SIGINT sans gestionnaire sortait en
+# trace ou se perdait (mesure, balayage). Residu, avant ce code : SIGINT pendant
+# l'initialisation de l'interpreteur, trace en ligne 0 (code 130) ou `Fatal Python
+# error` en code 1 (mesure, balayage). Residu accepte, cote bash : un SIGINT recu
+# pendant un `$(...)` du demarrage est absorbe par bash (73/27 947 essais sous 6 fils,
+# 0/3 224 a un fil), ou avale avant le gestionnaire (1/~72 000) ; la porte va alors au
+# bout, le verdict est vrai, l'interruption est perdue (mesure, balayage). Le contrat
+# ne vaut que pour un signal recu par python : il ne finit pas en PASS. Un signal
+# IGNORE a l'entree le reste (job `&` non interactif, `nohup`).
 # SystemExit dans le fil principal : les `finally` tournent, et subprocess.run
 # tue l'etape en cours avant de relancer l'exception
 # (/usr/lib64/python3.14/subprocess.py:571-574, `except: process.kill()`).
-# Sans gestionnaire, Python >= 3.8 sort par SIGINT (130) AVEC une trace (mesure
-# A17, porte d'avant M4) : le gestionnaire ne retire que la trace.
-for _s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
-    if signal.getsignal(_s) is not signal.SIG_IGN:
-        signal.signal(_s, lambda n, _f: sys.exit(128 + n))
+# Sans gestionnaire, Python >= 3.8 sort par SIGINT (130) AVEC une trace (mesure) :
+# le gestionnaire ne retire que la trace.
+# Le SystemExit peut tomber dans un rappel weakref de l'import, qui l'avale et
+# l'affiche, et la porte allait jusqu'a PASS (mesure, balayage : « Exception
+# ignored while calling weakref callback ») : d'ou `_recu`, relu avant tout verdict,
+# et le crochet qui tait cet affichage une fois le signal recu. `_retenu` differe la
+# sortie le temps de creer ou retirer un temporaire : coupes la, mkdtemp n'a pas rendu
+# son nom ou rmtree s'arrete en route (`atelier-index-*` restant, mesure).
+_recu, _retenu = [], False
+
+
+def _sur_signal(n, _f):
+    _recu.append(128 + n)
+    if not _retenu:
+        sys.exit(128 + n)
+
+
+sys.unraisablehook = lambda u: _recu or sys.__unraisablehook__(u)
+for _s in (_signal.SIGINT, _signal.SIGTERM, _signal.SIGHUP):
+    if _signal.getsignal(_s) != _signal.SIG_IGN:
+        _signal.signal(_s, _sur_signal)
 import hashlib, json, os, re, shutil, stat, subprocess, tempfile, time
 from subprocess import DEVNULL, PIPE, STDOUT
 
@@ -148,6 +179,17 @@ try:
     import fcntl
 except ImportError:  # hors Unix : pas de verrou
     fcntl = None
+
+
+def honorer_signal():
+    """Leve la retenue (`_retenu` retombe) et sort si un signal est tombe."""
+    global _retenu
+    _retenu = False
+    if _recu:
+        sys.exit(_recu[0])
+
+
+honorer_signal()
 
 racine, manifeste, porte, git_dir, imbriquee = sys.argv[1:6]
 with os.fdopen(3, "rb") as _f:
@@ -190,9 +232,12 @@ def empreinte():
     """SHA-256 de l'arbre (non suivis compris), de HEAD, de l'index, de la branche,
     du manifeste et des versions d'outils ; None si un calcul echoue. L'index reel
     n'est que lu : `git add -A` travaille sur une copie."""
+    global _retenu
     tmp = None
     try:
+        _retenu = True
         tmp = tempfile.mkdtemp(prefix="atelier-index-")
+        honorer_signal()
         reel = os.environ.get("GIT_INDEX_FILE") or os.path.join(git_dir, "index")
         copie = os.path.join(tmp, "index")  # inexistante si pas d'index reel
         if os.path.exists(reel):
@@ -240,8 +285,10 @@ def empreinte():
     except (OSError, subprocess.SubprocessError):
         return None
     finally:
+        _retenu = True
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
+        honorer_signal()
     texte = "format=1\narbre=%s\nhead=%s\n%sref=%s\nmanifeste=%s\nrustc=%s\npython3=%s\nnode=%s\n" % (
         arbre, head if code == 0 and head else "aucun", "" if sans_index else "index=%s\n" % index,
         ref, manif, *versions)
@@ -463,6 +510,7 @@ if CACHE and not absentes:
     if avant and not SANS_CACHE and invalidable():
         n = age_du_cache(avant)
         if n is not None:
+            honorer_signal()
             dire("PORTE %s : PASS (deja verte sur cet arbre il y a %d min)" % (porte, n))
             sys.exit(0)
 
@@ -527,7 +575,11 @@ if CACHE:
         oublier_cache()
     elif neutralise and avant and empreinte() == avant:
         # Recalculee : une etape qui modifie l'arbre n'a pas teste ce qu'elle laisse.
+        _retenu = True  # sortir ici laisserait le PASS au JSON, malgre le signal (mesure)
         ecrire_cache(avant)
+if _recu and CACHE:
+    oublier_cache()
+honorer_signal()
 if echecs:
     dire("PORTE %s : FAIL (%d etape(s))" % (porte, echecs))
     sys.exit(1)
@@ -539,6 +591,11 @@ dire("PORTE %s : PASS" % porte)
 PY
 fi
 
+# Sans piege, bash continue apres un SIGINT si l'etape l'attrape et sort en 0, et la
+# porte finissait en PASS (mesure). Pas plus haut : pose avant l'`exec`, ce piege
+# donnait PASS rc=0 autour du passage a python (mesure, cause non etablie). Un signal
+# ignore a l'entree le reste : bash ignore ce piege, verdict normal (mesure).
+trap 'exit 130' INT
 echo "atelier: porte '$PORTE'"
 ECHECS=0; MANQUANTES=0
 while IFS=$'\t' read -r CLE CMD; do

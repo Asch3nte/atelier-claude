@@ -1,6 +1,6 @@
 # Reste à faire — atelier-claude
 
-> Mis à jour le 2026-11-06
+> Mis à jour le 2026-11-07
 >
 > Convention : ce fichier ne porte **que l'ouvert**. Une entrée terminée,
 > **validée et fusionnée** part dans `RESTE_A_FAIRE.archive.md`, par ajout en
@@ -11,50 +11,16 @@
 
 ## En cours
 
-- **Lot Garde — corrections de `hooks/garde_bash.py`** (branche
-  `lot2-garde-bash`, registre `~/projets/registres/atelier-claude-lot2-garde.md`).
-  **État : commité sur la branche, PR à ouvrir, NON fusionné.** Porte pre-commit
-  verte (594 bancs) ; relecture normale + 2 passes adverses (budget 2 tenu,
-  classes C3 → C3 → C3, pas de C0-C2 ; arrêt décidé par la personne, pas de
-  3e passe) ; 4 mutants ponctuels tués sur les correctifs PA2 (pas de passe de
-  mutation complète : voir dette dans « Restes du lot Garde »). Reste pour
-  clore : commit, validation, fusion, puis archiver cette entrée.
-  Le banc `test_validite_de_trente_minutes` a reçu dix secondes de marge
-  (commit c306f48), après un rouge au pre-push.
-  Périmètre absorbé (anciennes entrées « Lot 2 » et « Incident du 2026-11-06 »,
-  reprises ci-dessous sans perte ; vérifier au registre ce que le lot couvre
-  point par point avant d'archiver) :
-  - Ancien « Lot 2 » (relecture PR #4, 2026-11-04, aucun bloquant) :
-    1. `tail -f` / `inotifywait` refusés même cités dans une chaîne ; idem pour
-       la boucle d'attente ;
-    2. branche `\[\s+-[ef]` morte (`\b` devant `[`) : `while [ -f x ]; do
-       sleep 5; done` passait ;
-    3. règle « suite nue » trop large (`pytest -k foo` refusé) et contournable
-       (tout `|` ou `>` la lève) ; `uv run pytest` nu passait, idem `poetry run
-       pytest`, `npx jest` ;
-    4. corps de heredoc ignoré même quand il est exécuté (`bash <<EOF`) ;
-    5. `sleep` vu seulement en début de ligne ; `1h`, `30s`, `&& sleep` passaient ;
-    6. portée : tous les sous-agents de toutes les sessions, pas seulement
-       `atelier:*` ;
-    7. `endswith("testeur")` et dépendance silencieuse à `agent_type` /
-       `agent_id` ;
-    8. `.githooks/atelier-tests.py` cherché dans le cwd, pas à la racine du dépôt ;
-    9. prose contradictoire sur qui lance suite complète et mutations
-       (atelier-chantier.md:142 vs « portes : qa-runner, toujours » ;
-       testeur.md:47 ; qa-runner.md:104-108). **Correction de l'affirmation
-       antérieure : un sous-agent PEUT lancer en arrière-plan ; c'est une
-       consigne de coût, pas une impossibilité.**
-    Et la prose doit dire « garde-fou de dissuasion », pas « tenu
-    mécaniquement ».
-  - Ancien « Incident du 2026-11-06 : un sous-agent efface le dépôt »
-    (justification : moins coûteux). Un sous-agent a passé la racine du dépôt
-    (`$PWD`) à un script de repro de relecteur qui vide sa base
-    (`shutil.rmtree`) : arbre et `.git` détruits, restauration snapper
-    nécessaire. Pistes : que les scripts de repro des relecteurs refusent une
-    base non vide ou hors scratchpad ; ou que `garde_bash.py` refuse à un
-    sous-agent un argument égal à la racine du dépôt (piste retenue par le
-    lot). Détail : section Incident du registre `atelier-claude-lot1-r6.md`.
-  - Suite : « Restes du lot Garde » ci-dessous.
+- **Lot Faux verts** (branche `lot3-faux-verts`, registre
+  `~/projets/registres/atelier-claude-lot3-faux-verts.md`). **État : écrit,
+  porte pre-commit verte (1 569 bancs), non commité, non fusionné.** Relecture
+  normale C3 ; passe adverse 1 C3 (budget 2, 1 consommée ; passe 2 écartée par
+  la personne le 2026-11-07) ; 6 mutants ponctuels tués sur H1-H3 (dont
+  `--literal-pathspecs`, tué par
+  `test_nom_en_forme_de_motif_ne_ramasse_pas_ses_voisins`) ; pas de passe de
+  mutation complète. Périmètre : F1-F7, T1, G1-G10, H1-H5. Reste pour clore :
+  commit, fusion, puis archiver cette entrée et les points de « Lot 4 » qu'elle
+  couvre. Restes ouverts : voir « Restes du lot Faux verts ».
 
 ## À faire
 
@@ -111,8 +77,8 @@
   n'attend plus rien. Levier R7 décrit ci-dessous.
 
 - **Restes du lot Garde** (ouverts, laissés par le lot ; registre
-  `~/projets/registres/atelier-claude-lot2-garde.md`). Rien n'est fusionné :
-  à rouvrir après la fusion du lot.
+  `~/projets/registres/atelier-claude-lot2-garde.md`). Lot fusionné
+  (PR #11, merge 2d200f4, 2026-11-06).
   - **PA2-5 (C3)** : refus à tort du suivi hors travail ordinaire (nom déjà
     affecté à la racine puis réaffecté : `d=.; for d in build dist; ...`,
     `unset`, `+=`, `bash -c`).
@@ -133,7 +99,11 @@
     - réaction de Claude Code à l'expiration d'un hook : non mesurée.
   - **Dette** : seuls 4 mutants ponctuels ont été lancés sur les correctifs
     PA2 ; pas de passe de mutation complète sur `garde_bash.py`.
-- **Lot 4 — défauts révélés par la caractérisation du lot 0** (bugs figés tels
+- **Lot 4 — défauts révélés par la caractérisation du lot 0.**
+  *Les points C3 `--depuis`, C3 manifeste non-objet, C3 `verifie_suivi.py`, C3
+  `dossier-mutants.py`, C6 repli « (aucune) » et C3 SIGINT perdu sont pris par
+  le « Lot Faux verts » (En cours) ; ils restent listés jusqu'à sa fusion. Les
+  six « Laissés hors du lot 1a » restent ouverts, hors lot.* Bugs figés tels
   quels par des bancs `# CARACTERISATION:` qui rougiront à la correction ; les
   réécrire alors vers le comportement correct) :
   - C3 `atelier-tests.py --depuis <ref inexistante>` → « RIEN A LANCER » (faux
@@ -149,7 +119,7 @@
     par le gestionnaire de signal tombe dans un rappel weakref de l'import
     Python (`Exception ignored while calling weakref callback`), il est avalé,
     et la porte continue jusqu'à `PASS` rc=0 au lieu de sortir en 130. Fenêtre
-    de quelques ms ; `test_sigint_au_groupe_au_demarrage_jamais_de_code_1_ni_trace_hors_residu_accepte`
+    de quelques ms ; `test_sigint_au_groupe_au_demarrage_ni_code_1_ni_trace_hors_residu_accepte`
     rougit par intermittence (3/15 instants au pre-push du lot Garde,
     2026-11-06), bloquant le push. Préexistant : `modeles/atelier-gate.sh` non
     touché par le lot. Piste : le gestionnaire pose un drapeau et la sortie se
@@ -164,6 +134,34 @@
     - nom de mode contenant `/` → dans le nom du journal ;
     - message d'exception commençant par un saut de ligne → détail `ValueError:`
       seul.
+- **Restes du lot Faux verts** (ouverts, laissés par le lot ; registre
+  `~/projets/registres/atelier-claude-lot3-faux-verts.md`) :
+  - résidu accepté par la personne (2026-11-07) : PA1-1 (SIGINT absorbé par
+    bash pendant un `$(...)` du démarrage de `atelier-gate.sh`, 73/27 947 sous
+    6 fils, 0/3 224 à un fil) et PA1-2 (1/~72 000) : la porte va au bout,
+    verdict vrai, interruption perdue ; piste `read < <(...)` + `wait $!`
+    écartée ;
+  - `Fatal Python error` dans le lecteur de la porte : non observé (1 500
+    essais), non toléré par le banc ;
+  - PA1-4 : une zone de `triage-risque.py` ne s'allume que sur des lignes de
+    code ajoutées (`hooks/hooks.json`, lignes retirées, fichier supprimé →
+    niveau 0). À trancher avec « Triage — faux positifs » ;
+  - triage : un bump de sous-module dans une zone reste niveau 0 (chemin sans
+    extension de code) ;
+  - PA1-7 (C6) : `diff.interHunkContext` fausse `fichier:ligne` ;
+  - `triage-risque.py` lancé d'un sous-dossier rend niveau 0 (antérieur au
+    lot) ;
+  - gabarits : codes `A13` (`modeles/atelier-gate.sh`), `adv1/corpus`,
+    `registre #15` à `#22` (`modeles/atelier-tests.py`) encore dans les
+    commentaires ;
+  - R6 (garde par valeur sur `--` ; `--end-of-options` demande git ≥ 2.24),
+    S6, S9 ;
+  - G4 : un projet sur `master` sans `tests.branche_principale` paie la suite
+    complète à chaque delta ;
+  - banc `mutant-ponctuel` : le refus ne nomme pas le manifeste ; journal
+    peut-être illisible après retrait de la copie ;
+  - dette : bancs de signaux par copie dépendants des ancres du gabarit ; pas
+    de passe de mutation complète.
 - **Triage — faux positifs** (justification : moins coûteux). Sur le lot 0, une
   zone de risque touchée par du seul format/lint est montée au niveau 2
   (2 passes adverses opus xhigh), abaissé à 1 par la personne. Piste :
@@ -172,6 +170,8 @@
   `outils/dossier-mutants.py` (l. 34) déclenche le signal `memoire` (faux
   positif lexical). Contre-exemple utile au calibrage : sur le lot 1a, le
   niveau 2 prédit était juste (la passe adverse 1 a trouvé un C0).
+  Voir aussi PA1-4 dans « Restes du lot Faux verts » (zone non allumée sur
+  lignes retirées ou non-code), même fonction.
 - **Lot 3 — économies de jetons**, selon `docs/analyse-economies-tests.md`
   (mesure sur une seule session, 2026-10-02/03, lot Python sans Rust), par
   ordre gain/effort :
@@ -179,7 +179,8 @@
   - R2 fiche contrat/montage générée par script (−15 à 25 % du testeur) ;
   - R9 bancs paramétrés / de propriété ; R10 préambule allégé ;
     R7 `cargo-nextest` ; R8 effort réduit du testeur (A/B d'abord).
-- **Lot 4 (ajout, constat A6 du lot R6)** : `atelier-tests.py`
+- **Lot 4 (ajout, constat A6 du lot R6)** — pris par le « Lot Faux verts »
+  (F7), listé jusqu'à sa fusion : `atelier-tests.py`
   (`fichiers_touches`) rend orphelin tout nom non ASCII — `git diff
   --name-only` sans `-z`, et `core.quotePath` par défaut. Escalade en
   COMPLET, porte comprise.

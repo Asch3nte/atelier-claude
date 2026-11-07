@@ -121,7 +121,8 @@ def lire(chemin, cache=None):
         cache = _CACHE_LECTURE
     if chemin not in cache:
         try:
-            with open(chemin, encoding="utf-8") as f:
+            # errors="replace" : un octet non UTF-8 dans une source ne coupe pas le dossier.
+            with open(chemin, encoding="utf-8", errors="replace") as f:
                 cache[chemin] = f.read().split("\n")
         except OSError:
             cache[chemin] = None
@@ -233,16 +234,29 @@ def pre_tri(desc, lignes, index, englobe):
     return "a tuer"
 
 
+def valeur_entiere(argv, i, minimum):
+    """La valeur entiere de l'option `argv[i]`, au moins `minimum` ; erreur d'usage,
+    code 2, sinon."""
+    try:
+        valeur = int(argv[i + 1])
+    except (IndexError, ValueError):
+        valeur = minimum - 1
+    if valeur < minimum:
+        print(f"dossier-mutants: {argv[i]} attend un entier >= {minimum}", file=sys.stderr)
+        sys.exit(2)
+    return valeur
+
+
 def main(argv):
     contexte, maxi_bancs, motifs, source = 6, 6, [], None
     i = 0
     while i < len(argv):
         a = argv[i]
         if a == "--contexte":
-            contexte, i = int(argv[i + 1]), i + 2
+            contexte, i = valeur_entiere(argv, i, 0), i + 2
             continue
         if a == "--bancs":
-            maxi_bancs, i = int(argv[i + 1]), i + 2
+            maxi_bancs, i = valeur_entiere(argv, i, 1), i + 2
             continue
         if source is None:
             source = a
@@ -257,6 +271,9 @@ def main(argv):
             entrees = [LIGNE.match(l.strip()) for l in f if l.strip()]
     except OSError as e:
         print(f"dossier-mutants: {e}", file=sys.stderr)
+        return 2
+    except UnicodeDecodeError:
+        print(f"dossier-mutants: {source} : pas en UTF-8", file=sys.stderr)
         return 2
     entrees = [e for e in entrees if e and (not motifs or any(m in e["fichier"] for m in motifs))]
 

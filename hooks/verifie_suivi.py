@@ -19,7 +19,13 @@ DOSSIERS_IGNORES = ("docs/", ".github/", ".claude/", ".githooks/")
 
 def git(*args, cwd):
     return subprocess.run(
-        ("git",) + args, cwd=cwd, capture_output=True, text=True, timeout=5, check=False
+        ("git",) + args,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=5,
+        check=False,
     ).stdout
 
 
@@ -47,7 +53,9 @@ def main():
         # l'archive, par ajout seul. Compte mecanique, sans lire l'archive.
         messages = []
         try:
-            with open(os.path.join(racine, fichier_suivi), encoding="utf-8") as f:
+            # errors="replace" : le compte ne regarde que de l'ASCII, et un octet non
+            # UTF-8 ne doit pas eteindre tout le rappel.
+            with open(os.path.join(racine, fichier_suivi), encoding="utf-8", errors="replace") as f:
                 rayees = sum(1 for l in f if l.startswith("- ") and "~~" in l)
         except OSError:
             rayees = 0

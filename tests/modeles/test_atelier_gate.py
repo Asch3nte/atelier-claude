@@ -53,14 +53,23 @@ def test_porte_inconnue_liste_les_portes(gate, depot):
     assert r.stderr == "atelier: porte 'zz' absente du manifeste. Portes connues : a, b\n"
 
 
-def test_porte_inconnue_sans_aucune_porte(gate, depot):
-    # CARACTERISATION: comportement douteux — le repli « (aucune) » ne sort jamais :
-    # dans `"...%s" % ", ".join(...) or "(aucune)"`, `%` lie avant `or`, et la
-    # chaine formatee n'est jamais vide. La liste affichee est donc vide.
-    d = depot(manifeste=manifeste({}, {}))
-    r = porte(gate, d, "zz")
+@pytest.mark.parametrize("texte", [manifeste({}, {}), '{"commandes": {}}', "{}"])
+@pytest.mark.parametrize("args", [["zz"], ["--verdict", "zz"]])
+def test_porte_inconnue_sans_aucune_porte_dit_aucune(gate, depot, texte, args):
+    # [F5] `%` lie avant `or` : sans parentheses, le repli ne sortait jamais.
+    r = porte(gate, depot(manifeste=texte), *args)
     assert r.returncode == 2
-    assert r.stderr == "atelier: porte 'zz' absente du manifeste. Portes connues : \n"
+    assert r.stderr == "atelier: porte 'zz' absente du manifeste. Portes connues : (aucune)\n"
+
+
+@pytest.mark.parametrize("texte", ["[]", "null", "3", '"x"'])
+@pytest.mark.parametrize("args", [["p"], ["--verdict", "p"]])
+def test_manifeste_non_objet_refuse_sans_trace(gate, depot, texte, args):
+    # [F2] verification demandee par le contrat : ni vert ni trace.
+    r = porte(gate, depot(manifeste=texte), *args)
+    assert r.returncode == 2
+    assert r.stderr == "atelier: manifeste illisible — la racine n'est pas un objet\n"
+    assert "PASS" not in r.stdout
 
 
 def test_porte_vide(gate, depot):

@@ -341,6 +341,24 @@ def ni_tue_ni_survit(r):
     assert not tete(r).startswith(("TUÉ", "SURVIT")), r.stdout
 
 
+# ------------------------------------------------------------ [F2] manifeste non-objet
+
+
+@pytest.mark.parametrize("texte", ["[]", "null", "3", '"x"'])
+def test_manifeste_non_objet_ni_verdict_ni_trace(tmp_path, texte):
+    # Verification demandee par le contrat : ni vert ni trace. Hors de la fixture
+    # `montage`, qui remplace une valeur fausse par le manifeste par defaut.
+    m = Montage(tmp_path, json.loads(texte))
+    r = m.lancer("lib/calc.py:2", "return a * b * 1")
+    assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
+    assert "Traceback" not in r.stdout + r.stderr
+    assert not tete(r).startswith(("TUÉ", "SURVIT")), r.stdout
+    # [R7] le refus se dit : une ligne avec sa raison, pas un code muet.
+    refus = r.stderr.strip().splitlines()
+    assert len(refus) == 1, r.stderr
+    assert refus[0].removeprefix("mutant-ponctuel: ").strip() not in ("", refus[0]), r.stderr
+
+
 # ------------------------------------------------------------ verdicts
 
 
