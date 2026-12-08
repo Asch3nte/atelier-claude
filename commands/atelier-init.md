@@ -1,6 +1,6 @@
 ---
 description: "Bootstrap a project for the atelier: manifest, git gates, CI, tracking, GitHub repository"
-argument-hint: "[project-name]"
+argument-hint: "[project-name-or-path]"
 allowed-tools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "Task"]
 ---
 
@@ -15,8 +15,13 @@ The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`.
 
 ## 1. Locate the project
 
-- If a name is given as argument and `~/projets/<name>` does not exist, it is a
-  new project: create the folder.
+- If an argument is given, resolve it to a folder:
+  - a bare name (no `/`) is the folder `<name>` in the current working
+    directory;
+  - an argument containing `/` or starting with `~` is a path, used as is;
+  - if the target already exists, bootstrap that folder (no creation, the
+    rules below apply unchanged); otherwise it is a new project: create it.
+  Before creating anything, state the absolute path that will be used.
 - Without an argument, bootstrap the current repository.
 - If `.claude/project.json` already exists: **overwrite nothing**. Show the
   current manifest, say what is missing compared with the templates, and

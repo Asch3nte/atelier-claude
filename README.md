@@ -69,7 +69,7 @@ In a project, start with:
 
 | Command | What it does |
 |---|---|
-| `/atelier-init [project-name]` | Bootstraps a project: manifest, git gates, CI, tracking files, and — after confirmation — the GitHub repository. Without an argument it bootstraps the current repository; with a name it creates `~/projets/<name>` |
+| `/atelier-init [name-or-path]` | Bootstraps a project: manifest, git gates, CI, tracking files, and — after confirmation — the GitHub repository. Without an argument it bootstraps the current repository; with a bare name it uses that folder in the current directory (created if missing), and with a path (containing `/` or starting with `~`) it uses that path as is |
 | `/atelier-scope <feature>` | Scopes a new project, a new visible feature or a change of scope with you, before any code; writes a document you validate |
 | `/atelier-batch <description>` | Drives one batch end to end: scope check, code, tests, gates, reviews, tracking |
 | `/atelier-gates [pre-commit\|pre-push\|ci]` | Runs one gate now (`pre-commit` by default) and reports the result |
