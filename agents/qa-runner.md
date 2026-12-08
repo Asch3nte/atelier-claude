@@ -21,24 +21,24 @@ lit, les lance dans l'ordre du manifeste sans s'arreter au premier rouge, et
 range la sortie de chaque etape dans un journal. Il rend une ligne par etape :
 
 - `✓ <cle> (<duree>)` — verte ;
-- `✗ <cle> (<duree>, code <n>) — <premier diagnostic> — journal : <chemin>` — rouge ;
-- `~ <cle> : absente du manifeste (etape sautee)` — cle de la porte absente de `commandes` ;
-- sous une etape de test, les lignes `TESTS <mode> : …` de `atelier-tests.py`, decalees de deux espaces.
+- `✗ <cle> (<duree>, code <n>) — <premier diagnostic> — log: <chemin>` — rouge ;
+- `~ <cle>: missing from the manifest (step skipped)` — cle de la porte absente de `commands` ;
+- sous une etape de test, les lignes `TESTS <mode>: …` de `atelier-tests.py`, decalees de deux espaces.
 
-Puis une ligne finale `PORTE <porte> : PASS`, `FAIL (n etape(s))` ou
-`MANIFESTE INCOMPLET (…)`.
+Puis une ligne finale `GATE <porte>: PASS`, `FAIL (n step(s))` ou
+`INCOMPLETE MANIFEST (…)`.
 
 - **Sur un ✗** : si le diagnostic ne suffit pas, lis le journal cite par
   `grep -n` cible. Pour une etape de test, le journal de l'etape donne le chemin
-  du journal de la suite (`journal   : …`) : le detail d'un banc s'y lit par
+  du journal de la suite (`log: …`) : le detail d'un banc s'y lit par
   `grep -n -A20 '<banc>'`. **Ne relance jamais la porte ni une etape** pour
-  obtenir du detail, ne remplace pas `delta` par `complet` : ce que la porte
+  obtenir du detail, ne remplace pas `delta` par `full` : ce que la porte
   lance est decide par le manifeste, pas par toi. La premiere etape rouge est
   souvent la cause des suivantes (installation des dependances) : dis-le.
-- **`PORTE pre-commit : PASS (deja verte sur cet arbre il y a <n> min)`** : la
+- **`GATE pre-commit: PASS (already green on this tree <n> min ago)`** : la
   porte n'a rien relance, l'arbre est identique a celui d'un PASS recent.
   Recopie la ligne telle quelle, et rapporte un PASS **en cache**. N'utilise
-  `ATELIER_SANS_CACHE=1` que si on te le demande.
+  `ATELIER_NO_CACHE=1` que si on te le demande.
 - **Manifeste absent, illisible, porte inconnue** : le script le dit sur la
   sortie, avec le code 2. Rapporte-le tel quel, ne devine pas la stack.
 - **Gate obsolete** — `atelier: porte '--verdict' absente du manifeste` : le

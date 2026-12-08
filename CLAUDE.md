@@ -2,7 +2,7 @@
 
 Plugin Claude Code « l'atelier » : agents spécialisés aux mandats disjoints
 (`agents/`), commandes (`commands/`), skill de convention (`skills/atelier/`),
-hooks (`hooks/`), gabarits copiés dans chaque projet (`modeles/`) et outils
+hooks (`hooks/`), gabarits copiés dans chaque projet (`templates/`) et outils
 (`tools/`).
 
 - **Stack** : Python (bibliothèque standard seulement pour tout ce qui est
@@ -11,7 +11,7 @@ hooks (`hooks/`), gabarits copiés dans chaque projet (`modeles/`) et outils
 - **Domaine et invariants** : `docs/DOMAINE.md`.
 - **Suivi** : `RESTE_A_FAIRE.md`.
 - **Le dépôt applique ses propres scripts** : `.githooks/atelier-gate.sh` et
-  `.githooks/atelier-tests.py` sont des liens vers `modeles/`. Casser un
+  `.githooks/atelier-tests.py` sont des liens vers `templates/`. Casser un
   gabarit casse d'abord les portes de ce dépôt.
 - **Deux clones** : `~/projets/atelier-claude` est le seul clone de
   développement. Le plugin installé (`~/.claude/accounts/claude-aschnt/skills/atelier`)

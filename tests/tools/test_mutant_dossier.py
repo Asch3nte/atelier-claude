@@ -70,15 +70,15 @@ fn integration() {
 
 
 @pytest.fixture
-def tree(tmp_path, ecrit):
+def tree(tmp_path, write):
     d = tmp_path / "tree"
-    ecrit(d, {"mycrate/src/lib.rs": LIB, "mycrate/tests/it.rs": IT})
+    write(d, {"mycrate/src/lib.rs": LIB, "mycrate/tests/it.rs": IT})
     return d
 
 
 @pytest.fixture
-def dossier(racine):
-    script = racine / "tools" / "mutant-dossier.py"
+def dossier(root):
+    script = root / "tools" / "mutant-dossier.py"
 
     def _dossier(cwd, missed, *args):
         if missed is not None:
@@ -168,8 +168,8 @@ def test_pre_triage(dossier, tree, line, triage):
     assert f"- pre-triage: **{triage}**\n" in output(dossier(tree, line + "\n"))
 
 
-def test_display_named_outside_its_crate(dossier, tree, ecrit):
-    ecrit(tree, {"other/src/main.rs": "use mycrate::Priority;\nfn main() {}\n"})
+def test_display_named_outside_its_crate(dossier, tree, write):
+    write(tree, {"other/src/main.rs": "use mycrate::Priority;\nfn main() {}\n"})
     line = "mycrate/src/lib.rs:33:9: replace <impl fmt::Display for Priority>::fmt -> x\n"
     out = output(dossier(tree, line))
     assert (
@@ -190,8 +190,8 @@ def test_stale_position(dossier, tree):
     assert out.endswith("## Pre-triage\n\n- stale position: 2\n")
 
 
-def test_pattern_filter_and_invalid_lines(dossier, tree, ecrit):
-    ecrit(tree, {"other/src/b.rs": "fn b() {\n    1\n}\n"})
+def test_pattern_filter_and_invalid_lines(dossier, tree, write):
+    write(tree, {"other/src/b.rs": "fn b() {\n    1\n}\n"})
     missed = (
         "line that does not follow the format\n\n"
         "mycrate/src/lib.rs:2:7: x in add\n"
@@ -206,15 +206,15 @@ def test_empty_file(dossier, tree):
     assert output(dossier(tree, "")) == "# Triage dossier — 0 survivor(s)\n\n\n## Pre-triage\n\n"
 
 
-def test_features_by_header(dossier, tree, ecrit):
-    ecrit(tree, {"mycrate/src/gated.rs": '#![cfg(feature = "gated")]\nfn f() {\n    1\n}\n'})
+def test_features_by_header(dossier, tree, write):
+    write(tree, {"mycrate/src/gated.rs": '#![cfg(feature = "gated")]\nfn f() {\n    1\n}\n'})
     out = output(dossier(tree, "mycrate/src/gated.rs:3:5: x in f\n"))
     assert "> **Compiles only with `--features gated`**: run its tests with " in out
     assert "`atelier-tests.py delta -- --features gated`." in out
 
 
-def test_features_by_module_declaration(dossier, tree, ecrit):
-    ecrit(
+def test_features_by_module_declaration(dossier, tree, write):
+    write(
         tree,
         {
             "c2/src/lib.rs": '#[cfg(feature = "b")]\n#[cfg(feature = "a")]\npub mod sup;\n',
@@ -225,8 +225,8 @@ def test_features_by_module_declaration(dossier, tree, ecrit):
     assert "Compiles only with `--features a,b`" in out
 
 
-def test_no_argument(dossier, tree, racine):
-    script = racine / "tools" / "mutant-dossier.py"
+def test_no_argument(dossier, tree, root):
+    script = root / "tools" / "mutant-dossier.py"
     r = subprocess.run(
         [sys.executable, str(script)], check=False, cwd=tree, capture_output=True, text=True
     )
@@ -295,12 +295,12 @@ def test_integer_option_accepted(dossier, tree):
     assert output(r).startswith("# Triage dossier — 1 survivor(s)\n")
 
 
-def test_non_utf8_source_does_not_interrupt_the_dossier(dossier, tree, ecrit):
+def test_non_utf8_source_does_not_interrupt_the_dossier(dossier, tree, write):
     # [F4] the source cited first carries an invalid byte on the mutated line; the
     # next survivor, in another file, comes out anyway.
     raw = LIB.encode().replace(b"    a + b\n", b"    a + b // \xff\n")
     assert b"\xff" in raw
-    ecrit(tree, {"mycrate/src/lib.rs": raw, "mycrate/src/z.rs": "pub fn z() -> i32 {\n    1\n}\n"})
+    write(tree, {"mycrate/src/lib.rs": raw, "mycrate/src/z.rs": "pub fn z() -> i32 {\n    1\n}\n"})
     r = dossier(
         tree,
         "mycrate/src/lib.rs:2:7: replace + with - in add\n"
@@ -313,18 +313,18 @@ def test_non_utf8_source_does_not_interrupt_the_dossier(dossier, tree, ecrit):
     assert "## mycrate/src/z.rs" in out
 
 
-def test_non_utf8_test_does_not_interrupt_the_dossier(dossier, tree, ecrit):
+def test_non_utf8_test_does_not_interrupt_the_dossier(dossier, tree, write):
     # [F4] same input through the other read: the search for calling tests.
-    ecrit(tree, {"mycrate/tests/it.rs": IT.encode() + b"// \xff\n"})
+    write(tree, {"mycrate/tests/it.rs": IT.encode() + b"// \xff\n"})
     r = dossier(tree, "mycrate/src/lib.rs:2:7: replace + with - in add\n")
     assert "## mycrate/src/lib.rs" in output(r)
 
 
 @pytest.fixture
-def dossier_module(racine, monkeypatch):
+def dossier_module(root, monkeypatch):
     """Loads the module (hyphenated name); its global cache is isolated per test."""
     spec = importlib.util.spec_from_file_location(
-        "mutant_dossier_under_test", racine / "tools" / "mutant-dossier.py"
+        "mutant_dossier_under_test", root / "tools" / "mutant-dossier.py"
     )
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

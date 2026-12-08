@@ -7,7 +7,8 @@ of stdout (KILLED exit 0, SURVIVED exit 1, NOTHING TO RUN / red control /
 refusal exit 2, interruption 128+n). The original repo is never modified.
 
 Rig: a throwaway repo under tmp_path, with its manifest, a copy of
-modeles/atelier-tests.py and the link .githooks/atelier-tests.py -> ../modeles/...
+atelier-tests.py under templates/ and the link .githooks/atelier-tests.py ->
+../templates/...
 (the relative link exercises the "links as links" copy). The suite is unittest
 run by python3 (not uv). The repo carries a dirty state (staged then re-modified
 change, unstaged change, untracked file) so that the invariant "no file, no git
@@ -18,9 +19,12 @@ Each run (`run`) itself checks, afterwards: original repo identical outside
 without identity and useConfigOnly) unchanged. The script receives a HOME and a
 TMPDIR of the rig: it touches neither the home directory nor /tmp.
 
-The project's atelier-tests.py copy is the current one (French output, until the
-templates move); the verdict reader must read both forms (register D4), which the
-"D4" section at the end pins with a stub that prints the English output of D3.
+By default the rig's atelier-tests.py is the former French one (`git show
+e90a56c:modeles/atelier-tests.py`, the last French template): a project that has
+not refreshed its copy still prints the French output, and the verdict reader must
+read both forms (register lot 1a-1, D4). The English template (lot 1a-2) is run end
+to end by the "English atelier-tests.py" section, and the "D4" section pins the
+argument spellings with a stub.
 """
 
 import json
@@ -37,10 +41,21 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tools" / "spot-mutant.py"
-TEMPLATE = ROOT / "modeles" / "atelier-tests.py"
+TEMPLATE = ROOT / "templates" / "atelier-tests.py"
+# Last French template, before lot 1a-2 translated it.
+FRENCH_COMMIT = "e90a56c"
+FRENCH_TEMPLATE = subprocess.run(
+    ["git", "show", f"{FRENCH_COMMIT}:modeles/atelier-tests.py"],
+    cwd=ROOT,
+    capture_output=True,
+    text=True,
+    check=True,
+).stdout
+ENGLISH_TEMPLATE = TEMPLATE.read_text()
+RUNNERS = {"french": FRENCH_TEMPLATE, "english": ENGLISH_TEMPLATE}
 
 UNITTEST = "python3 -m unittest discover -s tests -t ."
-IGNORE = ["*.md", "docs/", ".claude/", ".githooks/", "modeles/", ".gitignore"]
+IGNORE = ["*.md", "docs/", ".claude/", ".githooks/", "templates/", ".gitignore"]
 
 CALC = """\
 def add(a, b):
@@ -226,7 +241,7 @@ def wait_for(condition, limit):
 
 
 class Rig:
-    def __init__(self, base, manifest, extra_files=None, dirty=True):
+    def __init__(self, base, manifest, extra_files=None, dirty=True, runner="french"):
         self.base = base
         self.repo = base / "repo"
         self.tmp = base / "tmpdir"
@@ -241,7 +256,7 @@ class Rig:
         _git(d, "init", "-q", "-b", "main")
         files = {
             ".claude/project.json": json.dumps(manifest),
-            "modeles/atelier-tests.py": TEMPLATE.read_text(),
+            "templates/atelier-tests.py": RUNNERS[runner],
             "lib/__init__.py": "",
             "lib/calc.py": CALC,
             "lib/data.txt": DATA,
@@ -257,7 +272,7 @@ class Rig:
         files.update(extra_files or {})
         _write(d, files)
         (d / ".githooks").mkdir()
-        os.symlink("../modeles/atelier-tests.py", d / ".githooks" / "atelier-tests.py")
+        os.symlink("../templates/atelier-tests.py", d / ".githooks" / "atelier-tests.py")
         os.symlink("calc.py", d / "lib" / "link.py")
         _git(d, "add", "-A")
         _git(d, "commit", "-q", "-m", "initial")
@@ -318,8 +333,8 @@ class Rig:
 
 @pytest.fixture
 def rig(tmp_path):
-    def _rig(manifest=None, files=None, dirty=True):
-        return Rig(tmp_path, manifest or flat_manifest(), files, dirty)
+    def _rig(manifest=None, files=None, dirty=True, runner="french"):
+        return Rig(tmp_path, manifest or flat_manifest(), files, dirty, runner)
 
     return _rig
 
@@ -631,11 +646,11 @@ def test_repo_without_atelier_tests(rig):
 
 
 def manifest_mutable_runner():
-    """modeles/ tied to tests/: mutating atelier-tests.py itself runs the tests/
+    """templates/ tied to tests/: mutating atelier-tests.py itself runs the tests/
     suite through this mutated runner (.githooks/atelier-tests.py points to it)."""
     m = flat_manifest()
-    m["tests"]["ignorer"] = [i for i in IGNORE if i != "modeles/"]
-    m["tests"]["unites"]["modeles/"] = "tests/"
+    m["tests"]["ignorer"] = [i for i in IGNORE if i != "templates/"]
+    m["tests"]["unites"]["templates/"] = "tests/"
     return m
 
 
@@ -653,15 +668,17 @@ def test_runner_without_verdict_is_never_killed(rig, replacement, code):
     produces a false KILLED or SURVIVED. The verdict is rendered by an unmutated
     runner: the mutant (runner that no longer imports, or that kills itself —
     `code` is what it would have returned) therefore passes green, the rig's
-    suite not reading modeles/. Negative control green -> exit 2; without the
+    suite not reading templates/. Negative control green -> exit 2; without the
     negative control, SURVIVED rightly (no test reads the runner), and never
     "returned no verdict (code N)"."""
     m = rig(manifest=manifest_mutable_runner())
-    r = m.run("modeles/atelier-tests.py:1", replacement, "--timeout", "30")
+    r = m.run("templates/atelier-tests.py:1", replacement, "--timeout", "30")
     neither_killed_nor_survived(r)
     assert head(r).startswith("ERROR — negative control green"), (r.stdout, r.stderr)
     assert f"returned no verdict (code {code})" not in r.stdout
-    r = m.run("modeles/atelier-tests.py:1", replacement, "--timeout", "30", "--no-negative-control")
+    r = m.run(
+        "templates/atelier-tests.py:1", replacement, "--timeout", "30", "--no-negative-control"
+    )
     assert r.returncode == 1, (r.stdout, r.stderr)
     assert head(r) == "SURVIVED", r.stdout
 
@@ -1092,7 +1109,7 @@ import sys
 import tempfile
 import unittest
 
-RUNNER = os.path.join(os.path.dirname(__file__), "..", "modeles", "atelier-tests.py")
+RUNNER = os.path.join(os.path.dirname(__file__), "..", "templates", "atelier-tests.py")
 
 
 class Run(unittest.TestCase):
@@ -1107,8 +1124,8 @@ class Run(unittest.TestCase):
 """
 
 
-def _template_line(text):
-    lines = TEMPLATE.read_text().splitlines()
+def _template_line(text, runner="french"):
+    lines = RUNNERS[runner].splitlines()
     assert lines.count(text) == 1, text
     return lines.index(text) + 1
 
@@ -1123,13 +1140,19 @@ def _template_line(text):
     ],
     ids=["return-0", "returncode-0"],
 )
-def test_a3_mutated_runner_judged_by_an_intact_runner(rig, line, replacement):
-    """A3: the target is the runner (`.githooks/` -> modeles/atelier-tests.py) and
+@pytest.mark.parametrize("runner", list(RUNNERS))
+def test_a3_mutated_runner_judged_by_an_intact_runner(rig, line, replacement, runner):
+    """A3: the target is the runner (`.githooks/` -> templates/atelier-tests.py) and
     a test of the rig exercises it. The mutant makes the runner return 0 on a red
     suite: the test kills it. Judged by itself, it returned SURVIVED; expected:
     KILLED by this test, exit 0."""
-    m = rig(manifest=manifest_mutable_runner(), files={"tests/test_runner.py": TEST_RUNNER})
-    r = m.run(f"modeles/atelier-tests.py:{_template_line(line)}", replacement, "--timeout", "30")
+    m = rig(
+        manifest=manifest_mutable_runner(),
+        files={"tests/test_runner.py": TEST_RUNNER},
+        runner=runner,
+    )
+    target = f"templates/atelier-tests.py:{_template_line(line, runner)}"
+    r = m.run(target, replacement, "--timeout", "30")
     assert r.returncode == 0, (r.stdout, r.stderr)
     assert killing_tests(r) == {"test_red_suite_returns_1"}
 
@@ -1283,8 +1306,9 @@ RUN_SCRIPT = "#!/bin/sh\npython3 -m unittest discover -s tests -t .\nrc=$?\nexit
 PY_SCRIPT = "import sys\nsys.exit(0)\n"
 
 
-def _b2_rig(rig, delta, files, exec_bit=None):
+def _b2_rig(rig, delta, files, exec_bit=None, runner="french"):
     m = rig(
+        runner=runner,
         manifest={
             "tests": dict(
                 flat_manifest(full=delta, delta=delta)["tests"],
@@ -1450,10 +1474,162 @@ def test_b3_mutant_mtime_is_not_in_the_second_of_the_target(rig):
     assert head(r) == "SURVIVED", r.stdout
 
 
+# ------------------------------------------------------------ English atelier-tests.py
+# Lot 1a-2 (register F6): spot-mutant against the real templates/atelier-tests.py,
+# which prints the D3 output and the D3b `--list` lines. The manifests carry the
+# former keys (read as fallback, D2) or the new ones (`english_keys`).
+
+ENGLISH_KEYS = {
+    "complet": "full",
+    "sortie": "output",
+    "unites": "units",
+    "ignorer": "ignore",
+    "branche_principale": "main_branch",
+}
+
+
+def english_keys(manifest):
+    """The same manifest, every former `tests` key under its new name (D2)."""
+
+    def convert(table):
+        return {
+            ENGLISH_KEYS.get(k, k): (
+                {n: convert(suite) for n, suite in val.items()} if k == "suites" else val
+            )
+            for k, val in table.items()
+        }
+
+    return {"tests": convert(manifest["tests"])}
+
+
+MANIFESTS = {
+    "former-keys": flat_manifest(),
+    "new-keys": english_keys(flat_manifest()),
+}
+
+
+@pytest.mark.parametrize("keys", list(MANIFESTS))
+def test_english_runner_killed_by_two_named_tests(rig, keys):
+    m = rig(manifest=MANIFESTS[keys], runner="english")
+    r = m.run("lib/calc.py:2", "return a * b * 1")
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    assert killing_tests(r) == {"test_add", "test_add_zero"}
+
+
+def test_english_runner_killed_by_a_single_test(rig):
+    m = rig(runner="english")
+    r = m.run("lib/calc.py:2", "return 5")
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    assert killing_tests(r) == {"test_add_zero"}
+
+
+@pytest.mark.parametrize("keys", list(MANIFESTS))
+def test_english_runner_survived_log_carries_the_d3_output(rig, keys):
+    m = rig(manifest=MANIFESTS[keys], runner="english")
+    r = m.run("lib/calc.py:2", "return b + a")
+    assert r.returncode == 1, (r.stdout, r.stderr)
+    assert head(r).startswith("SURVIVED")
+    assert "tests/" in r.stdout
+    log = cited_log(m, r)
+    mutant = _section(log, "mutant")
+    assert any(
+        re.match(r"^TESTS delta: PASS — \d+ passed, 0 failed, \d+ skipped \(", line)
+        for line in mutant
+    ), mutant
+    assert any(line.startswith("  selection: ") for line in mutant), mutant
+    assert not any("reussis" in line or "selection :" in line for line in mutant), mutant
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [flat_manifest(), SUITES_MANIFEST, english_keys(SUITES_MANIFEST)],
+    ids=["flat", "suites", "suites-new-keys"],
+)
+def test_english_runner_control_and_mutant_run_the_same_selection(rig, manifest):
+    m = rig(manifest=manifest, runner="english")
+    r = m.run("lib/calc.py:2", "return a * b * 1")
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    log = cited_log(m, r)
+    control = _selection(_section(log, "control"))
+    mutant = _selection(_section(log, "mutant"))
+    assert control[0], f"the control ran nothing: {control}"
+    assert control[1], f"no `selection:` line read: {control}"
+    assert control == mutant
+
+
+@pytest.mark.parametrize("keys", ["former-keys", "new-keys"])
+def test_english_runner_suites_all_without_option_d3_lines(rig, keys):
+    manifest = SUITES_MANIFEST if keys == "former-keys" else english_keys(SUITES_MANIFEST)
+    m = rig(manifest=manifest, runner="english")
+    r = m.run("lib/calc.py:2", "return a * b * 1")
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    assert killing_tests(r) == {"test_add", "test_add_zero"}
+    assert re.search(r"^\s*TESTS delta \[py\]: FAIL — ", r.stdout, re.MULTILINE), r.stdout
+    assert re.search(r"^\s*TESTS delta \[gen\]: PASS", r.stdout, re.MULTILINE), r.stdout
+
+
+def test_english_runner_generic_suite_red_without_named_test(rig):
+    m = rig(manifest=SUITES_MANIFEST, runner="english")
+    r = m.run("lib/calc.py:2", "return a + b  # forbidden", "--suite", "gen")
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    assert head(r) == "KILLED (red without a named test: see the log)", r.stdout
+
+
+def test_english_runner_list_prints_d3b_command_lines(rig):
+    """What spot-mutant reads: the real English `--liste` (former spelling, D4)
+    prints `command: …` in column 0 — the form COMMAND_LINE must recognise."""
+    m = rig(runner="english", dirty=False)
+    (m.repo / "lib" / "calc.py").write_text(CALC + "\n# dirty\n")
+    out = subprocess.run(
+        [sys.executable, ".githooks/atelier-tests.py", "delta", "--liste"],
+        cwd=m.repo,
+        env=m.env(),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    ).stdout.splitlines()
+    assert f"command: {UNITTEST}" in out, out
+    assert any(line.startswith("selection: ") for line in out), out
+
+
+@pytest.mark.parametrize(
+    "delta, target",
+    [
+        ("python3 scripts/x.py", "scripts/x.py"),
+        ("true && python3 scripts/x.py", "scripts/x.py"),
+    ],
+)
+def test_english_runner_target_executed_by_the_command_exit_2(rig, delta, target):
+    """B2 through the real English `--liste`: the `command:` line is read."""
+    m = _b2_rig(rig, delta, {"scripts/x.py": PY_SCRIPT}, runner="english")
+    r = m.run(f"{target}:2", "sys.exit(1)", "--timeout", "30")
+    neither_killed_nor_survived(r)
+    assert "is executed by the suite command" in r.stderr, (r.stdout, r.stderr)
+
+
+def test_english_runner_target_read_as_data_is_not_refused(rig):
+    delta = "grep -q alpha scripts/rules.txt && " + UNITTEST
+    m = _b2_rig(rig, delta, {"scripts/rules.txt": "alpha\nbeta\n"}, runner="english")
+    r = m.run("scripts/rules.txt:1", "omega", "--timeout", "30")
+    assert "is executed by the suite command" not in r.stderr, (r.stdout, r.stderr)
+    assert head(r).startswith(("KILLED", "SURVIVED")), (r.stdout, r.stderr)
+
+
+def test_english_runner_conflicting_keys_is_not_a_verdict(rig):
+    """F2: a new key next to its former name makes atelier-tests exit 2 — never
+    a red of the mutant."""
+    manifest = flat_manifest()
+    manifest["tests"]["full"] = UNITTEST
+    m = rig(manifest=manifest, runner="english")
+    r = m.run("lib/calc.py:2", "return a * b * 1", "--no-control", "--timeout", "30")
+    neither_killed_nor_survived(r)
+
+
 # ------------------------------------------------------------ [D4] both atelier-tests outputs
 # The project's atelier-tests.py may be the former (French) copy or the English
-# one (register D3). The tests above run the real (French) one; here a stub
-# stands for the English one, printing the D3 output form, and records the
+# one (register D3). The tests above run the former French one by default; here
+# a stub prints the D3 output form under the runner's control, and records the
 # arguments it receives (D4: only `--depuis` / `--liste` are understood by both).
 
 STUB_ENGLISH = r"""
@@ -1530,7 +1706,7 @@ sys.exit(0)
 def english_rig(rig, tmp_path):
     """A rig whose atelier-tests.py is the English stub; `argv` is the list of
     the argument lists the stub received, read after the run."""
-    m = rig(files={"modeles/atelier-tests.py": STUB_ENGLISH})
+    m = rig(files={"templates/atelier-tests.py": STUB_ENGLISH})
     argv_log = tmp_path / "stub-argv.log"
 
     def run(*args, mode="", **kw):

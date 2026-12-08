@@ -98,13 +98,13 @@ ce qui se faisait avant cette regle.
   les unites entieres que le lot touche — c'est ce qui prouve que tes bancs
   cohabitent avec ceux qui existaient deja.
 - **Passes d'isolement, et le retrait d'un correctif de regression** : sur les
-  unites du delta seulement. `atelier-tests.py delta --liste` te rend la
+  unites du delta seulement. `atelier-tests.py delta --list` te rend la
   commande exacte, a reprendre dans ta boucle. Un correctif retire dans l'unite A
   se juge sur les bancs de A. Les balayages de mutations ne sont pas a toi (plus
   haut).
 - **Si le delta s'escalade** — il l'ecrit : `delta → COMPLET : <raison>` —, c'est
   le manifeste qui l'a decide. Lance-le une fois et rapporte la raison : un
-  fichier « rattache a aucune unite » est une `tests.unites` a completer, et
+  fichier « tied to no unit » est une `tests.units` a completer, et
   c'est a signaler, pas a contourner.
 - **La suite complete**, seulement sur demande de l'orchestrateur, qui en donne
   la raison.

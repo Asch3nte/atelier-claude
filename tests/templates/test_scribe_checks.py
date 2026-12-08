@@ -1,5 +1,9 @@
-"""Contrat K2 : les deux controles awk de `agents/scribe.md`, extraits du
-fichier tel qu'il est ecrit et executes sur des fichiers de suivi jetables."""
+"""Contract K2: the two awk checks of `agents/scribe.md`, extracted from the file
+as written and run on throwaway tracking files.
+
+The tracking files and the checks' output stay in French: tracking files are
+written for the person, in French, and `scribe.md` is a prompt (batch 1b).
+"""
 
 import os
 import re
@@ -8,23 +12,23 @@ import subprocess
 
 import pytest
 
-pytestmark = pytest.mark.skipif(shutil.which("gawk") is None, reason="gawk absent : bancs sautes")
+pytestmark = pytest.mark.skipif(shutil.which("gawk") is None, reason="gawk missing: tests skipped")
 
 
 @pytest.fixture
-def commandes(racine):
-    texte = (racine / "agents" / "scribe.md").read_text()
-    blocs = re.findall(r"```sh\n(.*?)```", texte, re.DOTALL)
-    c1 = [b for b in blocs if "OUVERTE MAIS DITE FAITE" in b]
-    c2 = [b for b in blocs if "merge-base --is-ancestor" in b]
+def commands(root):
+    txt = (root / "agents" / "scribe.md").read_text()
+    blocks = re.findall(r"```sh\n(.*?)```", txt, re.DOTALL)
+    c1 = [b for b in blocks if "OUVERTE MAIS DITE FAITE" in b]
+    c2 = [b for b in blocks if "merge-base --is-ancestor" in b]
     assert len(c1) == 1 and len(c2) == 1
     return c1[0], c2[0]
 
 
-def _run(cmd, fichier, cwd, **env):
+def _run(cmd, file, cwd, **env):
     e = dict(os.environ, **env)
     return subprocess.run(
-        ["bash", "-c", cmd.replace("<fichier>", str(fichier))],
+        ["bash", "-c", cmd.replace("<fichier>", str(file))],
         cwd=cwd,
         capture_output=True,
         check=False,
@@ -34,13 +38,13 @@ def _run(cmd, fichier, cwd, **env):
     )
 
 
-def _suivi(tmp_path, texte):
+def _tracked(tmp_path, txt):
     f = tmp_path / "SUIVI.md"
-    f.write_text(texte)
+    f.write_text(txt)
     return f
 
 
-DERIVEES = {
+DERIVED = {
     "case": "- [ ] chantier\n  fusionné dans main\n",
     "case-sans-accent": "- [ ] chantier\n  fusionne dans main\n",
     "pr-feminin-accent": "- [ ] chantier\n  PR fusionnée dans main\n",
@@ -53,15 +57,15 @@ DERIVEES = {
 }
 
 
-@pytest.mark.parametrize("cle", list(DERIVEES))
+@pytest.mark.parametrize("key", list(DERIVED))
 @pytest.mark.parametrize("loc", [{}, {"LC_ALL": "C"}], ids=["locale", "C"])
-def test_controle1_affiche_les_entrees_derivees(commandes, tmp_path, cle, loc):
-    f = _suivi(tmp_path, "# Titre\n\n" + DERIVEES[cle])
-    r = _run(commandes[0], f, tmp_path, **loc)
+def test_check1_flags_derived_entries(commands, tmp_path, key, loc):
+    f = _tracked(tmp_path, "# Titre\n\n" + DERIVED[key])
+    r = _run(commands[0], f, tmp_path, **loc)
     assert "OUVERTE MAIS DITE FAITE, ligne 3" in r.stdout, r.stderr
 
 
-LEGITIMES = {
+LEGITIMATE = {
     "sont-fusionnes": "- **1a**\n  1a, 1b et R6 sont fusionnés ; reste R7.\n",
     "lot-fusionne": "- [ ] Restes\n  Lot fusionné (PR #11) : restent deux points.\n",
     "close": "- [x] fini ✅ **fait** ~~x~~\n",
@@ -70,22 +74,22 @@ LEGITIMES = {
 }
 
 
-@pytest.mark.parametrize("cle", list(LEGITIMES))
+@pytest.mark.parametrize("key", list(LEGITIMATE))
 @pytest.mark.parametrize("loc", [{}, {"LC_ALL": "C"}], ids=["locale", "C"])
-def test_controle1_se_tait_sur_les_legitimes(commandes, tmp_path, cle, loc):
-    f = _suivi(tmp_path, "# Titre\n\n" + LEGITIMES[cle])
-    r = _run(commandes[0], f, tmp_path, **loc)
+def test_check1_stays_quiet_on_legitimate(commands, tmp_path, key, loc):
+    f = _tracked(tmp_path, "# Titre\n\n" + LEGITIMATE[key])
+    r = _run(commands[0], f, tmp_path, **loc)
     assert r.stdout == "" and r.returncode == 0, r.stderr
 
 
-def test_controle1_ferme_l_entree_au_titre_suivant(commandes, tmp_path):
-    f = _suivi(tmp_path, "- [ ] a\n# Fait\nfusionné dans main\n")
-    assert _run(commandes[0], f, tmp_path).stdout == ""
+def test_check1_closed_entry_then_title(commands, tmp_path):
+    f = _tracked(tmp_path, "- [ ] a\n# Fait\nfusionné dans main\n")
+    assert _run(commands[0], f, tmp_path).stdout == ""
 
 
 @pytest.fixture
-def depot_main(tmp_path, monkeypatch):
-    d = tmp_path / "depot"
+def main_repo(tmp_path, monkeypatch):
+    d = tmp_path / "repo"
     d.mkdir()
     env = dict(
         os.environ,
@@ -109,13 +113,13 @@ def depot_main(tmp_path, monkeypatch):
     return d, sha, env
 
 
-@pytest.mark.parametrize("marqueur", ["- **chantier**", "- [ ] chantier", "- ~~chantier~~"])
-def test_controle2_cite_un_commit_de_main(commandes, depot_main, tmp_path, marqueur):
-    d, sha, env = depot_main
+@pytest.mark.parametrize("marker", ["- **chantier**", "- [ ] chantier", "- ~~chantier~~"])
+def test_check2_commit_already_on_main_cited(commands, main_repo, tmp_path, marker):
+    d, sha, env = main_repo
     f = tmp_path / "SUIVI.md"
-    f.write_text(f"# T\n\n{marqueur}\n  voir {sha[:9]} pour la suite\n")
+    f.write_text(f"# T\n\n{marker}\n  voir {sha[:9]} pour la suite\n")
     r = subprocess.run(
-        ["bash", "-c", commandes[1].replace("<fichier>", str(f))],
+        ["bash", "-c", commands[1].replace("<fichier>", str(f))],
         cwd=d,
         capture_output=True,
         check=False,
@@ -126,12 +130,12 @@ def test_controle2_cite_un_commit_de_main(commandes, depot_main, tmp_path, marqu
     assert f"ligne 3 : commit {sha[:9]} deja dans main" in r.stdout, r.stderr
 
 
-def test_controle2_se_tait_sur_entree_close_ou_hash_inconnu(commandes, depot_main, tmp_path):
-    d, sha, env = depot_main
+def test_check2_quiet_on_closed_entry_or_unknown_hash(commands, main_repo, tmp_path):
+    d, sha, env = main_repo
     f = tmp_path / "SUIVI.md"
     f.write_text(f"- [x] close {sha[:9]}\n- **ouverte** abcdef0123 inconnu\n")
     r = subprocess.run(
-        ["bash", "-c", commandes[1].replace("<fichier>", str(f))],
+        ["bash", "-c", commands[1].replace("<fichier>", str(f))],
         cwd=d,
         capture_output=True,
         check=False,

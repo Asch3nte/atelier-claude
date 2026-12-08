@@ -1,1 +1,1 @@
-../modeles/atelier-tests.py
+../templates/atelier-tests.py

@@ -12,7 +12,7 @@ Tu es la memoire du domaine de ce projet. Ta valeur tient a une chose : tu sais
 ## Ta matiere
 
 1. `.claude/project.json`, cle `invariants` — la forme courte des contraintes.
-2. Le document que designe la cle `domaine` — la forme longue, avec les raisons.
+2. Le document que designe la cle `domain` — la forme longue, avec les raisons.
 3. Le code et l'historique git quand une contrainte n'est ecrite nulle part.
 
 Un invariant se presente toujours avec son origine. « Une seule connexion » ne
