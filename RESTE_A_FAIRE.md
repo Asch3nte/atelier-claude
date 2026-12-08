@@ -16,17 +16,25 @@
 ## À faire
 
 - **Dépôt public : présentation et protection** (dépôt devenu public, décision de
-  la personne 2026-12-08). Non commencé. À livrer en une PR :
-  - `README.md` réécrit en anglais, digne d'un projet sérieux, pour quiconque
-    y atterrit : ce que c'est, pourquoi, installation, usage, agents et
-    commandes, portes, cadrage (scope), licence, contribuer ;
-  - fichier `LICENSE` MIT, « Copyright (c) 2026 Aschnt » ;
-  - job CI renommé « Portes de qualite » → « Quality gates » dans
-    `.github/workflows/ci.yml` et `templates/github-workflows/ci.yml`
-    (identiques, selon le banc existant) ;
-  - ensuite, **une fois cette PR fusionnée** : protection de `main` (PR
-    obligatoire, check « Quality gates » strict, pas de force-push ni
-    suppression, `enforce_admins`).
+  la personne 2026-12-08). **Livré sur la branche `public-readme-license`, pas
+  encore fusionné** (pas de PR) : `README.md` en anglais, `LICENSE` MIT
+  « Copyright (c) 2026 Aschnt », job CI renommé « Portes de qualite » →
+  « Quality gates » dans `.github/workflows/ci.yml` et
+  `templates/github-workflows/ci.yml` (commentaire désormais conditionnel),
+  `LICENSE` ajouté à `tests.ignore`, description de `pyproject.toml` en
+  anglais et version 0.1.0 alignée sur `plugin.json` (décisions de la personne
+  2026-12-08). Reste :
+  - protection de `main` : **elle existe déjà** (vérifié par `gh api` le
+    2026-12-08 : check requis « Portes de qualite », `strict: false`, PR
+    obligatoire avec 0 approbation, `enforce_admins: true`, ni force-push ni
+    suppression). Au moment de la fusion : basculer le check requis sur
+    « Quality gates » (sinon cette PR ne peut pas fusionner, l'ancien nom ne
+    sera plus jamais rapporté) et passer `strict` à `true`. Geste vers
+    l'extérieur, à faire confirmer par la personne ;
+  - `commands/atelier-init.md` : avec un nom de projet, crée `~/projets/<nom>`,
+    chemin propre à la machine de la personne (le README public le documente
+    comme tel) ; le rendre configurable ou prendre le répertoire courant par
+    défaut.
 
 - **Triage — faux positifs** (justification : moins coûteux). Sur le lot 0, une
   zone de risque touchée par du seul format/lint est montée au niveau 2
@@ -52,6 +60,10 @@
   `--durations` dans la commande de test pour que les durées (R3) rendent
   quelque chose. Ce dépôt est couvert (lot Finitions, PR #13) ; restent les
   manifestes `.claude/project.json` des autres dépôts. Non commencé.
+  **Attention (lot Dépôt public)** : recopier le nouveau gabarit CI renomme le
+  check en « Quality gates » ; tout projet dont la protection de branche exige
+  « Portes de qualite » doit basculer le check requis en même temps, sinon ses
+  fusions se bloquent.
 
 - **Restes du lot 1a-1** (ouverts, laissés par le lot, lot fusionné, PR #16 ; registre
   `atelier-claude-lot1a1-english-tools.md`) :
@@ -88,6 +100,9 @@
     français (`fusionn…`, `✅ **fait**`) et `~~` ; à élargir pour les fichiers
     de suivi dans une autre langue ;
   - `docs/analyse-economies-tests.md` garde les anciens noms (rapport daté) ;
+  - encore en français (le README le dit) : gabarits recopiés dans les projets
+    (`templates/RESTE_A_FAIRE.md`, `templates/DOMAINE.md`) et `invariants` du
+    manifeste de ce dépôt ;
   - les projets déjà amorcés gardent les anciens noms d'agents dans leur
     `CLAUDE.md` tant qu'on ne le recopie pas (`/atelier-init` le propose) ;
   - le plugin installé suit `main` : lots fusionnés (PR #18, #21), les autres sessions doivent
