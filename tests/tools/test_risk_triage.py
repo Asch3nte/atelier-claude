@@ -2,10 +2,16 @@
 
 Contract: level 0/1/2 and adversarial-pass budget (2, or 3 if concurrency/time
 combine with third-party-input/invariant) from the added lines of production code
-(tests, comments, non-code, test modules ignored) and the manifest's
-`risk_zones`; exit 0, or 2 if git or the manifest fail. The former French manifest
-keys and signal values are still read; both spellings of a key at once is a
-manifest error (exit 2), never a silent choice.
+(tests, comments, test modules ignored) and the manifest's `risk_zones` (lit by
+any change to a non-test file of the zone: added or removed lines, non-code,
+deletion, new or untracked file, mode change). Every hunk counts, in every
+language, Python included: formatting-only changes are NOT detected (an
+exemption was tried and dropped 2026-12-08, it gained nothing on real data).
+The memory lexicon only applies to .rs .c .h .cc .cpp .hpp .go .cs .swift. The diff is
+split on "\\n" only, so U+2028 or form feeds inside a line do not hide its tail.
+Exit 0, or 2 if git or the manifest fail. The former French manifest keys and
+signal values are still read; both spellings of a key at once is a manifest
+error (exit 2), never a silent choice.
 """
 
 import os
@@ -140,10 +146,10 @@ def test_manifest_risk_zone(triage, project, write):
     ]
 
 
-def test_zone_without_production_line(triage, project, write):
+def test_zone_lit_by_a_comment_only_change(triage, project, write):
     d = project(manifest={"zones_de_risque": [{"chemins": ["src/*"], "signaux": ["invariant"]}]})
     write(d, {"src/a.rs": "fn a() {}\n// comment\n"})
-    assert lines(triage(d, "--base", "HEAD")) == [N0]
+    assert lines(triage(d, "--base", "HEAD"))[:2] == [N2, "  [2] invariant (1)"]
 
 
 def test_zone_invariant_and_time_budget_3(triage, project, write):
@@ -302,7 +308,12 @@ def test_pure_rename_counts(triage, repo, git, origin, target, state):
     git(d, "mv", origin, target)
     if state == "committed":
         git(d, "commit", "-qm", "rename")
-    zone_hit(triage(d, "--base", base), target)
+    r = triage(d, "--base", base)
+    # A rename is a deletion plus a creation: both paths in the zone light it.
+    inside = sum(1 for path in (origin, target) if path.startswith("src/"))
+    assert lines(r)[0] == N2
+    assert f"  [2] invariant ({inside})" in r.stdout, r.stdout
+    assert f"      {shown(target)}  sensitive" in r.stdout, r.stdout
 
 
 def test_pattern_shaped_name_does_not_pick_up_its_neighbours(triage, repo, write):
@@ -314,16 +325,16 @@ def test_pattern_shaped_name_does_not_pick_up_its_neighbours(triage, repo, write
     assert "      src/a.py:2  Mutex" in r.stdout, r.stdout
 
 
-def test_deletion_does_not_count(triage, repo, git):
+def test_deletion_counts(triage, repo, git):
     d = repo({"src/é.py": "x = 1\n"}, manifest=ZONE)
     git(d, "rm", "-q", "src/é.py")
-    assert lines(triage(d, "--base", "HEAD")) == [N0]
+    zone_hit(triage(d, "--base", "HEAD"), "src/é.py")
 
 
-def test_removed_lines_alone_do_not_count(triage, repo, write):
+def test_removed_lines_alone_count(triage, repo, write):
     d = repo({"src/é.py": "x = 1\ny = 2\n"}, manifest=ZONE)
     write(d, {"src/é.py": "x = 1\n"})
-    assert lines(triage(d, "--base", "HEAD")) == [N0]
+    zone_hit(triage(d, "--base", "HEAD"), "src/é.py")
 
 
 def test_added_line_that_looks_like_a_header(triage, repo, write):
@@ -405,7 +416,7 @@ def test_h2_diff_drivers_do_not_make_the_file_vanish(
 
 @pytest.fixture
 def repo_with_submodule(repo, git, tmp_path):
-    """Repo with `vendor/sub.py` (code suffix: otherwise the zone does not count a non-code file) as an ignore=all submodule, whose bump is committed."""
+    """Repo with `vendor/sub.py` as an ignore=all submodule, whose bump is committed."""
 
     def _f():
         sub = repo({"s.txt": "1\n"}, name="upstream")
@@ -629,3 +640,303 @@ def test_former_option_tout_is_an_alias_of_all(triage, project, write):
     former = lines(triage(d, "--base", "HEAD", "--tout"))
     assert former == new
     assert sum(1 for s in former if s.startswith("      src/a.rs:")) == 5
+
+
+# ------------------------------------------------- formatting counts, false negatives, zones
+
+ZONE_SRC = {"zones_de_risque": [{"chemins": ["src/*"], "signaux": ["invariant"], "raison": "z"}]}
+LIT = [N2, "  [2] invariant (1)"]
+
+
+@pytest.mark.parametrize(
+    ("name", "before", "after"),
+    [
+        pytest.param("src/a.py", "def f():\n    a()\n", "def f():\n  a()\n", id="py-reindent"),
+        pytest.param("src/a.py", "x = g(1, 2)\n", "x = g(\n    1,\n    2,\n)\n", id="py-wrap"),
+        pytest.param("src/a.py", "x = 'a'\n", 'x = "a"\n', id="py-quotes"),
+        pytest.param("src/a.py", "x = 1\n", "x = 1   \n", id="py-trailing-blanks"),
+        pytest.param(
+            "src/a.rs", "fn a() {\n    b();\n}\n", "fn a() {\n\tb();\n}\n", id="rs-reindent"
+        ),
+        pytest.param("src/a.rs", "let v = f(a  +  b);\n", "let v = f(a + b);\n", id="rs-inner-run"),
+        pytest.param(
+            "src/a.js", "if (x) {\n  y();\n}\n", "if (x) {\n      y();\n}\n", id="js-reindent"
+        ),
+    ],
+)
+def test_formatting_only_changes_are_not_detected(triage, repo, write, name, before, after):
+    # Dropped 2026-12-08: no language-aware or textual reformatting detection
+    # survived the measurement; every hunk counts, Python included.
+    d = repo({name: before}, manifest=ZONE_SRC)
+    write(d, {name: after})
+    assert lines(triage(d, "--base", "HEAD"))[:2] == LIT
+
+
+@pytest.mark.parametrize("ext", ["py", "rs"])
+def test_reformatted_signal_line_counts_at_its_level(triage, repo, write, ext):
+    name = f"src/a.{ext}"
+    d = repo({name: "x = Mutex(1, 2)\n"})
+    write(d, {name: "x = Mutex(\n    1,\n    2,\n)\n"})
+    assert "  [2] concurrency (1)" in lines(triage(d, "--base", "HEAD"))
+
+
+def test_reformatting_with_one_token_changed_lights_the_lexicon(triage, repo, write):
+    d = repo({"src/a.rs": "fn a() {\n    let v = x.get();\n}\n"})
+    write(d, {"src/a.rs": "fn a() {\n\tlet v = x.unwrap();\n}\n"})
+    assert "  [1] panic (1)" in lines(triage(d, "--base", "HEAD"))
+
+
+@pytest.mark.parametrize(
+    ("name", "before", "after"),
+    [
+        # R2: whitespace that carries meaning
+        pytest.param(
+            "src/a.py",
+            "for x in xs:\n    use(x)\n    c()\n",
+            "for x in xs:\n    use(x)\nc()\n",
+            id="r2-py-for",
+        ),
+        pytest.param(
+            "src/a.py",
+            "with lock:\n    a()\n    b()\n",
+            "with lock:\n    a()\nb()\n",
+            id="r2-py-with",
+        ),
+        pytest.param("src/a.py", 'SEP = " "\n', 'SEP = ""\n', id="r2-py-blank-in-literal"),
+        pytest.param("src/a.sh", 'rm -rf "$D"/tmp\n', 'rm -rf "$D" /tmp\n', id="r2-sh-split-arg"),
+        pytest.param("src/a.yml", "a:\n  b: 1\n  c: 2\n", "a:\n  b: 1\nc: 2\n", id="r2-yaml"),
+        pytest.param("src/a.yaml", "a:\n  b: 1\n", "a:\n    b: 1\n", id="r2-yaml-suffix"),
+        pytest.param(
+            "src/Makefile", "all:\n\t@echo hi\n", "all:\n        @echo hi\n", id="r2-makefile-tabs"
+        ),
+        pytest.param(
+            "src/rules.mk", "all:\n\t@echo hi\n", "all:\n\t\t@echo hi\n", id="r2-mk-depth"
+        ),
+        # RC1: code moved in or out of a comment
+        pytest.param(
+            "src/a.rs",
+            "// was: let g = m.lock().unwrap();\n",
+            "// was:\nlet g = m.lock().unwrap();\n",
+            id="rc1-rs-uncommented",
+        ),
+        pytest.param(
+            "src/a.sh",
+            '# cleanup: rm -rf "$HOME/x"\n',
+            '# cleanup:\nrm -rf "$HOME/x"\n',
+            id="rc1-sh-comment-split",
+        ),
+        pytest.param(
+            "src/a.rs",
+            "// auth\ncheck_auth(u)?;\n",
+            "// auth check_auth(u)?;\n",
+            id="rc1-rs-commented-out",
+        ),
+        pytest.param("src/a.js", "return x;\n", "return\nx;\n", id="rc1-js-asi"),
+        # RC2: tokens moved between lines
+        pytest.param(
+            "src/a.yml",
+            "x:\n  a: 1\n  b: 2\n",
+            "x:\n  a: 1 b:\n  2\n",
+            id="rc2-yaml-tokens-moved",
+        ),
+        # RL1: blank line after a continuation
+        pytest.param(
+            "src/a.sh",
+            'echo \\\nrm -rf "$HOME/x"\n',
+            'echo \\\n\nrm -rf "$HOME/x"\n',
+            id="rl1-sh-blank-after-backslash",
+        ),
+        # RL2: heredoc bodies and terminators, YAML nesting
+        pytest.param(
+            "src/a.sh",
+            "python3 - <<'PY'\nfor p in ps:\n    delete(p)\nPY\n",
+            "python3 - <<'PY'\nfor p in ps:\ndelete(p)\nPY\n",
+            id="rl2-sh-heredoc-python",
+        ),
+        pytest.param(
+            "src/a.sh",
+            "cat <<-EOF\n\ttext\n\tEOF\nrm x\n",
+            "cat <<-EOF\n\ttext\n    EOF\nrm x\n",
+            id="rl2-sh-heredoc-terminator",
+        ),
+        pytest.param(
+            "src/a.yml",
+            "jobs:\n  build:\n    needs: test\n",
+            "jobs:\n  build:\n  needs: test\n",
+            id="rl2-yaml-reindent",
+        ),
+    ],
+)
+def test_false_negative_regressions_light_the_zone(triage, repo, write, name, before, after):
+    d = repo({name: before}, manifest=ZONE_SRC)
+    write(d, {name: after})
+    assert lines(triage(d, "--base", "HEAD"))[:2] == LIT
+
+
+@pytest.mark.parametrize("word", ["unsafe", "transmute"])
+def test_memory_words_in_python_do_not_light_memory(triage, repo, write, word):
+    d = repo({"src/a.py": "x = 1\n"})
+    write(d, {"src/a.py": f"x = 1\nDEF = re.compile(r'{word}')\n"})
+    assert "memory" not in "\n".join(lines(triage(d, "--base", "HEAD")))
+
+
+@pytest.mark.parametrize("ext", ["rs", "c", "go", "cs"])
+@pytest.mark.parametrize("word", ["unsafe", "transmute"])
+def test_memory_words_in_memory_languages_light_memory(triage, repo, write, ext, word):
+    name = f"src/a.{ext}"
+    d = repo({name: "int x;\n"})
+    write(d, {name: f"int x;\nint y = {word}(x);\n"})
+    out = lines(triage(d, "--base", "HEAD"))
+    assert out[0] == N2
+    assert "  [2] memory (1)" in out
+
+
+def test_non_code_file_in_a_zone_lights_it(triage, repo, write):
+    zone = {"zones_de_risque": [{"chemins": ["hooks/*"], "signaux": ["invariant"], "raison": "h"}]}
+    d = repo({"hooks/x.json": '{"a": 1}\n'}, manifest=zone)
+    write(d, {"hooks/x.json": '{"a": 2}\n'})
+    out = lines(triage(d, "--base", "HEAD"))
+    assert out[0] == N2
+    assert "      hooks/x.json  h" in out
+
+
+def test_new_untracked_file_in_a_zone_lights_it(triage, repo, write):
+    d = repo({"README": "x\n"}, manifest=ZONE_SRC)
+    write(d, {"src/new.rs": "fn n() {}\n"})
+    assert lines(triage(d, "--base", "HEAD"))[:2] == LIT
+
+
+def test_deleted_file_in_a_zone_lights_it(triage, repo, git):
+    d = repo({"src/a.rs": "fn a() {}\n", "README": "x\n"}, manifest=ZONE_SRC)
+    git(d, "rm", "-q", "src/a.rs")
+    assert lines(triage(d, "--base", "HEAD"))[:2] == LIT
+
+
+def test_test_file_in_a_zone_path_does_not_light_it(triage, repo, write):
+    zone = {"zones_de_risque": [{"chemins": ["tests/*"], "signaux": ["invariant"]}]}
+    d = repo({"tests/t.rs": "fn t() {}\n"}, manifest=zone)
+    write(d, {"tests/t.rs": "fn t() {}\nfn u() {}\n"})
+    assert lines(triage(d, "--base", "HEAD")) == [N0]
+
+
+def test_unsafe_in_go_and_csharp_lights_memory(triage, repo, write):
+    d = repo({"src/a.go": "var x int\n", "src/a.cs": "class A {}\n"})
+    write(
+        d,
+        {
+            "src/a.go": "var x int\nvar p = unsafe.Pointer(&x)\n",
+            "src/a.cs": "class A {}\nunsafe static void F(int* p) {}\n",
+        },
+    )
+    out = lines(triage(d, "--base", "HEAD"))
+    assert out[0] == N2
+    assert "  [2] memory (2)" in out
+
+
+def test_mode_change_only_in_a_zone_lights_it(triage, repo):
+    d = repo({"src/run.sh": "echo hi\n"}, manifest=ZONE_SRC)
+    (d / "src" / "run.sh").chmod(0o755)
+    assert lines(triage(d, "--base", "HEAD"))[:2] == LIT
+
+
+def test_empty_new_file_in_a_zone_lights_it(triage, repo, write):
+    d = repo({"README": "x\n"}, manifest=ZONE_SRC)
+    write(d, {"src/empty.rs": ""})
+    assert lines(triage(d, "--base", "HEAD"))[:2] == LIT
+
+
+def test_empty_new_tracked_file_in_a_zone_lights_it(triage, repo, write, git):
+    d = repo({"README": "x\n"}, manifest=ZONE_SRC)
+    write(d, {"src/empty.rs": ""})
+    git(d, "add", "-N", "src/empty.rs")
+    assert lines(triage(d, "--base", "HEAD"))[:2] == LIT
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads files regardless of mode")
+def test_unreadable_untracked_file_in_a_zone_lights_it(triage, repo, write):
+    d = repo({"README": "x\n"}, manifest=ZONE_SRC)
+    write(d, {"src/secret.rs": "fn s() {}\n"})
+    (d / "src" / "secret.rs").chmod(0)
+    try:
+        out = lines(triage(d, "--base", "HEAD"))
+    finally:
+        (d / "src" / "secret.rs").chmod(0o644)
+    assert out[:2] == [N2, "  [2] invariant (1)"]
+
+
+# ------------------------------------------------- RL3
+
+
+@pytest.mark.parametrize(
+    ("name", "before", "after", "level_line", "signal", "where"),
+    [
+        # U+2028 ends a line for str.splitlines(), not for git: `eval(x)` is
+        # on line 1 of the file, and must be reported there.
+        pytest.param(
+            "a.js",
+            "",
+            "a(); eval(x);\n",
+            N2,
+            "  [2] third-party-input (1)",
+            "a.js:1",
+            id="js-eval-after-semicolon",
+        ),
+        pytest.param(
+            "a.js",
+            "ok();\n",
+            "ok();\na();\u2028eval(x);\n",
+            N2,
+            "  [2] third-party-input (1)",
+            "a.js:2",
+            id="js-u2028-then-eval",
+        ),
+        # A form feed inside line 2 hides a signal in its tail from splitlines().
+        pytest.param(
+            "a.c",
+            "int a;\n",
+            "int a;\nint b;\x0cvoid *p = transmute(x);\n",
+            N2,
+            "  [2] memory (1)",
+            "a.c:2",
+            id="c-ff-hides-tail",
+        ),
+    ],
+)
+def test_rl3_line_separator_inside_a_line_does_not_shift_line_numbers(
+    triage, repo, write, name, before, after, level_line, signal, where
+):
+    # No zone: only the lexicon and the reported line number can tell.
+    d = repo({name: before or "x\n"})
+    write(d, {name: after})
+    out = lines(triage(d, "--base", "HEAD"))
+    assert out[0] == level_line
+    assert signal in out
+    assert any(l.strip().startswith(where + " ") for l in out), out
+
+
+@pytest.mark.parametrize(
+    ("name", "line", "signal"),
+    [
+        pytest.param("a.js", "// note\u2028eval(s);", "third-party-input", id="js-u2028"),
+        pytest.param("a.py", "# note\r+eval(s)", "third-party-input", id="py-cr-plus"),
+        pytest.param("a.py", "# note\reval(s)", "third-party-input", id="py-cr"),
+        pytest.param("a.c", "// n\r+std::fs;", "external-state", id="c-cr-plus"),
+    ],
+)
+def test_comment_line_hiding_code_after_a_language_line_end_is_reported(
+    triage, repo, write, name, line, signal
+):
+    d = repo({name: "x\n"})
+    write(d, {name: f"x\n{line}\n"})
+    out = lines(triage(d, "--base", "HEAD"))
+    assert f"  [2] {signal} (1)" in out, out
+
+
+@pytest.mark.parametrize("ext", ["h", "cc", "cpp", "hpp", "swift"])
+def test_unsafe_lights_memory_in_every_memory_extension(triage, repo, write, ext):
+    name = f"src/a.{ext}"
+    d = repo({name: "int x;\n"})
+    write(d, {name: "int x;\nunsafe { x = 1; }\n"})
+    out = lines(triage(d, "--base", "HEAD"))
+    assert out[0] == N2
+    assert "  [2] memory (1)" in out
