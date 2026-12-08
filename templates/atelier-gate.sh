@@ -29,6 +29,13 @@
 # index: an untracked manifest, a non-regular entry, unreadable JSON or wrong
 # types refuse the check, with the message saying what to fix.
 # Detached HEAD and outside git: the check says it is skipped, on one line.
+# Fragment check (same gate, after a passed scope check), in projects equipped
+# with .githooks/atelier-tracking.py: at the batch's first commit (no commit of
+# HEAD out of the main branch), the index must hold no fragment
+# .atelier/batches/*.md that the main branch's tree holds (merged, not
+# consolidated: FAIL, the message gives the command), nor the branch's own
+# fragment with the main branch's content. Not equipped (first commit only), or
+# main branch unreadable: one info line. Equipped but the script is not a file: exit 2.
 set -uo pipefail
 
 _ag_nested="${ATELIER_GATE_RUNNING:-${ATELIER_PORTE_EN_COURS:-}}"
@@ -106,7 +113,7 @@ sys.unraisablehook=lambda u: _received or sys.__unraisablehook__(u)
 for _s in (_signal.SIGINT, _signal.SIGTERM, _signal.SIGHUP):
     if _signal.getsignal(_s)!=_signal.SIG_IGN:
         _signal.signal(_s, _on_signal)
-import json,os,re
+import json,os,re,shlex
 def invalid(reason):
     print("\rINVALID_MANIFEST\t%s"%reason); sys.exit(0)
 def encode(s):
@@ -250,6 +257,87 @@ def scope(root,head):
     if status!="Status: validated":
         return "SCOPE_REFUSED","%s is not validated (%s)"%(shown(value),shown(status) if status else "no \"Status: validated\" line"),said
     return "SCOPE_OK","%s (Status: validated)"%shown(value),""
+TRACKING_TOOL=".githooks/atelier-tracking.py"
+FRAGMENTS=".atelier/batches/"
+def fragments(root,branch):
+    """Fragment check of the pre-commit gate, after a passed scope check. Returns
+    (marker, text): ("", "") when nothing to say, TRACKING_SKIPPED with one info
+    line, TRACKING_REFUSED with the reason, TRACKING_MISSING (exit 2). Equipped =
+    TRACKING_TOOL present. Only the batch's first commit (no commit of HEAD out of
+    the main branch) is checked, and only then is "not equipped" said: its index must hold no fragment that the main
+    branch's tree holds (merged, not consolidated), nor the branch's own fragment
+    with main's very content (a merged name reused)."""
+    tool=os.path.join(root,TRACKING_TOOL)
+    equipped=os.path.lexists(tool)
+    if equipped and not os.path.isfile(tool):
+        return "TRACKING_MISSING","%s is not a file (dangling link?): copy it again from the atelier's templates/"%TRACKING_TOOL
+    try:
+        main=main_branch(root)
+    except Refusal as e:
+        return "TRACKING_SKIPPED",str(e)
+    commit=None
+    for ref in ("refs/heads/"+main,"refs/remotes/origin/"+main):  # as atelier-tracking.py
+        try:
+            commit=git(root,"rev-parse","-q","--verify",ref+"^{commit}").decode().strip(); break
+        except OSError:
+            continue
+    try:
+        if commit is None: raise OSError(0,"")
+        first=git(root,"rev-list","--count",commit+"..HEAD").strip()==b"0"
+    except OSError:
+        return "TRACKING_SKIPPED","main branch '%s' or HEAD unreadable, fragment check skipped"%shown(main)
+    if not first: return "",""
+    if not equipped:  # said once per batch, at its first commit
+        return "TRACKING_SKIPPED","no %s, fragment check skipped"%TRACKING_TOOL
+    merged={}
+    for rec in git(root,"ls-tree","-r","-z",commit,"--",FRAGMENTS).split(b"\0"):
+        meta,_,path=rec.partition(b"\t")
+        if len(meta.split())==3 and meta.split()[1]==b"blob": merged[path]=meta.split()[2]
+    own=os.fsencode(FRAGMENTS+branch+".md")
+    hits=[]; raw=[]
+    for rec in git(root,"ls-files","-s","-z","--",FRAGMENTS).split(b"\0"):
+        meta,_,path=rec.partition(b"\t")
+        fields=meta.split()
+        if len(fields)!=3 or fields[2]!=b"0" or path not in merged: continue
+        if path==os.fsencode(FRAGMENTS+main+".md"): continue  # never consolidated
+        if path==own and fields[1]!=merged[path]: continue  # this batch's declaration, reused name
+        hits.append(shown(os.fsdecode(path))); raw.append(path)
+    if not hits: return "",""
+    # Gone from the working copy but still in the index: the consolidation is
+    # done and not staged; "consolidate" would only say "nothing to consolidate".
+    staged=[os.fsdecode(p) for p in raw if not os.path.lexists(os.path.join(root,os.fsdecode(p)))]
+    # Commands printed below must work from any directory (the hook inherits the
+    # cwd of git commit).
+    cd="" if os.path.realpath(os.getcwd())==os.path.realpath(root) else "cd %s && "%shlex.quote(root)
+    if staged:
+        tmp=os.environ.get("GIT_INDEX_FILE")
+        if tmp:
+            try:
+                real=os.path.join(root,git(root,"rev-parse","--git-path","index",env={k:v for k,v in os.environ.items() if k!="GIT_INDEX_FILE"}).decode().strip())
+            except OSError:
+                real=None
+            if real is None or os.path.realpath(tmp)!=os.path.realpath(real):
+                # `git commit -- <paths>`: the commit is built from a temporary index
+                # that holds HEAD plus those paths only, so the staged deletion is not in it.
+                return "TRACKING_REFUSED","first commit of the batch: %d fragment(s) merged in '%s' are in the index of this commit (%s) because it is built from a temporary index (git commit with paths): commit without paths, or add the consolidation's paths to the commit (%s, plus the tracking file and its archive that it changed)"%(
+                    len(raw),shown(main),", ".join(hits[:3])+(" (+%d)"%(len(hits)-3) if len(hits)>3 else ""),
+                    " ".join(shlex.quote(p) for p in staged))
+        left=len(raw)-len(staged)
+        return "TRACKING_REFUSED","first commit of the batch: %d fragment(s) merged in '%s' still in the index (%s): %sstage the consolidation with \"%sgit add -A -- %s\" plus the tracking file and its archive that it changed, then commit"%(
+            len(raw),shown(main),", ".join(hits[:3])+(" (+%d)"%(len(hits)-3) if len(hits)>3 else ""),
+            "" if not left else "%d of them still to consolidate: run \"%spython3 %s consolidate\", then "%(left,cd,TRACKING_TOOL),
+            cd," ".join(shlex.quote(p) for p in staged))
+    run="run \"%spython3 %s consolidate\""%(cd,TRACKING_TOOL)
+    if hits==[shown(os.fsdecode(own))]:
+        ownpath=os.path.join(root,os.fsdecode(own))
+        if os.path.isfile(ownpath) and not os.path.islink(ownpath):
+            try: written=git(root,"hash-object","--",os.fsdecode(own)).decode().strip()!=merged[own]
+            except OSError: written=False
+            if written:  # the new declaration is on disk, not in the index
+                return "TRACKING_REFUSED","first commit of the batch: this batch's declaration %s is written but not staged (the index still holds the fragment merged in '%s'): stage it with \"%sgit add -- %s\", then commit"%(hits[0],shown(main),cd,shlex.quote(os.fsdecode(own)))
+        return "TRACKING_REFUSED","first commit of the batch: %s is the fragment already merged in '%s' (reused branch name): %s, then write this batch's declaration"%(hits[0],shown(main),run)
+    return "TRACKING_REFUSED","first commit of the batch: %d fragment(s) merged in '%s' still in the index (%s%s): %s and commit its changes"%(
+        len(hits),shown(main),", ".join(hits[:3])," (+%d)"%(len(hits)-3) if len(hits)>3 else "",run)
 try:
     try:
         m=json.load(open(sys.argv[1]))
@@ -286,6 +374,11 @@ try:
         marker,text,said=scope(sys.argv[3],sys.argv[4])
         if marker=="SCOPE_REFUSED":
             print("\rSCOPE_REFUSED\t%s\t%s"%(said,text)); sys.exit(0)
+        if marker=="SCOPE_OK":
+            tmarker,ttext=fragments(sys.argv[3],sys.argv[4][len("refs/heads/"):])
+            if tmarker in ("TRACKING_REFUSED","TRACKING_MISSING"):
+                print("\r%s\t%s"%(tmarker,ttext)); sys.exit(0)
+            if tmarker: lines.insert(0,"\r%s\t%s"%(tmarker,ttext))
         if marker:
             lines.insert(0,"\r%s\t%s"%(marker,text))
     print("\n".join(lines))
@@ -320,6 +413,11 @@ case "$_ag_steps" in
       echo "GATE $_ag_gate: FAIL (scope)"
     } >&"$_ag_fd"
     forget_fingerprint; exit 1 ;;
+  $'\r'TRACKING_REFUSED*)
+    _ag_fd=2; [ -n "$_ag_verdict" ] && _ag_fd=1
+    { echo "✗ tracking — ${_ag_steps#*$'\t'}"; echo "GATE $_ag_gate: FAIL (tracking)"; } >&"$_ag_fd"
+    forget_fingerprint; exit 1 ;;
+  $'\r'TRACKING_MISSING*) echo "atelier: ${_ag_steps#*$'\t'}" >&2; forget_fingerprint; exit 2 ;;
 esac
 # The scope line, if any, comes first: it is cut from the steps and shown by each mode.
 _ag_scope=
@@ -332,8 +430,17 @@ case "$_ag_steps" in
       *)               _ag_scope="~ scope: ${_ag_scope#*$'\t'}" ;;
     esac ;;
 esac
+# Then the fragment check's info line, if any (pre-commit, scope passed).
+_ag_tracking=
+case "$_ag_steps" in
+  $'\r'TRACKING_SKIPPED$'\t'*)
+    _ag_tracking="${_ag_steps%%$'\n'*}"
+    case "$_ag_steps" in *$'\n'*) _ag_steps="${_ag_steps#*$'\n'}" ;; *) _ag_steps= ;; esac
+    _ag_tracking="~ tracking: ${_ag_tracking#*$'\t'}" ;;
+esac
 if [ -z "$_ag_steps" ]; then
   [ -n "$_ag_scope" ] && echo "$_ag_scope"
+  [ -n "$_ag_tracking" ] && echo "$_ag_tracking"
   echo "atelier: gate '$_ag_gate' is empty, nothing to do."; exit 0
 fi
 export ATELIER_GATE_RUNNING="$_ag_gate"
@@ -341,6 +448,7 @@ export ATELIER_PORTE_EN_COURS="$_ag_gate"
 
 if [ -n "$_ag_verdict" ]; then
   [ -n "$_ag_scope" ] && echo "$_ag_scope"
+  [ -n "$_ag_tracking" ] && echo "$_ag_tracking"
   # `exec`: the gate's process becomes python, so that a SIGTERM sent to the
   # gate reaches the handler that cleans up the temporary index.
   # The steps go through descriptor 3, not through argv: a string of more than
@@ -824,6 +932,7 @@ fi
 trap 'exit 130' INT
 echo "atelier: gate '$_ag_gate'"
 [ -n "$_ag_scope" ] && echo "  $_ag_scope"
+[ -n "$_ag_tracking" ] && echo "  $_ag_tracking"
 _ag_failures=0; _ag_missing=0
 while IFS=$'\t' read -r _ag_key _ag_cmd; do
   [ -z "$_ag_key" ] && continue

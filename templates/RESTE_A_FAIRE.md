@@ -8,8 +8,16 @@
 > sort d'ici dans le meme geste. L'archive ne se relit pas par defaut.
 > Une entree ne doit jamais decrire un etat faux. Verifier dans le code
 > avant d'ecrire ici — ce fichier peut etre perime.
+>
+> Suivi actif = ce fichier **+ les fragments non consolides**
+> (`.atelier/batches/<branche>.md`) : la PR d'un lot y met l'etat, l'archive
+> et les restes du lot ; `.githooks/atelier-tracking.py consolidate`, au debut
+> du lot suivant, verse l'archive en fin de `RESTE_A_FAIRE.archive.md` et les
+> restes devant la ligne `<!-- atelier:residues -->` ci-dessous.
 
 ## En cours
+
+<!-- atelier:residues -->
 
 ## A faire
 

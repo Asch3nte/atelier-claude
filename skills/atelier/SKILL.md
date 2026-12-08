@@ -165,6 +165,15 @@ check, with a message that says what to fix. It
 only sees commits that go through `pre-commit`: merges, `cherry-pick` and
 `revert` do not call it, so the PR review checks the declaration.
 
+**The declaration is also the batch's tracking fragment** in a project
+equipped with `.githooks/atelier-tracking.py`: line 1 stays the declaration,
+then `Register: <path>` and the sections `## State`, `## Archive` (optional,
+the text to append to the archive) and `## Residues` (optional, open `- [ ]`
+entries). The batch's PR moves its entries there instead of archiving; the
+next batch runs `atelier-tracking.py consolidate` first and commits it, and
+`pre-commit` refuses that batch's first commit while the index still holds a
+fragment merged in the main branch. Format and gestures: `scribe` agent.
+
 ## Tests: the verdict, not the stream
 
 Two distinct costs, and two distinct answers.

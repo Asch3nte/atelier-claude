@@ -79,7 +79,9 @@ Scope: docs/scoping/<feature>.md
 ```
 
 (or `Scope: docs/SCOPE.md`). The rest of the file is free, in the person's
-language.
+language — except in a repository equipped with fragments (`.githooks/atelier-tracking.py`),
+where the fragment also carries `Register:` and the `## State` / `## Archive` /
+`## Residues` sections (see `agents/scribe.md`).
 
 The `pre-commit` gate reads it: on any branch other than the main one, a commit
 without a declaration, or with a `Scope:` whose document is not

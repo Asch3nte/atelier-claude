@@ -26,6 +26,17 @@ reason, after saying it to the person. The `pre-commit` gate refuses the commit
 without it anyway — finding out at the commit costs the batch. The gate reads
 the index: the declaration and the document it cites must be tracked (`git add`).
 
+**Consolidate the merged batches first** — in a project equipped with
+`.githooks/atelier-tracking.py`, once on the batch's branch:
+`python3 .githooks/atelier-tracking.py consolidate` (`--dry-run` to see the
+plan). It appends the `## Archive` section of every fragment already merged in
+the main branch to the archive, pours their `## Residues` into the active file
+before the `<!-- atelier:residues -->` line, and deletes those fragments; then
+commit what it lists as the batch's **first** change. The `pre-commit` gate
+refuses the batch's first commit while a merged fragment is still in the index.
+There is no archiving PR: the active tracking is the active file plus the
+fragments not consolidated yet.
+
 **Scope the batch.** If it is too big to hold in one review, split it and
 announce the split. A batch that touches fifteen files will not be reviewed
 seriously — that is how defects get through.

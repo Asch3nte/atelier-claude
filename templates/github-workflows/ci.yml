@@ -83,3 +83,32 @@ jobs:
 
       - name: Run the CI gate
         run: ./.githooks/atelier-gate.sh ci
+
+      # Equipped projects only (.githooks/atelier-tracking.py present; a dangling
+      # link is an error, as in the gate). The checkout is shallow (one commit):
+      # the main branch's tip is fetched, and on a pull request the event's base
+      # commit too, so that `check --base` compares the archive with the real
+      # base of the PR even if main has moved since (the merge-base of a shallow
+      # clone does not exist, and falling back to main's current tip reports an
+      # append made on main as a rewrite). No `--branch`: the "merged and not
+      # consolidated" finding is left to the local gate, which sees the batch's
+      # own first commit; on a PR's merge commit it would fire on every fragment
+      # merged since the branch left main. Unverified: that the server serves
+      # a fetch by sha (GitHub does for reachable commits, from its documentation).
+      - name: Check the tracking fragments
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ ! -e .githooks/atelier-tracking.py ]; then
+            if [ -L .githooks/atelier-tracking.py ]; then
+              echo "::error::.githooks/atelier-tracking.py is a dangling link"
+              exit 2
+            fi
+            exit 0
+          fi
+          main="$(python3 -c 'import json, sys; m = json.load(open(".claude/project.json")); t = m.get("tests", {}) if isinstance(m, dict) else None; isinstance(t, dict) or sys.exit(".claude/project.json: the root and tests must be objects"); print(t.get("main_branch", t.get("branche_principale", "main")))')" || exit 2
+          git fetch --no-tags --depth=1 origin "+refs/heads/$main:refs/remotes/origin/$main"
+          if [ -n "$BASE_SHA" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
+          python3 .githooks/atelier-tracking.py check ${BASE_SHA:+--base "$BASE_SHA"}
