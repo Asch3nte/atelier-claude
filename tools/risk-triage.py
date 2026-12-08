@@ -28,11 +28,20 @@ estimated.
 Two sources of signals:
 
 - the **lexical patterns** below, on the added lines of production code
-  (tests, docs and lock files are ignored);
+  (tests, comments, docs and lock files are ignored); `memory` only on
+  Rust/C/C++/Go/C#/Swift files, where `unsafe` and `extern "C"` mean what they say;
 - the manifest key `risk_zones` (formerly `zones_de_risque`), which says what
   the lexicon does not see: that a pure function is called by the decoder on
   the peer's bytes. **The signal is judged on the code reached, not on the
-  modified file** — it is the zone that carries it.
+  modified file** — it is the zone that carries it. A zone lights on any
+  change of a file under its paths except a test file: added or removed lines,
+  code or not, a deleted, new or untracked file.
+
+Reformatting is not told apart from a change: it counts in full. Detecting it
+was tried and dropped on 2026-12-08:
+three rules on the diff text each let a real change through at level 0, and a
+Python AST exemption brought nothing on the only known case (batch 0 of
+triage-false-positives).
 
 Manifest keys are read in English first, then under their former French name
 (`risk_zones`/`zones_de_risque`, `paths`/`chemins`, `signals`/`signaux`,
@@ -75,6 +84,11 @@ SIGNALS_2 = {
     r"symlink|\bflock\b|tokio::fs|std::fs",
     "memory": r"\bunsafe\b|transmute|from_raw_parts|\bextern\s+\"C\"",
 }
+# `memory` is only judged there: elsewhere `unsafe` is a word in a regex or a
+# string (tools/mutant-dossier.py, DEF_FN: level 2 for nothing). Go
+# (`unsafe.Pointer`) and C# (`unsafe` blocks, pointers) give it its meaning too,
+# and so does Swift (`unsafe` expressions, SE-0458).
+MEMORY_CODE = re.compile(r"\.(?:rs|c|h|cc|cpp|hpp|go|cs|swift)$")
 
 # Level 1: what mostly produces C3, which normal review and mutation testing
 # catch without an adversarial pass.
@@ -144,33 +158,38 @@ def git(*args):
     return r.stdout
 
 
-def added_lines(base):
-    """{file: [(number, text)]} of the lines added since `base`. Paths come
-    from `-z`: the `+++` header of the patch stays quoted even with `-z`
-    (measured, git 2.55), hence one diff per file. A renamed file counts as a
-    new one."""
-    added = {}
+def changes(base):
+    """{file: [(number, text)]} since `base`: the added lines of every changed
+    file. Paths come from `-z`: the `+++` header of the patch stays quoted even
+    with `-z` (measured, git 2.55), hence one diff per file. A renamed file
+    counts as deleted plus new. A file listed without any hunk (mode change,
+    empty file created or deleted) is listed with no lines. So is an untracked
+    file, even unreadable."""
+    found = {}
     # `--end-of-options` and `--` force `base` to be a revision: without them, a
     # file name passes for a path and `--cached` for an option (measured: level 0).
+    # `--name-only -z`: one NUL-terminated path per entry, `--no-renames` so that
+    # a rename is two entries (the old path and the new one).
     tracked = git(
         "diff",
         "--name-only",
         "--no-renames",
-        "--diff-filter=d",
         "--ignore-submodules=none",
         "-z",
         "--end-of-options",
         base,
         "--",
-    )
+    ).split("\0")
     root = git("rev-parse", "--show-toplevel").rstrip("\n")
-    for path in filter(None, tracked.split("\0")):
-        added[path], number = [], 0
+    for path in filter(None, tracked):
+        added, hunks = [], 0
         # `-C root`: `-z` returns paths from the root, a pathspec starts from the
         # current directory. `--literal-pathspecs`: the name is not a pattern (a
         # path that matched nothing would give an empty diff, hence level 0).
         # Neither external diff nor textconv, `--text`: a binary or UTF-16 still
-        # gives its lines.
+        # gives its lines. `split("\n")`, not `splitlines()`: git ends a diff
+        # line on `\n` only, and `splitlines()` also cuts on `\r`, `\f`, `\x1c`…,
+        # which would shift the line numbers after such a character.
         for l in git(
             "--literal-pathspecs",
             "-C",
@@ -186,19 +205,33 @@ def added_lines(base):
             base,
             "--",
             path,
-        ).splitlines():
+        ).split("\n"):
             if m := HUNK.match(l):
                 number = int(m.group(1))
-            elif number and l.startswith("+"):  # number zero: still in the header
-                added[path].append((number, l[1:]))
+                hunks += 1
+            # No hunk yet: still in the header (`--- a/…`, `+++ b/…`). The new
+            # start is not enough to say so: a hunk that only removes gives
+            # `+0,0` when the file ends up empty (measured, git 2.56).
+            elif hunks and l.startswith("+"):
+                added.append((number, l[1:]))
                 number += 1
+        found[path] = added
     for path in filter(None, git("ls-files", "-z", "--others", "--exclude-standard").split("\0")):
         try:
             with open(path, encoding="utf-8", errors="replace") as f:
-                added[path] = list(enumerate(f.read().splitlines(), 1))
+                found[path] = list(enumerate(f.read().splitlines(), 1))
         except OSError:
-            continue
-    return added
+            found[path] = []
+    return found
+
+
+def is_comment(text):
+    """A line is a comment only if every fragment `splitlines()` cuts it into
+    is one: a line terminator inside the line (U+2028, `\\r`, `\\x0c`) can end a
+    comment for the language, and what follows is code (measured by the
+    reviewer against HEAD: `// note\\u2028eval(s)` in .js)."""
+    fragments = text.splitlines()
+    return all(COMMENT.match(f) for f in fragments) if fragments else bool(COMMENT.match(text))
 
 
 def production_lines(path, added):
@@ -215,9 +248,7 @@ def production_lines(path, added):
     except OSError:
         pass
     return [
-        (n, t)
-        for n, t in added
-        if (tests_start is None or n < tests_start) and not COMMENT.match(t)
+        (n, t) for n, t in added if (tests_start is None or n < tests_start) and not is_comment(t)
     ]
 
 
@@ -298,7 +329,7 @@ def main(argv):
         branch = key(tests, "main_branch", "branche_principale", "tests.") or "main"
         base = git("merge-base", f"origin/{branch}", "HEAD").strip()
 
-    added = added_lines(base)
+    changed = changes(base)
     project_zones = risk_zones(project)
     findings = {}  # signal -> [(level, "file:line", excerpt)]
 
@@ -307,14 +338,18 @@ def main(argv):
 
     patterns = [(s, 2, re.compile(p)) for s, p in SIGNALS_2.items()]
     patterns += [(s, 1, re.compile(p)) for s, p in SIGNALS_1.items()]
-    for path in sorted(added):
-        prod = production_lines(path, added[path])
+    for path in sorted(changed):
+        added = changed[path]
         for zone in project_zones:
-            if prod and any(fnmatch.fnmatch(path, g) for g in zone.get("paths", [])):
+            if not TESTS.search(path) and any(
+                fnmatch.fnmatch(path, g) for g in zone.get("paths", [])
+            ):
                 for signal in zone.get("signals", ["zone"]):
                     note(signal_name(signal), zone.get("level", 2), path, zone.get("reason", ""))
-        for n, text in prod:
+        for n, text in production_lines(path, added):
             for signal, level, pattern in patterns:
+                if signal == "memory" and not MEMORY_CODE.search(path):
+                    continue
                 if m := pattern.search(text):
                     note(signal, level, f"{path}:{n}", m.group(0))
 

@@ -29,6 +29,19 @@
   « Restes du lot guard-mutations-subagents ».
   Registre : `registres/atelier-claude-guard-mutations-subagents.md`.
 
+- **Triage — faux positifs et PA1-4** — livré sur la branche
+  `triage-false-positives` (empilée sur `guard-mutations-subagents`), pas encore
+  fusionné (PR à venir). Livré : signal `memory` limité à Rust/C/C++/Go/C#/Swift ;
+  zones allumées par tout changement (lignes retirées, non-code, supprimé, non
+  suivi, mode) = PA1-4 corrigé ; diff lu par `split("\n")`, ligne commentaire
+  écartée seulement si tous ses fragments le sont ; niveau 1 décidé par la
+  personne ; portes vertes. Détection du « format seul » abandonnée (décision de
+  la personne, 2026-12-08, après recherche : trois règles textuelles → trois C3
+  consécutifs ; exemption AST Python sans gain mesuré sur le lot 0) : voir
+  « Triage — faux positif « format seul » ». Restes : voir « Restes du lot
+  triage-false-positives ».
+  Registre : `registres/atelier-claude-triage-false-positives.md`.
+
 ## À faire
 
 - **`atelier-tests.py` — courses concurrentes et filtre** (constats hors lot
@@ -41,16 +54,27 @@
   2. (à vérifier) `atelier-tests.py delta -- <fichier>` ne restreint pas la
      course : > 120 s sur ce dépôt (unité `tests/templates/` entière ?), deux
      testers ont contourné par pytest direct.
-- **Triage — faux positifs** (justification : moins coûteux). Sur le lot 0, une
-  zone de risque touchée par du seul format/lint est montée au niveau 2
-  (2 passes adverses opus xhigh), abaissé à 1 par la personne. Piste :
-  `risk-triage.py` ignore les lignes dont seul le formatage change (ou les
-  compare à leur forme normalisée). Aussi : le mot `unsafe` dans une regex de
-  `tools/mutant-dossier.py` (`DEF_FN`) déclenche le signal `memory` (faux
-  positif lexical). Contre-exemple utile au calibrage : sur le lot 1a, le
-  niveau 2 prédit était juste (la passe adverse 1 a trouvé un C0).
-  Voir aussi PA1-4 dans « Restes du lot Faux verts » (zone non allumée sur
-  lignes retirées ou non-code), même fonction.
+- **Triage — faux positif « format seul »** (justification : moins coûteux).
+  Une zone de risque touchée par du seul reformatage monte au niveau 2 ; la
+  personne abaisse le niveau, comme au lot 0 (2 passes adverses opus xhigh
+  pour rien). Leçon : pas de règle textuelle (trois essais → trois C3
+  consécutifs). Piste future, seulement si un lot de pur formatage revient :
+  comparaison AST par langage, ou formateur du projet (voir le registre
+  `registres/atelier-claude-triage-false-positives.md`). Contre-exemple utile
+  au calibrage : sur le lot 1a, le niveau 2 prédit était juste (la passe
+  adverse 1 a trouvé un C0).
+
+- **Restes du lot triage-false-positives** (ouverts, laissés par le lot, non
+  fusionné ; registre `registres/atelier-claude-triage-false-positives.md`) :
+  - `mod tests {` seul changé dans un `.rs` de zone allume la zone (faux
+    positif) ;
+  - fichiers non suivis et `production_lines` découpent encore par
+    `splitlines()`/mode texte (numéros de ligne décalés sur U+2028, `\x0c`,
+    `\r` seul) ;
+  - un fragment commençant par `*` est pris pour un commentaire quel que soit
+    le langage (préexistant ; `// n\r*p = transmute(x);` manqué) ;
+  - nouveaux bancs non vérifiés par mutation.
+
 - **Restes du lot guard-mutations-subagents** (ouverts, laissés par le lot,
   populations résiduelles acceptées par la personne ; registre
   `atelier-claude-guard-mutations-subagents.md`).
@@ -230,9 +254,8 @@
     écartée ;
   - `Fatal Python error` dans le lecteur de la porte : non observé (1 500
     essais), non toléré par le banc ;
-  - PA1-4 : une zone de `risk-triage.py` ne s'allume que sur des lignes de
-    code ajoutées (`hooks/hooks.json`, lignes retirées, fichier supprimé →
-    niveau 0). À trancher avec « Triage — faux positifs » ;
+  - PA1-4 : traité sur la branche `triage-false-positives`, non fusionné
+    (voir « En cours ») ;
   - triage : un bump de sous-module dans une zone reste niveau 0 (chemin sans
     extension de code) ;
   - PA1-7 (C6) : `diff.interHunkContext` fausse `fichier:ligne` ;
