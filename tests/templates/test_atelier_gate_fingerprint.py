@@ -18,7 +18,14 @@ import time
 from pathlib import Path
 
 import pytest
-from gate_helpers import GATE, contract_fingerprint, fixed_log_dir, forge_cache, json_cache
+from gate_helpers import (
+    GATE,
+    contract_fingerprint,
+    declare_exemption,
+    fixed_log_dir,
+    forge_cache,
+    json_cache,
+)
 
 SKIP_LINE = "GATE pre-commit: PASS (already green on this tree {} min ago)\n"
 IS_ROOT = os.geteuid() == 0
@@ -1117,12 +1124,15 @@ def test_commit_abandoned_then_forgotten_file_added_hook_refuses_commit(root, re
 
 @pytest.mark.parametrize("switches", ["switch-to-main", "detached-head"])
 def test_reference_change_identical_tree_and_commit_reruns(run_gate, green, git, switches):
-    # A2 mirror: PASS on `feature`, then same commit, same tree, other reference.
+    # A2 mirror: PASS on `feature`, then same commit, other reference; tree identical
+    # to the commit except the staged scope declaration (same property).
     d, c = green(
         commands={"branch": '[ "$(git symbolic-ref -q HEAD)" = refs/heads/feature ]'},
         steps=["count", "branch"],
     )
     git(d, "switch", "-q", "-c", "feature")
+    # tree identical to the commit, except the staged scope declaration
+    declare_exemption(d, "feature")
     pass_gate(run_gate, d)
     assert c.value() == 1
     if switches == "switch-to-main":
@@ -1647,6 +1657,8 @@ def test_key_true_ref_still_holds(run_gate, repo, counter, git, switches):
         )
     )
     git(d, "switch", "-q", "-c", "feature")
+    # tree identical to the commit, except the staged scope declaration
+    declare_exemption(d, "feature")
     pass_gate(run_gate, d)
     assert c.value() == 1
     if switches == "switch-to-main":

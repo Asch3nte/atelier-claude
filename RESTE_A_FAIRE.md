@@ -13,10 +13,11 @@
 
 - **Code en anglais, et cadrage obligatoire** (2026-12-08, demande de
   l'utilisateur). **État : lot 1a-1 fait et relu, portes vertes, en PR #16, PAS
-  fusionné ; lot 1a-2 fait et relu, portes vertes, sera une PR empilée sur #16,
-  PAS fusionné, BLOQUÉ sur une décision de la personne (ci-dessous) ; lot 1b
-  fait et relu, PR à ouvrir empilée sur #17, PAS fusionné ; lot 2 pas commencé
-  (`/atelier-scope`, suivant).** Cadrage validé le 2026-12-08 :
+  fusionné ; lot 1a-2 fait et relu, portes vertes, PR #17 empilée sur #16, PAS
+  fusionné, BLOQUÉ sur une décision de la personne (ci-dessous) ; lot 1b fait et
+  relu, PR #18 empilée sur #17, PAS fusionné ; lot 2 fait mais BLOQUÉ sur une
+  décision de la personne (ci-dessous), PR à ouvrir empilée sur #18, PAS
+  fusionné.** Rien du chantier n'est fusionné. Cadrage validé le 2026-12-08 :
   `~/projets/registres/atelier-claude-cadrage-anglais-scope.md` (le détail y
   vit ; il deviendra `docs/scoping/english-and-scope.md`). Lots, dans l'ordre,
   une session chacun :
@@ -44,9 +45,20 @@
     `/atelier-batch`, `/atelier-gates`), prompts réécrits en anglais sans
     déplacer leur sens, règle « code en anglais par défaut », règle « parler à
     la personne dans sa langue » ;
-  - **Lot 2 — `/atelier-scope`** : `docs/SCOPE.md` et `docs/scoping/<feature>.md`,
-    porte pre-commit bloquante (cadrage `Status: validated` ou exemption
-    motivée).
+  - **Lot 2 — `/atelier-scope`** (registre
+    `atelier-claude-lot2-scope.md`) : fait, relu, branche `lot2-atelier-scope`,
+    PR à ouvrir empilée sur #18, **non fusionné, BLOQUÉ sur une décision de la
+    personne**. Livré : `commands/atelier-scope.md`,
+    `docs/scoping/english-and-scope.md`, déclaration
+    `.atelier/batches/<branche>.md`, vérification de cadrage à `pre-commit`
+    (lue dans l'index, fichiers ordinaires, exemptions fix/refactor/listed avec
+    motif ≥ 10 caractères). Deux passes adverses ont trouvé C3 toutes deux
+    (la classe ne décline pas) : arrêt selon la règle. **À décider** : les
+    heuristiques de branche principale de S11 (retrait du préfixe
+    `<remote>/`, repli `main`/`master`) produisent K1/K2. Proposition
+    (registre, « Clôture ») : valeur exacte de `tests.main_branch`,
+    `/atelier-init` écrit la vraie branche principale, refus explicite si le
+    manifeste est illisible ou non suivi ; puis une passe adverse sur ce delta.
   - Origine : sound-design-assistant amorcé sans cadrage (ni autres DAW ou
     sorties audio, ni interface de réglage discutés).
 
@@ -102,6 +114,29 @@
   - plugin atelier non chargé dans la session du compte claude-agartha (agents
     et skill absents) : les lots de la nuit du 2026-12-08 ont délégué à
     `general-purpose` en lui faisant lire `agents/<nom>.md`.
+
+- **Restes du lot 2 (cadrage)** (ouverts, laissés par le lot, non fusionné ;
+  registre `atelier-claude-lot2-scope.md`) :
+  - K1 (C3) : préfixe `<remote>/` retiré même si `refs/heads/<valeur>` existe
+    (la vraie branche principale est refusée, des branches tierces exemptées) ;
+  - K2 (C5) : repli `main`/`master` quand la branche configurée n'est pas
+    locale, même si elle existe en suivi distant (contournement par le nom) ;
+  - K3 (C3/C5) : manifeste retiré de l'index → l'arbre décide, `main_branch`
+    modifiable sans trace durable ;
+  - K4 (C3) : manifeste d'index lien symbolique ou JSON invalide → défaut
+    `main` sans consulter l'arbre (refus à tort, message faux) ;
+  - K5 (C5) : `git commit -a` avec déclaration supprimée de l'arbre : le conseil
+    `git add` indexe la suppression ;
+  - K6 (C4) : JSON très imbriqué dans le manifeste d'index → `RecursionError`,
+    exit 2 au lieu du défaut `main` promis par S12 ;
+  - H5 : fusions, `cherry-pick`, `revert` n'appellent pas `pre-commit` ; dit
+    dans la prose, la relecture de la PR vérifie la déclaration ;
+  - `/atelier-init` n'écrit pas la vraie branche principale dans le manifeste
+    (cause de H1) ;
+  - les autres branches ouvertes de ce dépôt ont désormais besoin d'une
+    déclaration (`.atelier/batches/<branche>.md`) pour commiter ;
+  - hors lot : relecture automatique par `domain-expert`, porte de cadrage en
+    CI.
 
 ## À faire
 

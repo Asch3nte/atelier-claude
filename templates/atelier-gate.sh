@@ -17,6 +17,16 @@
 # of its own for that call (otherwise it waited for the lock held by the outer
 # gate, which waits for its step: deadlock).
 # ATELIER_NO_CACHE=1 (formerly ATELIER_SANS_CACHE) runs the gate even if cached.
+# Scope check (pre-commit gate only, before any step and outside the cache: it
+# runs on every call): on a branch other than the main one (`tests.main_branch`,
+# formerly `tests.branche_principale`, read in the index's manifest, `main` by
+# default; `<remote>/<b>` counts as <b>; not a local branch: `main` and `master`
+# too), the commit requires `.atelier/batches/<branch>.md` with a
+# `Scope: docs/scoping/<feature>.md` (or `docs/SCOPE.md`) line pointing to a
+# document marked `Status: validated`, or an `Exempt: fix|refactor|listed —
+# <reason>` line. Both are read in the commit's index, as regular files, by
+# literal path. Otherwise FAIL (exit 1).
+# Detached HEAD and outside git: the check says it is skipped, on one line.
 set -uo pipefail
 
 _ag_nested="${ATELIER_GATE_RUNNING:-${ATELIER_PORTE_EN_COURS:-}}"
@@ -34,6 +44,20 @@ fi
 _ag_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 _ag_manifest="$_ag_root/.claude/project.json"
 _ag_gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null || true)"
+
+# What the scope check sees (pre-commit gate only, empty otherwise): `nogit`,
+# `detached`, `error`, or the full ref of the branch. `symbolic-ref -q` exits 1 on
+# a detached HEAD and 128 on a git error: only the first one is skipped.
+_ag_head=
+if [ "$_ag_gate" = "pre-commit" ]; then
+  if [ -z "$_ag_gitdir" ]; then
+    _ag_head=nogit
+  else
+    _ag_head="$(cd "$_ag_root" && git symbolic-ref -q HEAD 2>/dev/null)"
+    case "$?" in 0) ;; 1) _ag_head=detached ;; *) _ag_head=error ;; esac
+    [ -n "$_ag_head" ] || _ag_head=error
+  fi
+fi
 
 # A verdict other than PASS never leaves a fingerprint of the pre-commit gate
 # behind it: otherwise the next call would skip a red gate.
@@ -70,7 +94,7 @@ fi
 # its key on splitting: the command became the key, and the step a green
 # without running anything). The markers start with \r, which no key holds and
 # which the encoding removes from commands: a key cannot imitate them.
-_ag_steps="$(python3 -S - "$_ag_manifest" "$_ag_gate" <<'PY'
+_ag_steps="$(python3 -S - "$_ag_manifest" "$_ag_gate" "$_ag_root" "$_ag_head" <<'PY'
 import _signal,sys
 # Same handler as the gate, below: see its comments.
 _received=[]
@@ -80,15 +104,164 @@ sys.unraisablehook=lambda u: _received or sys.__unraisablehook__(u)
 for _s in (_signal.SIGINT, _signal.SIGTERM, _signal.SIGHUP):
     if _signal.getsignal(_s)!=_signal.SIG_IGN:
         _signal.signal(_s, _on_signal)
-import json
+import json,os,re
 def invalid(reason):
     print("\rINVALID_MANIFEST\t%s"%reason); sys.exit(0)
 def encode(s):
     return s.replace("\\","\\\\").replace("\n","\\n").replace("\r","\\r").replace("\t","\\t")
 # D2: English key first, former French key if absent; both = manifest error.
 FORMER={"gates":"portes","commands":"commandes","fingerprint_without_index":"empreinte_sans_index"}
-def spelling(m,new):
-    return new if new in m else FORMER[new] if FORMER[new] in m else None
+TESTS_FORMER={"main_branch":"branche_principale"}
+def spelling(m,new,former=FORMER):
+    return new if new in m else former[new] if former[new] in m else None
+def shown(s):
+    """User text on one line of the verdict: no control character, bounded."""
+    s="".join(c if c.isprintable() else "?" for c in s)
+    return s if len(s)<=160 else s[:160]+"…"
+DECLARATION=re.compile(r"(Scope|Exempt):(.*)")
+EXEMPTION=re.compile(r"(\S+?)\s*(?:—|-|:)\s+(.*)")
+EXEMPT_TYPES=("fix","refactor","listed")
+SCOPE_PATH=re.compile(r"docs/SCOPE\.md|docs/scoping/[^/].*\.md")
+MIN_REASON=10  # non-blank characters
+MANIFEST_REL=".claude/project.json"
+REGULAR=("100644","100755")
+def git(root,*args,env=None):
+    """stdout (bytes) of a git command run at root; OSError if it fails.
+    --literal-pathspecs (S13): a path holding * ? [ is never a pattern."""
+    import subprocess
+    r=subprocess.run(["git","--literal-pathspecs","-C",root]+list(args),capture_output=True,env=env)
+    if r.returncode!=0:
+        raise OSError(0,(r.stderr.decode("utf-8","replace").strip() or "git %s failed"%args[0]))
+    return r.stdout
+def index_entry(root,rel,env=None):
+    """(mode, blob) of rel at stage 0 of the index the commit is built from
+    (GIT_INDEX_FILE, inherited from git commit), "unmerged", or None if absent.
+    Exact path only: ls-files also lists what lies under a directory named rel."""
+    unmerged=False
+    for rec in git(root,"ls-files","-s","-z","--",rel,env=env).split(b"\0"):
+        meta,_,path=rec.partition(b"\t")
+        if path!=os.fsencode(rel): continue
+        mode,blob,stage=meta.decode().split()
+        if stage=="0": return mode,blob
+        unmerged=True
+    return "unmerged" if unmerged else None
+def blob_text(root,blob):
+    return git(root,"cat-file","blob",blob).decode("utf-8",errors="replace")
+def indexed_lines(root,rel,missing):
+    """(None, lines) for a regular file of the commit's index (S5, S14), else
+    (reason, None); `missing` is the reason when rel is nowhere."""
+    try:
+        entry=index_entry(root,rel)
+        if entry is None:
+            # S16: `git commit -- <paths>` builds the commit from a temporary index;
+            # a file added to the working index but left out of the commit is there.
+            if "GIT_INDEX_FILE" in os.environ:
+                env={k:v for k,v in os.environ.items() if k!="GIT_INDEX_FILE"}
+                if index_entry(root,rel,env) is not None:
+                    return "%s is not in the index of this commit: git add it and include it in the commit"%shown(rel),None
+            path=os.path.join(root,rel)
+            if not os.path.lexists(path): return missing,None
+            if os.path.isdir(path) and not os.path.islink(path): return not_regular(rel,"directory"),None
+            return untracked(rel),None
+        if entry=="unmerged": return "%s: unreadable (unmerged in the index)"%shown(rel),None
+        mode,blob=entry
+        if mode not in REGULAR:
+            return not_regular(rel,{"120000":"symbolic link","160000":"gitlink"}.get(mode,"mode "+mode)),None
+        return None,blob_text(root,blob).splitlines()
+    except OSError as e:
+        return "%s: unreadable (%s)"%(shown(rel),shown(e.strerror or str(e))),None
+def untracked(rel):
+    return "%s is not tracked by git: run \"git add %s\" (the check reads the index)"%(shown(rel),shown(rel))
+def not_regular(rel,what):
+    return "%s must be a regular file tracked by git (here: %s)"%(shown(rel),what)
+def main_branches(root,m):
+    """Branches the scope check leaves alone, and how to say so in a refusal.
+    S12: tests.main_branch is read in the index's manifest (an unstaged edit does
+    not move it); untracked manifest: the working tree's, already loaded (m).
+    S6: a malformed value is left to the test steps, `main` here.
+    S11: `<remote>/<b>` counts as <b>; a main branch that is not a local branch
+    also leaves `main` and `master` alone (`git init` without init.defaultBranch)."""
+    src=m
+    try:
+        entry=index_entry(root,MANIFEST_REL)
+        if entry is not None:
+            src={}
+            if entry!="unmerged" and entry[0] in REGULAR:
+                src=json.loads(blob_text(root,entry[1]))
+    except (OSError,ValueError):
+        src={}
+    tests=src.get("tests") if isinstance(src,dict) else None
+    raw="main"
+    if isinstance(tests,dict):
+        if "main_branch" in tests and "branche_principale" in tests:
+            print("\rMANIFEST_ERROR\tboth 'tests.main_branch' and 'tests.branche_principale' are set; keep only 'tests.main_branch'"); sys.exit(0)
+        key=spelling(tests,"main_branch",TESTS_FORMER)
+        if key and isinstance(tests[key],str) and tests[key].strip():
+            raw=tests[key]
+    main=raw
+    try:
+        remotes=git(root,"remote").decode("utf-8","surrogateescape").split()
+    except OSError:
+        remotes=[]
+    for r in sorted(remotes,key=len,reverse=True):
+        if main.startswith(r+"/") and len(main)>len(r)+1:
+            main=main[len(r)+1:]; break
+    ref=main if main.startswith("refs/heads/") else "refs/heads/"+main
+    try:
+        git(root,"show-ref","--verify","--quiet",ref); local=True
+    except OSError:
+        local=False
+    mains=[main]
+    said="'%s'"%shown(main)+("" if raw==main else " (from '%s')"%shown(raw))
+    if not local:
+        extra=[b for b in ("main","master") if b!=main]
+        mains+=extra
+        said+=", and %s since '%s' is not a local branch"%(" and ".join("'%s'"%b for b in extra),shown(main))
+    return mains,said
+def scope(m,root,head):
+    """Scope check of the pre-commit gate. Returns (marker, text, main): ("", "", "")
+    when not concerned (main branch), SCOPE_OK / SCOPE_SKIPPED with one info line,
+    SCOPE_REFUSED with the reason; `main` says which branches are left alone."""
+    if head=="nogit": return "SCOPE_SKIPPED","not a git repository, check skipped",""
+    if head=="detached": return "SCOPE_SKIPPED","detached HEAD, check skipped",""
+    if head=="error" or not head.startswith("refs/heads/"):
+        return "SCOPE_REFUSED","cannot read the current branch (git symbolic-ref HEAD)",""
+    branch=head[len("refs/heads/"):]
+    mains,said=main_branches(root,m)
+    if branch in mains or head in mains: return "","",""
+    rel=".atelier/batches/%s.md"%branch
+    why,lines=indexed_lines(root,rel,"no declaration file %s"%shown(rel))
+    if why: return "SCOPE_REFUSED",why,said
+    found=None
+    for line in lines:
+        hit=DECLARATION.match(line.strip().lstrip("﻿").lstrip())
+        if hit: found=hit; break
+    if not found:
+        return "SCOPE_REFUSED","%s: no line starting with \"Scope:\" or \"Exempt:\""%shown(rel),said
+    kind,value=found.group(1),found.group(2).strip()
+    if kind=="Exempt":
+        hit=EXEMPTION.fullmatch(value)
+        if not hit:
+            return "SCOPE_REFUSED","%s: \"Exempt:\" expects \"Exempt: fix|refactor|listed — <reason>\""%shown(rel),said
+        etype,reason=hit.group(1),hit.group(2).strip()
+        if etype not in EXEMPT_TYPES:
+            return "SCOPE_REFUSED","%s: unknown exemption type '%s' (fix, refactor or listed)"%(shown(rel),shown(etype)),said
+        n=sum(1 for c in reason if not c.isspace())
+        if n<MIN_REASON:
+            return "SCOPE_REFUSED","%s: exemption reason too short (%d non-blank character(s), at least %d)"%(shown(rel),n,MIN_REASON),said
+        return "SCOPE_OK","exempt (%s): %s"%(etype,shown(reason)),""
+    parts=value.split("/")
+    if not SCOPE_PATH.fullmatch(value) or "\0" in value or any(p in ("",".","..") for p in parts):
+        return "SCOPE_REFUSED","%s: Scope '%s' is neither docs/SCOPE.md nor docs/scoping/<feature>.md"%(shown(rel),shown(value)),said
+    why,lines=indexed_lines(root,value,"%s: Scope %s does not exist"%(shown(rel),shown(value)))
+    if why: return "SCOPE_REFUSED",why,said
+    status=None
+    for line in lines:
+        t=line.strip().lstrip("﻿").strip()
+        if t.startswith("Status:"): status=t; break
+    if status!="Status: validated":
+        return "SCOPE_REFUSED","%s is not validated (%s)"%(shown(value),shown(status) if status else "no \"Status: validated\" line"),said
+    return "SCOPE_OK","%s (Status: validated)"%shown(value),""
 try:
     try:
         m=json.load(open(sys.argv[1]))
@@ -120,6 +293,13 @@ try:
         cmd="%s"%(cmds[key],)
         if "\0" in cmd: invalid("command %s: null byte"%json.dumps(key))
         lines.append("%s\t%s"%(key,encode(cmd)))
+    # Scope check last: a manifest error, then a missing command (exit 2), come first.
+    if gate=="pre-commit" and sys.argv[4] and not any(l.startswith("\rMISSING") for l in lines):
+        marker,text,said=scope(m,sys.argv[3],sys.argv[4])
+        if marker=="SCOPE_REFUSED":
+            print("\rSCOPE_REFUSED\t%s\t%s"%(said,text)); sys.exit(0)
+        if marker:
+            lines.insert(0,"\r%s\t%s"%(marker,text))
     print("\n".join(lines))
     if _received: sys.exit(_received[0])  # last: bash only sees the exit code
 except SystemExit:
@@ -137,12 +317,40 @@ case "$_ag_steps" in
   $'\r'INVALID_MANIFEST*) echo "atelier: unreadable manifest — ${_ag_steps#*$'\t'}" >&2; forget_fingerprint; exit 2 ;;
   $'\r'MANIFEST_ERROR*)   echo "atelier: manifest error — ${_ag_steps#*$'\t'}" >&2; forget_fingerprint; exit 2 ;;
   $'\r'UNKNOWN_GATE*)     echo "atelier: gate '$_ag_gate' missing from the manifest. Known gates: ${_ag_steps#*$'\t'}" >&2; forget_fingerprint; exit 2 ;;
+  $'\r'SCOPE_REFUSED*)
+    # Same stream as each mode's verdict: stdout in --verdict, stderr otherwise.
+    _ag_fd=2; [ -n "$_ag_verdict" ] && _ag_fd=1
+    {
+      _ag_why="${_ag_steps#*$'\t'}"; _ag_main="${_ag_why%%$'\t'*}"; _ag_why="${_ag_why#*$'\t'}"
+      echo "✗ scope — $_ag_why"
+      echo "atelier: this branch needs a validated scope or a declared exemption, in .atelier/batches/<branch>.md:"
+      echo "atelier:   run /atelier-scope, then write \"Scope: docs/scoping/<feature>.md\" (document marked \"Status: validated\");"
+      echo "atelier:   or write \"Exempt: fix|refactor|listed — <reason, at least 10 characters>\"."
+      [ -n "$_ag_main" ] && echo "atelier: no declaration needed on the main branch: $_ag_main (tests.main_branch in .claude/project.json)."
+      echo "GATE $_ag_gate: FAIL (scope)"
+    } >&"$_ag_fd"
+    forget_fingerprint; exit 1 ;;
 esac
-if [ -z "$_ag_steps" ]; then echo "atelier: gate '$_ag_gate' is empty, nothing to do."; exit 0; fi
+# The scope line, if any, comes first: it is cut from the steps and shown by each mode.
+_ag_scope=
+case "$_ag_steps" in
+  $'\r'SCOPE_OK$'\t'*|$'\r'SCOPE_SKIPPED$'\t'*)
+    _ag_scope="${_ag_steps%%$'\n'*}"
+    case "$_ag_steps" in *$'\n'*) _ag_steps="${_ag_steps#*$'\n'}" ;; *) _ag_steps= ;; esac
+    case "$_ag_scope" in
+      $'\r'SCOPE_OK*) _ag_scope="✓ scope — ${_ag_scope#*$'\t'}" ;;
+      *)               _ag_scope="~ scope: ${_ag_scope#*$'\t'}" ;;
+    esac ;;
+esac
+if [ -z "$_ag_steps" ]; then
+  [ -n "$_ag_scope" ] && echo "$_ag_scope"
+  echo "atelier: gate '$_ag_gate' is empty, nothing to do."; exit 0
+fi
 export ATELIER_GATE_RUNNING="$_ag_gate"
 export ATELIER_PORTE_EN_COURS="$_ag_gate"
 
 if [ -n "$_ag_verdict" ]; then
+  [ -n "$_ag_scope" ] && echo "$_ag_scope"
   # `exec`: the gate's process becomes python, so that a SIGTERM sent to the
   # gate reaches the handler that cleans up the temporary index.
   # The steps go through descriptor 3, not through argv: a string of more than
@@ -625,6 +833,7 @@ fi
 # A signal ignored on entry stays so: bash ignores this trap, normal verdict (measured).
 trap 'exit 130' INT
 echo "atelier: gate '$_ag_gate'"
+[ -n "$_ag_scope" ] && echo "  $_ag_scope"
 _ag_failures=0; _ag_missing=0
 while IFS=$'\t' read -r _ag_key _ag_cmd; do
   [ -z "$_ag_key" ] && continue

@@ -43,7 +43,11 @@ The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`.
   `expert-domaine` → `domain-expert`, `/atelier-chantier` → `/atelier-batch`,
   `/atelier-portes` → `/atelier-gates` (`qa-runner`, `scribe`, `/atelier-init`
   unchanged); a project `CLAUDE.md` that cites the old names carries an old
-  block — replace it as in step 4.
+  block — replace it as in step 4. Say also that the new `atelier-gate.sh`
+  brings the **scope check**: once copied, every commit on a branch other than
+  the main one requires `.atelier/batches/<branch>.md` (a validated scope or a
+  declared exemption, see `/atelier-scope`). Until the template is copied
+  again, the project is not covered.
 
 `git init` if the folder is not a repository yet.
 
@@ -171,3 +175,10 @@ visibility: publishing a repository is hard to undo.
 
 What was created, the manifest chosen, the gate result, the repository URL,
 and what remains to complete — typically the `commands` keys left empty.
+
+## 8. A new project is scoped before any code
+
+A new project goes through `/atelier-scope` (`docs/SCOPE.md`, validated by the
+person) **before its first line of code**. Say so in the report: the
+`pre-commit` gate refuses any commit on a branch other than the main one without
+a declaration in `.atelier/batches/<branch>.md`.
