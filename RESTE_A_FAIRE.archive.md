@@ -141,3 +141,51 @@ _(section d'origine : À faire (partie couverte de --durations : ce dépôt))_
     `.claude/project.json` (`tests.complet`, `tests.delta`) ne l'a pas encore.
     *Pris par le lot Finitions (En cours) : ce dépôt est couvert dans l'arbre de
     travail, non fusionné ; les manifestes des autres dépôts ne le sont pas.*~~ ✅ **fait** (2026-11-07) — lot Finitions, PR #13, merge `42ec626`
+
+### En cours — archivé le 2026-12-08
+
+- ~~**Code en anglais, et cadrage obligatoire** (2026-12-08, demande de~~
+  ~~l'utilisateur). **État : lot 1a-1 fait et relu, portes vertes, en PR #16, PAS~~
+  ~~fusionné ; lot 1a-2 fait et relu, portes vertes, PR #17 empilée sur #16, PAS~~
+  ~~fusionné, plus bloqué (décision de la personne du 2026-12-08 : option 1) ; lot~~
+  ~~1b fait et relu, PR #18 empilée sur #17, PAS fusionné ; lot 2 fait et relu~~
+  ~~(S17, S18), plus bloqué, PR à ouvrir empilée sur #18, PAS fusionné. CI rouge~~
+  ~~sur #16/#17/#18, corrigée dans les tests et remontée dans la pile : CI~~
+  ~~relancée, résultat pas encore connu.** Rien du chantier n'est fusionné. Cadrage validé le 2026-12-08 :~~
+  ~~`~/projets/registres/atelier-claude-cadrage-anglais-scope.md` (le détail y~~
+  ~~vit ; il deviendra `docs/scoping/english-and-scope.md`). Lots, dans l'ordre,~~
+  ~~une session chacun :~~
+  - ~~**Lot 1a — migration du code en anglais**, scindé en deux par~~
+    ~~l'orchestrateur :~~
+    - ~~**1a-1 — `tools/` et `hooks/`** (registre~~
+      ~~`atelier-claude-lot1a1-english-tools.md`) : fait, relu, portes vertes ;~~
+      ~~branche `lot1a1-english-tools-hooks`, PR #16, **non fusionné** ;~~
+    - ~~**1a-2 — `templates/` (gabarits), clés du manifeste en anglais (anciennes~~
+      ~~clés toujours lues), sortie d'`atelier-tests.py` et de la porte en~~
+      ~~anglais** (registre `atelier-claude-lot1a2-english-templates.md`) : fait,~~
+      ~~relu, portes vertes ; branche `lot1a2-english-templates`, PR empilée sur~~
+      ~~#16, **non fusionné** ; C0 de la passe hostile 1 (noms anglais de D2~~
+      ~~déjà employés par un manifeste ancien) tranché par la personne le~~
+      ~~2026-12-08 : option 1, noms anglais réservés, renommage à la migration~~
+      ~~(0 sur 4 manifestes concernés), aucun code à changer ;~~
+  - ~~**Lot 1b — agents et commandes** (registre~~
+    ~~`atelier-claude-lot1b-english-prompts.md`) : fait et relu ; branche~~
+    ~~`lot1b-english-prompts`, PR empilée sur #17 à ouvrir, **non fusionné**.~~
+    ~~Renommage (`implementer`, `tester`, `hostile-reviewer`, `domain-expert`,~~
+    ~~`/atelier-batch`, `/atelier-gates`), prompts réécrits en anglais sans~~
+    ~~déplacer leur sens, règle « code en anglais par défaut », règle « parler à~~
+    ~~la personne dans sa langue » ;~~
+  - ~~**Lot 2 — `/atelier-scope`** (registre~~
+    ~~`atelier-claude-lot2-scope.md`) : fait, relu, branche `lot2-atelier-scope`,~~
+    ~~PR à ouvrir empilée sur #18, **non fusionné**. Livré :~~
+    ~~`commands/atelier-scope.md`, `docs/scoping/english-and-scope.md`,~~
+    ~~déclaration `.atelier/batches/<branche>.md`, vérification de cadrage à~~
+    ~~`pre-commit` (lue dans l'index, fichiers ordinaires, exemptions~~
+    ~~fix/refactor/listed avec motif ≥ 10 caractères). Règle de branche principale~~
+    ~~simplifiée (S17, décision de la personne) : valeur exacte de~~
+    ~~`tests.main_branch` (défaut `main`), refus explicites si le manifeste est~~
+    ~~illisible ou non suivi ; correctifs J1–J6 de la passe hostile S17 (S18).~~
+    ~~**Reste au choix de la personne** : une dernière passe adverse sur S18.~~
+  - ~~Origine : sound-design-assistant amorcé sans cadrage (ni autres DAW ou~~
+    ~~sorties audio, ni interface de réglage discutés).~~
+  ✅ **fait** (2026-12-08) — lots 1a-1 (PR #16), 1a-2 (PR #17, via la branche empilée), 1b (PR #18), 2 (PR #19) ; branche empilée fusionnée dans `main` par la PR #21 (merge c244d02). Restes ouverts des lots : voir « Restes du lot 1a-1 / 1a-2 / 1b / 2 » dans RESTE_A_FAIRE.md.
