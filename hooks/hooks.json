@@ -1,5 +1,5 @@
 {
-  "description": "Tracking-file upkeep reminder (Stop, display only) and deterrent guard for subagents (PreToolUse Bash: refuses a recursive rm or an out-of-repo script aimed at the root; in an atelier repository, also refuses waiting, a mutation sweep by the tester and the bare suite).",
+  "description": "Tracking-file upkeep reminder (Stop, display only) and deterrent guard for subagents (PreToolUse Bash: refuses a recursive rm or an out-of-repo script aimed at the root; in an atelier repository, also refuses waiting, a mutation sweep or write by any subagent through the direct forms, read-only inspection allowed, and the bare suite).",
   "hooks": {
     "Stop": [
       {
