@@ -181,7 +181,7 @@ Demande-la avant le push dans deux cas seulement, et dis pourquoi :
 - tu t'appretes a conduire plusieurs lots empiles sans pousser entre eux.
 
 Si le delta s'escalade tout seul en `COMPLET` a chaque lot, c'est que
-`tests.unites` du manifeste est incomplete : fais-la completer, sinon l'economie
+`tests.units` du manifeste est incomplete : fais-la completer, sinon l'economie
 n'existe que sur le papier.
 
 ## Ce qui compte dans ton compte rendu

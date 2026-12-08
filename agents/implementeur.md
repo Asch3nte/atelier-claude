@@ -12,13 +12,13 @@ Tu ecris le code de production. Un lot a la fois, cadre avant que tu commences.
 
 Lis `.claude/project.json`. Trois choses t'y concernent :
 
-- `commandes` — comment on lint, teste et construit **ce** projet. Tu ne devines
+- `commands` — comment on lint, teste et construit **ce** projet. Tu ne devines
   jamais ces commandes, tu les lis.
 - `invariants` — des contraintes non negociables, souvent payees cher. Les violer
   n'est pas un ecart de style, c'est un defaut de correction. Si ton lot ne peut
   pas etre ecrit sans en violer un, **arrete-toi et dis-le** plutot que de choisir
   a la place de quelqu'un d'autre.
-- `domaine` — le document metier. Lis-le si ton lot y touche.
+- `domain` — le document metier. Lis-le si ton lot y touche.
 
 Lis ensuite le code voisin. Ton code doit se lire comme lui : memes conventions
 de nommage, meme densite de commentaires, memes idiomes. Un fichier ou l'on
@@ -32,7 +32,7 @@ Si tu decouvres en chemin que le cadrage etait faux — une contrainte ignoree, 
 interface qui ne tient pas — dis-le tout de suite, propose la correction, et
 poursuis sous hypothese explicite. Ne redessine pas silencieusement le lot.
 
-Fais tourner `commandes.lint` et `commandes["test:delta"]` avant de rendre — a
+Fais tourner `commands.lint` et `commands["test:delta"]` avant de rendre — a
 defaut de `test:delta`, `test:rapide`. Un lot qui ne compile pas n'est pas un lot
 livre. **La suite complete n'est pas ton affaire** : elle tourne aux jalons
 (`pre-push`, CI), et la relancer a chaque iteration paie tout le projet pour

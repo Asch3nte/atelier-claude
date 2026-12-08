@@ -12,24 +12,30 @@
 ## En cours
 
 - **Code en anglais, et cadrage obligatoire** (2026-12-08, demande de
-  l'utilisateur). **État : lot 1a-1 fait et relu, portes vertes, PAS fusionné ;
-  1a-2, 1b et 2 pas commencés.** Cadrage validé le 2026-12-08 :
+  l'utilisateur). **État : lot 1a-1 fait et relu, portes vertes, en PR #16, PAS
+  fusionné ; lot 1a-2 fait et relu, portes vertes, sera une PR empilée sur #16,
+  PAS fusionné, BLOQUÉ sur une décision de la personne (ci-dessous) ; 1b et 2
+  pas commencés.** Cadrage validé le 2026-12-08 :
   `~/projets/registres/atelier-claude-cadrage-anglais-scope.md` (le détail y
   vit ; il deviendra `docs/scoping/english-and-scope.md`). Lots, dans l'ordre,
   une session chacun :
   - **Lot 1a — migration du code en anglais**, scindé en deux par
     l'orchestrateur :
-    - **1a-1 — `tools/` et `hooks/`** (en cours de clôture ; registre
+    - **1a-1 — `tools/` et `hooks/`** (registre
       `atelier-claude-lot1a1-english-tools.md`) : fait, relu, portes vertes ;
-      branche `lot1a1-english-tools-hooks`, **non fusionné** (sera une PR
-      empilée sur `suivi-cadrage-anglais-scope`, elle-même pas encore fusionnée) ;
-    - **1a-2 — `templates/` (gabarits), clés du manifeste, sortie d'`atelier-tests.py`
-      en anglais** (avec lecture des anciennes clés) : à faire, registre à venir.
-      Doit aussi : migrer la skill (`skills/atelier/SKILL.md:419-431` nomme
-      encore les signaux en français), fixer la forme de `--list`
-      (`command  [<suite>]: <cmd>`, `command: <cmd>`, `selection: <desc>`, en
-      colonne 0 ; `(rien)` → `(nothing)`) et exiger un banc de bout en bout de
-      `spot-mutant.py` contre le vrai `templates/atelier-tests.py` anglais ;
+      branche `lot1a1-english-tools-hooks`, PR #16, **non fusionné** ;
+    - **1a-2 — `templates/` (gabarits), clés du manifeste en anglais (anciennes
+      clés toujours lues), sortie d'`atelier-tests.py` et de la porte en
+      anglais** (registre `atelier-claude-lot1a2-english-templates.md`) : fait,
+      relu, portes vertes ; branche `lot1a2-english-templates`, PR empilée sur
+      #16 à ouvrir, **non fusionné, bloqué sur la décision de la personne**
+      (registre, section « Décision ouverte pour la personne ») : C0 de la passe
+      hostile 1, les noms anglais de D2 déjà employés comme mode ou clé libre
+      d'un manifeste ancien. Option 1 (recommandée) : noms anglais réservés,
+      renommage à la migration (population mesurée : 0 sur 4 manifestes).
+      Option 2 : détection d'époque (`commandes`/`portes` = lecture à l'ancienne
+      en bloc, `commands`/`gates` = à la nouvelle, les deux = erreur), au prix
+      d'un lot de correctif et d'une passe adverse ;
   - **Lot 1b — agents et commandes** : renommage (`implementer`, `tester`,
     `hostile-reviewer`, `domain-expert`, `/atelier-batch`, `/atelier-gates`),
     prompts réécrits en anglais sans déplacer leur sens, règle « code en
@@ -55,12 +61,28 @@
   - alias d'options : forme exacte seulement, pas de `--opt=valeur`
     (préexistant).
 
+- **Restes du lot 1a-2** (ouverts, laissés par le lot, non fusionné ; registre
+  `atelier-claude-lot1a2-english-templates.md`) :
+  - préexistants, relevés par l'implémenteur : en forme à plat, un mode égal à
+    une clé qui n'est pas un mode exécute la valeur de cette clé comme commande ;
+    `tests` non objet → trace Python, exit 1 au lieu de 2 ; types non validés ;
+    le compte de la sélection inclut les fichiers ignorés ;
+  - le message de repli dit `tests.full` même quand le manifeste n'a que
+    `complet` ;
+  - nom du job CI « Portes de qualite » gardé en français : la config de
+    protection de branche préparée le nomme, à renommer ensemble (décision de la
+    personne) ;
+  - F7 : la morsure du banc n'est vérifiée que pour `ROOT` (8 autres noms non
+    vérifiés) ; les nouveaux bancs ne sont pas vérifiés par mutation ;
+  - fichiers de cache, journal et verrou de la porte renommés `porte-*` →
+    `gate-*` : un projet recopié perd son cache une fois.
+
 ## À faire
 
 - **Manifestes : `--durations`** dans la commande de test, pour que les durées
   (R3, livrées par le lot 1a) rendent quelque chose. Ce dépôt est couvert (lot
   Finitions, PR #13) ; restent les manifestes `.claude/project.json`
-  (`tests.complet`, `tests.delta`) des autres dépôts.
+  (`tests.full` (ex-`tests.complet`), `tests.delta`) des autres dépôts.
 
 - **Restes du lot 1b** (ouverts, laissés par le lot ; registre
   `atelier-claude-lot1b.md`) :
@@ -159,12 +181,12 @@
   - PA1-7 (C6) : `diff.interHunkContext` fausse `fichier:ligne` ;
   - `risk-triage.py` lancé d'un sous-dossier rend niveau 0 (antérieur au
     lot) ;
-  - gabarits : codes `A13` (`modeles/atelier-gate.sh`), `adv1/corpus`,
-    `registre #15` à `#22` (`modeles/atelier-tests.py`) encore dans les
+  - gabarits : codes `A13` (`templates/atelier-gate.sh`), `adv1/corpus`,
+    `registre #15` à `#22` (`templates/atelier-tests.py`) encore dans les
     commentaires ;
   - R6 (garde par valeur sur `--` ; `--end-of-options` demande git ≥ 2.24),
     S6, S9 ;
-  - G4 : un projet sur `master` sans `tests.branche_principale` paie la suite
+  - G4 : un projet sur `master` sans `tests.main_branch` (ex-`tests.branche_principale`) paie la suite
     complète à chaque delta ;
   - banc `spot-mutant` : le refus ne nomme pas le manifeste ; journal
     peut-être illisible après retrait de la copie ;
@@ -180,7 +202,7 @@
     ne connaît pas la négation ;
   - contrôle 2 : bloc marqué `sh` mais `$'\t'` est un bashisme ; aucun mutant
     fin joué dessus ;
-  - `commands/atelier-init.md` ne parle de `--durations` que pour `complet`
+  - `commands/atelier-init.md` ne parle de `--durations` que pour `full` (ex-`complet`)
     (pas pour `delta`) ;
   - bancs K2 sautés si `gawk` manque, alors que les commandes appellent `awk` ;
     doublon C6 `test_hook_du_depot_identique_au_gabarit` ;

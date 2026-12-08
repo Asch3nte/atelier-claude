@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# pre-push gate — installed by /atelier-init.
+# A push that only deletes refs sends no code: no gate, except in a repository
+# with submodules (`.gitmodules` at the root): git removes the refs rejected in
+# advance from the input but still pushes the submodules' commits (reproduced,
+# git 2.55, push --prune --recurse-submodules=on-demand).
+# Git then passes `(delete) <zeros> <ref> <sha>` (measured: git 2.55, push --delete).
+# Everything else runs the gate: empty input, mixed push, malformed line,
+# terminal (run by hand: `read` blocks there, measured). When in doubt, it runs.
+root="$(git rev-parse --show-toplevel)"
+if [ ! -t 0 ] && [ ! -e "$root/.gitmodules" ]; then
+  deletion='^[^ ]+ (0{40}|0{64}) [^ ]+ ([0-9a-f]{40}|[0-9a-f]{64})$'
+  lines=0 others=0
+  # `|| [ -n ... ]`: a last line without a line ending counts too.
+  while IFS= read -r line || [ -n "$line" ]; do
+    lines=$((lines + 1))
+    [[ $line =~ $deletion ]] || others=$((others + 1))
+  done
+  if [ "$lines" -gt 0 ] && [ "$others" -eq 0 ]; then
+    echo "atelier: deletion-only push, pre-push gate skipped."
+    exit 0
+  fi
+fi
+exec "$root/.githooks/atelier-gate.sh" --verdict pre-push

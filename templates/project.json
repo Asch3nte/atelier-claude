@@ -1,32 +1,32 @@
 {
-  "nom": "NOM_DU_PROJET",
+  "name": "PROJECT_NAME",
   "stack": [],
-  "racine_tests": "tests",
-  "commandes": {
+  "tests_root": "tests",
+  "commands": {
     "install": "",
     "format": "",
     "format:check": "",
     "lint": "",
     "test:delta": "python3 .githooks/atelier-tests.py delta",
-    "test": "python3 .githooks/atelier-tests.py complet",
+    "test": "python3 .githooks/atelier-tests.py full",
     "build": ""
   },
-  "portes": {
+  "gates": {
     "installation": ["install"],
     "pre-commit": ["format:check", "lint", "test:delta"],
     "pre-push": ["test"],
     "ci": ["format:check", "lint", "test"]
   },
   "tests": {
-    "complet": "",
+    "full": "",
     "delta": "",
-    "sortie": "generique",
-    "branche_principale": "main",
-    "unites": {},
-    "tout_si": [],
-    "ignorer": ["*.md", "docs/", ".claude/", ".githooks/", ".github/"]
+    "output": "generic",
+    "main_branch": "main",
+    "units": {},
+    "all_if": [],
+    "ignore": ["*.md", "docs/", ".claude/", ".githooks/", ".github/"]
   },
-  "domaine": "docs/DOMAINE.md",
+  "domain": "docs/DOMAINE.md",
   "invariants": [],
-  "zones_de_risque": []
+  "risk_zones": []
 }

@@ -28,7 +28,7 @@ et c'est elle qui tranche.
 **Cette regle est repetee dans le `CLAUDE.md` de chaque projet, et c'est
 volontaire.** Une regle qui ne vit que dans cette skill n'est lue qu'une fois la
 skill chargee — donc trop tard pour dire qu'il fallait la charger. Voir
-`modeles/CLAUDE-atelier.md`.
+`templates/CLAUDE-atelier.md`.
 
 ## Le manifeste
 
@@ -38,76 +38,82 @@ inferer un gestionnaire de paquets, ni coder en dur `cargo test` ou `pytest`.
 
 ```json
 {
-  "nom": "onkyo-console",
+  "name": "onkyo-console",
   "stack": ["rust", "typescript"],
-  "racine_tests": "src-tauri/tests",
-  "commandes": {
+  "tests_root": "src-tauri/tests",
+  "commands": {
     "install":     "npm ci && cargo fetch",
     "format":      "cargo fmt --all && npx prettier --write .",
     "format:check":"cargo fmt --all -- --check && npx prettier --check .",
     "lint":        "cargo clippy --all-targets -- -D warnings && npx eslint .",
     "test:delta":  "python3 .githooks/atelier-tests.py delta",
-    "test":        "python3 .githooks/atelier-tests.py complet",
+    "test":        "python3 .githooks/atelier-tests.py full",
     "couverture":  "cargo llvm-cov --summary-only",
     "build":       "npm run tauri build",
     "run":         "npm run tauri dev"
   },
-  "portes": {
+  "gates": {
     "pre-commit": ["format:check", "lint", "test:delta"],
     "pre-push":   ["test"],
     "ci":         ["format:check", "lint", "test", "couverture"]
   },
   "tests": {
-    "complet": "cargo test --workspace --no-fail-fast",
+    "full":    "cargo test --workspace --no-fail-fast",
     "delta":   "cargo test --no-fail-fast {cibles}",
-    "sortie":  "cargo",
-    "unites": {
+    "output":  "cargo",
+    "units": {
       "crates/onkyo-protocole/": "-p onkyo-protocole",
       "crates/onkyo-client/":    "-p onkyo-client",
       "src-tauri/":              "-p onkyo-console",
       "src/":                    null
     },
-    "tout_si": ["Cargo.toml", "Cargo.lock"],
-    "ignorer": ["*.md", "docs/", ".claude/", ".githooks/", ".github/"]
+    "all_if": ["Cargo.toml", "Cargo.lock"],
+    "ignore": ["*.md", "docs/", ".claude/", ".githooks/", ".github/"]
   },
-  "domaine": "docs/DOMAINE.md",
+  "domain": "docs/DOMAINE.md",
   "invariants": [
     "Une seule connexion eISCP pour tout le processus",
     "Au moins 50 ms entre deux trames envoyees a l'ampli"
   ],
-  "zones_de_risque": [
-    { "chemins": ["src-tauri/src/transport/*"],
-      "signaux": ["entree-tierce", "invariant"],
-      "raison": "octets de l'ampli ; cadence de 50 ms" },
-    { "chemins": ["crates/onkyo-client/src/conduite.rs"],
-      "signaux": ["protocole"],
-      "raison": "phases de l'appairage : message non sollicite" }
+  "risk_zones": [
+    { "paths": ["src-tauri/src/transport/*"],
+      "signals": ["third-party-input", "invariant"],
+      "reason": "octets de l'ampli ; cadence de 50 ms" },
+    { "paths": ["crates/onkyo-client/src/conduite.rs"],
+      "signals": ["protocol"],
+      "reason": "phases de l'appairage : message non sollicite" }
   ]
 }
 ```
 
 ### Regles de lecture
 
-- Une cle de `commandes` absente signifie **que cette etape n'existe pas** sur ce
+- Une cle de `commands` absente signifie **que cette etape n'existe pas** sur ce
   projet. Ne pas la remplacer par une valeur devinee : la sauter et le dire.
-- Une porte ne nomme que des cles de `commandes`. Une porte qui reference une cle
+- Une porte ne nomme que des cles de `commands`. Une porte qui reference une cle
   absente est une erreur de manifeste, pas une invitation a improviser.
 - `invariants` sont des contraintes **non negociables**, generalement decouvertes
   a la dure. Les violer est un defaut de correction, pas une question de style.
-- `empreinte_sans_index` (facultative, booleen) : `true` retire l'index de
+- `fingerprint_without_index` (facultative, booleen) : `true` retire l'index de
   l'empreinte de la porte pre-commit, donc le cache sert apres un `git add -A`.
   Ne la mettre que si **aucune** etape de pre-commit ne lit l'index
   (lint-staged, framework pre-commit, `git diff --cached`). Autre valeur = absente.
-- `domaine` pointe vers le document qui porte la connaissance metier. C'est la
+- `domain` pointe vers le document qui porte la connaissance metier. C'est la
   matiere de l'agent `expert-domaine`.
 - `tests` porte les commandes **nues** de la suite et la carte des unites ;
-  `commandes.test` et `commandes["test:delta"]` passent par le script qui la lit.
+  `commands.test` et `commands["test:delta"]` passent par le script qui la lit.
   Voir « Les tests » ci-dessous.
-- `zones_de_risque` dit ce qu'aucun motif lexical ne voit : que ce code est
+- `risk_zones` dit ce qu'aucun motif lexical ne voit : que ce code est
   **atteint** par une entree tierce, porte un invariant ou une machine a etats
-  de protocole. Chaque zone : `chemins` (globs), `signaux`, `raison`, et
-  `niveau` (defaut 2). Absente, le triage ne lit que la lexie. Voir « Le budget
+  de protocole. Chaque zone : `paths` (globs), `signals`, `reason`, et
+  `level` (defaut 2). Absente, le triage ne lit que la lexie. Voir « Le budget
   de passes se lit ».
+- Anciennes cles francaises (`commandes`, `portes`, `tests.complet`,
+  `zones_de_risque`…) : encore lues quand la cle anglaise est absente ; les deux
+  a la fois sont une erreur de manifeste (sortie 2). Les noms anglais (`full`,
+  `output`, `units`, `all_if`, `ignore`, `main_branch` et les cles de tete) sont
+  reserves : un mode ou une cle libre de ce nom dans un manifeste ancien change
+  de sens et doit etre renomme a la migration.
 
 ### Amorcage
 
@@ -137,12 +143,12 @@ dans un journal (`.git/atelier/tests-<mode>.log`, hors de l'arbre suivi), et seu
 remonte
 
 ```
-TESTS delta : FAIL — 212 reussis, 2 echec(s), 0 ignore(s) (1.6s)
+TESTS delta: FAIL — 212 passed, 2 failed, 0 skipped (1.6s)
   ✗ essai::un_banc_rouge  [onkyo_protocole, unittests src/lib.rs]
       crates/onkyo-protocole/src/lib.rs:138:26
       assertion `left == right` failed: le compte est faux
-  selection : 4 fichier(s) depuis main@0385a60 → -p onkyo-protocole
-  journal   : .git/atelier/tests-delta.log
+  selection: 4 file(s) since main@0385a60 → -p onkyo-protocole
+  log: .git/atelier/tests-delta.log
 ```
 
 Le vert tient en trois lignes. Le detail d'un echec se relit **cible**, par
@@ -160,13 +166,13 @@ tournent. Sur onkyo-console : 49 s pour la suite, 1,4 a 7 s pour un paquet.
 
 | Cle | Role |
 |---|---|
-| `complet`, `rapide`, … | commandes nues ; `atelier-tests.py <cle>` lance la cle de ce nom |
+| `full`, `rapide`, … | commandes nues ; `atelier-tests.py <cle>` lance la cle de ce nom |
 | `delta` | gabarit ; `{cibles}` recoit les cibles des unites touchees, `{fichiers}` les fichiers eux-memes (pour `jest --findRelatedTests`, `vitest related`) |
-| `sortie` | forme a lire : `cargo`, `pytest`, `go`, `unittest`, `generique` |
-| `unites` | prefixe de chemin → cible ; le plus long gagne. `null` : unite sans tests, dite comme telle |
-| `tout_si` | fichiers dont la modification concerne tout le monde — le delta devient complet |
-| `ignorer` | fichiers qui ne demandent aucun test |
-| `branche_principale` | base du delta, `main` par defaut |
+| `output` | forme a lire : `cargo`, `pytest`, `go`, `unittest`, `generic` |
+| `units` | prefixe de chemin → cible ; le plus long gagne. `null` : unite sans tests, dite comme telle |
+| `all_if` | fichiers dont la modification concerne tout le monde — le delta devient complet |
+| `ignore` | fichiers qui ne demandent aucun test |
+| `main_branch` | base du delta, `main` par defaut |
 
 **Un fichier touche que rien ne rattache fait basculer le delta en complet**, et
 le script le dit. C'est volontaire : le cote sur, et un message qui fait completer
@@ -178,37 +184,37 @@ sous `tests.suites` :
 
 ```json
 "tests": {
-  "branche_principale": "main",
-  "ignorer": ["*.md", "docs/"],
-  "tout_si": ["pyproject.toml"],
+  "main_branch": "main",
+  "ignore": ["*.md", "docs/"],
+  "all_if": ["pyproject.toml"],
   "suites": {
-    "api":  { "complet": "uv run pytest -q --durations=5", "delta": "uv run pytest -q {cibles}",
-              "sortie": "pytest", "unites": { "src/api/": "tests/api/" } },
-    "core": { "complet": "python3 -m unittest --durations 5", "sortie": "unittest",
-              "unites": { "src/core/": null }, "tout_si": ["src/core/conf.py"] }
+    "api":  { "full": "uv run pytest -q --durations=5", "delta": "uv run pytest -q {cibles}",
+              "output": "pytest", "units": { "src/api/": "tests/api/" } },
+    "core": { "full": "python3 -m unittest --durations 5", "output": "unittest",
+              "units": { "src/core/": null }, "all_if": ["src/core/conf.py"] }
   }
 }
 ```
 
 La forme se lit a la **presence** de `suites`, pas a leur nombre. A cote de
-`suites`, seuls `ignorer`, `tout_si` (toutes les suites passent en complet) et
-`branche_principale` ; tout le reste se declare dans une suite : `complet`
-(obligatoire), `delta`, `sortie`, `unites`, `tout_si` (cette suite seule en
+`suites`, seuls `ignore`, `all_if` (toutes les suites passent en complet) et
+`main_branch` ; tout le reste se declare dans une suite : `full`
+(obligatoire), `delta`, `output`, `units`, `all_if` (cette suite seule en
 complet) et les autres modes (`rapide`…). Un manifeste mal forme sort en 2 avant
 que rien ne tourne. Les suites tournent l'une apres l'autre, dans l'ordre du
 manifeste, **sans arret au premier rouge** ; chacune rend son bloc
-`TESTS <mode> [<nom>] : …` et son journal `tests-<mode>.<nom>.log`. Le delta
+`TESTS <mode> [<nom>]: …` et son journal `tests-<mode>.<nom>.log`. Le delta
 rattache chaque fichier aux suites dont les unites le couvrent : une suite que
-rien ne touche dit `RIEN A LANCER`, un fichier qu'aucune suite ne rattache fait
-tout passer en complet. Un mode qu'une suite n'a pas y est `SANS OBJET` (vert).
+rien ne touche dit `NOTHING TO RUN`, un fichier qu'aucune suite ne rattache fait
+tout passer en complet. Un mode qu'une suite n'a pas y est `NOT APPLICABLE` (vert).
 `--suite <nom>` restreint a une suite ; `-- args` l'exige des que plusieurs
 suites tourneraient. La forme a plat reste valide, sortie inchangee.
 
 **Les durees.** Une suite de 30 s ou plus cite ses trois bancs les plus lents
-(`lents : …`), meme verte — **si la commande du manifeste les demande** :
+(`slowest: …`), meme verte — **si la commande du manifeste les demande** :
 `--durations=N` pour pytest, `--durations N` pour unittest (3.12+) ; go :
 avec `-v`. Le script n'ajoute jamais l'option ; sans elle, la ligne dit
-« durees non disponibles ». Une invocation de plus de 90 s se signale en
+« durations unavailable ». Une invocation de plus de 90 s se signale en
 derniere ligne (`⚠`) : le delai de l'outil Bash est de 120 s, le prochain
 passage doit partir en arriere-plan.
 
@@ -218,8 +224,8 @@ passage doit partir en arriere-plan.
 |---|---|---|
 | `implementeur`, `testeur` en boucle | `delta`, filtre au besoin (`-- <nom>`) | le reste du projet n'a pas bouge |
 | porte `pre-commit` | `delta` | idem, et elle tourne a chaque commit |
-| porte `pre-push`, CI | `complet` | **le jalon** : une fois par lot pousse |
-| orchestrateur, hors jalon | `complet`, avec sa raison | lot qui change le comportement d'une interface consommee ailleurs |
+| porte `pre-push`, CI | `full` | **le jalon** : une fois par lot pousse |
+| orchestrateur, hors jalon | `full`, avec sa raison | lot qui change le comportement d'une interface consommee ailleurs |
 
 Ce que le delta laisse passer est borne : une rupture de **signature** chez un
 consommateur est rattrapee sur-le-champ par `lint` ou `build`, qui compilent
@@ -388,7 +394,7 @@ dont le constat le plus grave est C6 n'a pas echoue — elle a ete **mal ordonne
 et c'est l'orchestrateur que ca met en cause, pas le relecteur.
 
 Ces portes ne se devinent pas : elles se nomment dans le manifeste, cle
-`commandes`, comme toutes les autres. Une porte qui n'y est pas n'existe pas.
+`commands`, comme toutes les autres. Une porte qui n'y est pas n'existe pas.
 Et une porte lente — le test de mutation l'est toujours — se declare **a la
 demande**, jamais en `pre-commit` : une porte qu'on finit par contourner parce
 qu'elle fait attendre ne protege plus rien.
@@ -411,7 +417,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/tools/risk-triage.py"
 ```
 
 Le script croise les lignes ajoutees du code de production avec des motifs
-lexicaux et avec la cle `zones_de_risque` du manifeste, et rend un niveau, un
+lexicaux et avec la cle `risk_zones` du manifeste, et rend un niveau, un
 budget et ses raisons, chacune avec `fichier:ligne` :
 
 | Niveau | Ce qui suit | Budget adverse |
@@ -426,14 +432,14 @@ rendu du C0-C2 portaient sur l'un de ces signaux — jamais sur la taille du dif
 
 | Signal | Niveau | Le defaut qui l'a paye |
 |---|---|---|
-| `entree-tierce` — octets du reseau, fichier, env, commande IPC, chaine du pair rendue dans le DOM | 2 | facteur 5 de `from_utf8_lossy` ; appairage dicte par un imposteur |
-| `temps` — echeance, `select!`, `sleep`, retry | 2 | echeance remise a zero a chaque annulation ; sonde jamais choisie |
-| `concurrence` — `spawn`, verrous, canaux, atomiques | 2 | defauts 5 et 6 du sous-lot (b), vus par un seul banc multi-fils |
-| `ressource` — file, tampon, place, consommee au rythme d'un tiers | 2 | seize places gelees par un `Pong` toutes les trente secondes |
-| `etat-externe` — fichiers, renommages, permissions, deux instances | 2 | temporaire du coffre detruit par une seconde instance |
-| `memoire` — `unsafe`, FFI | 2 | (pas encore paye ici ; C3 que seul l'UB revele) |
-| `invariant`, `protocole` — **zones du manifeste seulement** | 2 | `\r` de configuration : deux trames a intervalle nul |
-| `silence`, `conversion`, `panique`, `plateforme`, `journal` | 1 | du C3, que la relecture normale et le test de mutation rattrapent |
+| `third-party-input` — octets du reseau, fichier, env, commande IPC, chaine du pair rendue dans le DOM | 2 | facteur 5 de `from_utf8_lossy` ; appairage dicte par un imposteur |
+| `time` — echeance, `select!`, `sleep`, retry | 2 | echeance remise a zero a chaque annulation ; sonde jamais choisie |
+| `concurrency` — `spawn`, verrous, canaux, atomiques | 2 | defauts 5 et 6 du sous-lot (b), vus par un seul banc multi-fils |
+| `resource` — file, tampon, place, consommee au rythme d'un tiers | 2 | seize places gelees par un `Pong` toutes les trente secondes |
+| `external-state` — fichiers, renommages, permissions, deux instances | 2 | temporaire du coffre detruit par une seconde instance |
+| `memory` — `unsafe`, FFI | 2 | (pas encore paye ici ; C3 que seul l'UB revele) |
+| `invariant`, `protocol` — **zones du manifeste seulement** | 2 | `\r` de configuration : deux trames a intervalle nul |
+| `silence`, `conversion`, `panic`, `platform`, `logging` | 1 | du C3, que la relecture normale et le test de mutation rattrapent |
 
 Trois regles de lecture :
 
@@ -449,7 +455,7 @@ Trois regles de lecture :
   c'est tout. Ce zero est une hypothese : aucun lot d'interface n'a encore ete
   relu en adverse. La seule porte de risque d'une interface est une chaine
   choisie par un tiers qui atteint le DOM ou une commande IPC ; le script la
-  classe en `entree-tierce`.
+  classe en `third-party-input`.
 
 **Le calibrage se fait par le registre.** Chaque lot y note le niveau predit a
 cote de la classe la plus grave trouvee. Un C0-C2 sur un lot classe 0 ou 1 est
@@ -651,7 +657,7 @@ meme verification en soixante-treize appels d'outil en coute cent fois plus, pou
 la meme information.
 
 Et elle se porte **aux unites du delta**, pas au projet :
-`atelier-tests.py delta --liste` donne les paquets concernes. Isoler neuf cents
+`atelier-tests.py delta --list` donne les paquets concernes. Isoler neuf cents
 bancs pour un lot qui en touche soixante, c'est la meme erreur que relancer la
 suite a chaque iteration, multipliee par le nombre de bancs.
 
@@ -701,7 +707,7 @@ chemin absolu, installation editable —, n'y cherche qu'un motif absent, ou le
 format accepte ce contenu) ; il prouve qu'un banc lit la copie, pas que les
 bancs utiles l'exercent. Les entrees de PYTHONPATH sous l'origine sont
 renvoyees vers la copie. `--no-negative-control` le saute et le dit (`SURVIVED` non
-confirme : pour lint, grep, forme `generique`). Une cible qui figure dans la
+confirme : pour lint, grep, forme `generic`). Une cible qui figure dans la
 commande de la suite (script lance par elle) est refusee, exit 2. Il rend une
 ligne : `KILLED by N test(s): …` ou `KILLED (…)` (exit 0), `SURVIVED` (exit 1), ou
 `NOTHING TO RUN` / `CONTROL RED` / `ERROR` (exit 2, ni l'un ni l'autre :

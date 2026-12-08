@@ -1,51 +1,51 @@
 {
-  "nom": "atelier-claude",
+  "name": "atelier-claude",
   "stack": ["python"],
-  "empreinte_sans_index": true,
-  "racine_tests": "tests",
-  "commandes": {
+  "fingerprint_without_index": true,
+  "tests_root": "tests",
+  "commands": {
     "install": "uv sync",
     "format": "uv run ruff format .",
     "format:check": "uv run ruff format --check .",
     "lint": "uv run ruff check .",
     "test:delta": "python3 .githooks/atelier-tests.py delta",
-    "test": "python3 .githooks/atelier-tests.py complet"
+    "test": "python3 .githooks/atelier-tests.py full"
   },
-  "portes": {
+  "gates": {
     "installation": ["install"],
     "pre-commit": ["format:check", "lint", "test:delta"],
     "pre-push": ["test"],
     "ci": ["format:check", "lint", "test"]
   },
   "tests": {
-    "complet": "uv run pytest -q --durations=5",
+    "full": "uv run pytest -q --durations=5",
     "delta": "uv run pytest -q --durations=5 {cibles}",
-    "sortie": "pytest",
-    "branche_principale": "main",
-    "unites": {
-      "modeles/": "tests/modeles/",
+    "output": "pytest",
+    "main_branch": "main",
+    "units": {
+      "templates/": "tests/templates/",
       "hooks/": "tests/hooks/",
       "tools/": "tests/tools/",
-      "tests/modeles/": "tests/modeles/",
+      "tests/templates/": "tests/templates/",
       "tests/hooks/": "tests/hooks/",
       "tests/tools/": "tests/tools/",
       "tests/": "tests/"
     },
-    "tout_si": ["pyproject.toml", "uv.lock", "tests/conftest.py"],
-    "ignorer": ["*.md", "agents/", "commands/", "skills/", ".claude-plugin/", ".claude/", ".githooks/", ".github/", "docs/", ".gitignore"]
+    "all_if": ["pyproject.toml", "uv.lock", "tests/conftest.py"],
+    "ignore": ["*.md", "agents/", "commands/", "skills/", ".claude-plugin/", ".claude/", ".githooks/", ".github/", "docs/", ".gitignore"]
   },
-  "domaine": "docs/DOMAINE.md",
+  "domain": "docs/DOMAINE.md",
   "invariants": [
-    "Les scripts de modeles/, hooks/ et tools/ n'utilisent que la bibliothèque standard Python (ils sont copiés dans des projets sans dépendances)",
+    "Les scripts de templates/, hooks/ et tools/ n'utilisent que la bibliothèque standard Python (ils sont copiés dans des projets sans dépendances)",
     "Un manifeste existant reste valide : toute évolution du format est rétrocompatible",
     "Une porte qui référence une commande absente échoue (exit 2), jamais en silence",
     "Un hook ne plante jamais de façon bloquante, quelle que soit son entrée",
     "atelier-tests.py ne déverse jamais la sortie brute des tests hors CI"
   ],
-  "zones_de_risque": [
-    { "chemins": ["hooks/*"], "signaux": ["entree-tierce", "invariant"],
-      "raison": "s'exécutent sur chaque appel d'outil de chaque agent ; un refus à tort bloque tout le travail" },
-    { "chemins": ["modeles/atelier-tests.py", "modeles/atelier-gate.sh"], "signaux": ["invariant"],
-      "raison": "portes de tous les projets ; une erreur s'y propage partout à la copie suivante" }
+  "risk_zones": [
+    { "paths": ["hooks/*"], "signals": ["third-party-input", "invariant"],
+      "reason": "s'exécutent sur chaque appel d'outil de chaque agent ; un refus à tort bloque tout le travail" },
+    { "paths": ["templates/atelier-tests.py", "templates/atelier-gate.sh"], "signals": ["invariant"],
+      "reason": "portes de tous les projets ; une erreur s'y propage partout à la copie suivante" }
   ]
 }

@@ -13,7 +13,7 @@ suivi par `scribe`. La seule sortie est une demande explicite en debut de
 session (« travail simple, pas d'atelier »).
 
 Cette regle vit dans le `CLAUDE.md` de chaque projet — voir
-`modeles/CLAUDE-atelier.md`, que `/atelier-init` y insere — parce que c'est le
+`templates/CLAUDE-atelier.md`, que `/atelier-init` y insere — parce que c'est le
 seul fichier toujours charge. Ecrite uniquement dans une commande, elle n'est
 lue qu'une fois la commande invoquee : trop tard pour dire qu'il fallait
 l'invoquer. Le cas s'est produit.
@@ -25,7 +25,7 @@ Deux moities et une cle de voute.
   squelette de tests, `RESTE_A_FAIRE.md`.
 - **Cle de voute** — `.claude/project.json`, le manifeste. Il declare la stack et
   **les commandes de ce projet**. Aucun agent ne connait `cargo` ou `pytest` :
-  ils connaissent `commandes.test`. C'est tout le mecanisme d'adaptabilite.
+  ils connaissent `commands.test`. C'est tout le mecanisme d'adaptabilite.
 
 ## Roster
 
@@ -65,7 +65,7 @@ Les tests passent par `atelier-tests.py`, depose a cote des portes. **Il
 execute la suite et ne rend que le verdict** — le compte, les bancs rouges avec
 leur `fichier:ligne`, le chemin du journal —, parce qu'un agent paie chaque ligne
 de sortie a chaque tour qui suit. Et dans la boucle, il ne lance que le
-**delta** : les unites que le lot touche, d'apres la carte `tests.unites` du
+**delta** : les unites que le lot touche, d'apres la carte `tests.units` du
 manifeste. La suite complete est un jalon, au `pre-push` et en CI.
 
 Voir `skills/atelier/SKILL.md` pour la convention complete du manifeste.

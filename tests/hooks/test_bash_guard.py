@@ -89,8 +89,8 @@ def repo_outside_atelier(tmp_path, home, scratch):
 
 
 @pytest.fixture
-def guard(racine, tmp_path, home, scratch):
-    script = racine / "hooks" / "bash_guard.py"
+def guard(root, tmp_path, home, scratch):
+    script = root / "hooks" / "bash_guard.py"
 
     def _guard(data, cwd=None, env=None, *, raw=False):
         if isinstance(data, bytes):

@@ -704,7 +704,7 @@ def list_selection(name, target, arguments, runner, copy, env, log, work):
     """The selection the delta would make on the current state of the copy
     (`--liste`: command / selection / NOTHING TO RUN lines, nothing run).
     Taken right before each run rather than read from its output: the verdict
-    only prints the selection at the end of a run (modeles/atelier-tests.py:759-760),
+    only prints the selection at the end of a run (templates/atelier-tests.py:890-891),
     so never for a run killed at the timeout. Return the text, or Refusal — also
     when the suite command executes the target (finding B2 of the register,
     repro `f3_enveloppe.py`): a script launched by the command judges the
@@ -730,11 +730,11 @@ def take_runner(copy, work):
     """Copy atelier-tests.py (the content at the end of the `.githooks/` link),
     before any mutation, outside the copy's tree: this copy gives the
     verdicts. Otherwise, mutating the runner (atelier-claude: `.githooks/`
-    leads to `modeles/atelier-tests.py`) makes the mutant judge itself —
+    leads to `templates/atelier-tests.py`) makes the mutant judge itself —
     finding A3 of the register, repro `e4_runner.py`, false SURVIVED. Run
     from there, it finds the repository through its cwd: `git rev-parse
-    --show-toplevel` (modeles/atelier-tests.py:876), no `__file__`, standard
-    library imports only (l.46-54)."""
+    --show-toplevel` (templates/atelier-tests.py:1010), no `__file__`, standard
+    library imports only (l.55-63)."""
     source = os.path.join(copy, ".githooks", "atelier-tests.py")
     try:
         with open(source, "rb") as f:
@@ -815,7 +815,7 @@ def conclude_mutant(code, verdict, timeout):
         return 1
     if code != 1:
         # Code < 0 (signal, OOM), 3…: atelier-tests crashed, it said nothing
-        # about the mutant. Source of code 1 = red: modeles/atelier-tests.py:844.
+        # about the mutant. Source of code 1 = red: templates/atelier-tests.py:977,1072.
         print(f"ERROR — atelier-tests returned no verdict (code {code})")
         relay(verdict)
         return 2
@@ -828,7 +828,7 @@ def conclude_mutant(code, verdict, timeout):
             print(f"ERROR — atelier-tests returned no verdict (code {code})")
             relay(verdict)
             return 2
-        # Red that the output form cannot detail (`generique`, or an
+        # Red that the output form cannot detail (`generic`, or an
         # unrecognised output): killed, but without claiming to know by what.
         print("KILLED (red without a named test: see the log)")
         relay(verdict)

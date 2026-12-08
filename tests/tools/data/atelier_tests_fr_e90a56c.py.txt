@@ -1,3 +1,8 @@
+# GELE : donnee de test, pas du code du depot.
+# Copie exacte de modeles/atelier-tests.py au commit e90a56c (dernier gabarit
+# francais, avant la traduction du lot 1a-2). Gelee car spot-mutant doit continuer
+# a lire la sortie francaise des executeurs deja copies dans des projets.
+# Ne pas modifier, ne pas retraduire. Les lignes ci-dessous sont le fichier d'origine.
 #!/usr/bin/env python3
 """Executeur de tests de l'atelier : la suite tourne, seul le verdict revient.
 

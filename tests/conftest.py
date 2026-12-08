@@ -1,9 +1,9 @@
-"""Montages communs des bancs de caracterisation de l'atelier.
+"""Shared fixtures of the atelier characterisation tests.
 
-Les scripts sous test s'appuient sur git et sur le repertoire courant. Chaque banc
-travaille dans un depot git jetable sous `tmp_path`, avec un environnement git
-neutralise : les hooks git (pre-commit) exportent GIT_DIR / GIT_INDEX_FILE, qui
-feraient viser le vrai depot au lieu du depot jetable.
+The scripts under test rely on git and on the current directory. Each test works
+in a throwaway git repository under `tmp_path`, with a neutralised git
+environment: git hooks (pre-commit) export GIT_DIR / GIT_INDEX_FILE, which would
+point at the real repository instead of the throwaway one.
 """
 
 import importlib.util
@@ -14,48 +14,49 @@ from pathlib import Path
 
 import pytest
 
-RACINE = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture(autouse=True)
-def _env_isole(monkeypatch, tmp_path):
-    for cle in list(os.environ):
-        if cle.startswith("GIT_") or cle == "CI":
-            monkeypatch.delenv(cle, raising=False)
-    # [M1] lancee par une porte (pre-push), la suite herite de cette variable :
-    # les portes des bancs se croiraient imbriquees (ni verrou ni cache).
-    monkeypatch.delenv("ATELIER_PORTE_EN_COURS", raising=False)
+def _isolated_env(monkeypatch, tmp_path):
+    for key in list(os.environ):
+        if key.startswith("GIT_") or key == "CI":
+            monkeypatch.delenv(key, raising=False)
+    # [M1] run by a gate (pre-push), the suite inherits these variables: the
+    # tests' gates would think they are nested (neither lock nor cache).
+    for name in ("ATELIER_GATE_RUNNING", "ATELIER_PORTE_EN_COURS"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_AUTHOR_NAME", "banc")
-    monkeypatch.setenv("GIT_AUTHOR_EMAIL", "banc@exemple.invalid")
-    monkeypatch.setenv("GIT_COMMITTER_NAME", "banc")
-    monkeypatch.setenv("GIT_COMMITTER_EMAIL", "banc@exemple.invalid")
-    # Les gardes lisent os.getcwd() en repli : jamais le vrai depot.
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "test")
+    monkeypatch.setenv("GIT_AUTHOR_EMAIL", "test@example.invalid")
+    monkeypatch.setenv("GIT_COMMITTER_NAME", "test")
+    monkeypatch.setenv("GIT_COMMITTER_EMAIL", "test@example.invalid")
+    # The guards fall back on os.getcwd(): never the real repository.
     monkeypatch.chdir(tmp_path)
 
 
 @pytest.fixture
-def racine():
-    return RACINE
+def root():
+    return ROOT
 
 
 @pytest.fixture
-def charger():
-    """Importe un script par son chemin (les noms a tiret ne s'importent pas)."""
+def load():
+    """Imports a script by its path (dashed names cannot be imported)."""
 
-    def _charger(relatif, nom):
-        spec = importlib.util.spec_from_file_location(nom, RACINE / relatif)
+    def _load(relative, name):
+        spec = importlib.util.spec_from_file_location(name, ROOT / relative)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
 
-    return _charger
+    return _load
 
 
-def _git(chemin, *args):
-    r = subprocess.run(["git", *args], check=False, cwd=chemin, capture_output=True, text=True)
-    assert r.returncode == 0, f"git {args} : {r.stderr}"
+def _git(path, *args):
+    r = subprocess.run(["git", *args], check=False, cwd=path, capture_output=True, text=True)
+    assert r.returncode == 0, f"git {args}: {r.stderr}"
     return r.stdout.strip()
 
 
@@ -65,38 +66,38 @@ def git():
 
 
 @pytest.fixture
-def depot(tmp_path):
-    """Cree un depot git jetable sur `main`, avec un premier commit.
+def repo(tmp_path):
+    """Creates a throwaway git repository on `main`, with a first commit.
 
-    depot(fichiers={chemin: contenu}, manifeste=dict|str|None) -> Path
+    repo(files={path: content}, manifest=dict|str|None) -> Path
     """
 
-    def _depot(fichiers=None, manifeste=None, nom="depot"):
-        d = tmp_path / nom
+    def _repo(files=None, manifest=None, name="repo"):
+        d = tmp_path / name
         d.mkdir()
         _git(d, "init", "-q", "-b", "main")
-        if manifeste is not None:
+        if manifest is not None:
             (d / ".claude").mkdir()
-            texte = manifeste if isinstance(manifeste, str) else json.dumps(manifeste)
-            (d / ".claude" / "project.json").write_text(texte)
-        ecrire(d, fichiers or {"LISEZMOI": "depot jetable\n"})
+            txt = manifest if isinstance(manifest, str) else json.dumps(manifest)
+            (d / ".claude" / "project.json").write_text(txt)
+        write_files(d, files or {"README": "throwaway repository\n"})
         _git(d, "add", "-A")
         _git(d, "commit", "-q", "-m", "initial")
         return d
 
-    return _depot
+    return _repo
 
 
-def ecrire(racine, fichiers):
-    for chemin, contenu in fichiers.items():
-        p = Path(racine) / chemin
+def write_files(root, files):
+    for path, content in files.items():
+        p = Path(root) / path
         p.parent.mkdir(parents=True, exist_ok=True)
-        if isinstance(contenu, bytes):
-            p.write_bytes(contenu)
+        if isinstance(content, bytes):
+            p.write_bytes(content)
         else:
-            p.write_text(contenu)
+            p.write_text(content)
 
 
 @pytest.fixture
-def ecrit():
-    return ecrire
+def write():
+    return write_files

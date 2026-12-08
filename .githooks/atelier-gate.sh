@@ -1,1 +1,1 @@
-../modeles/atelier-gate.sh
+../templates/atelier-gate.sh
