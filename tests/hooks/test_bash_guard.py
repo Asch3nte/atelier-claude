@@ -1432,12 +1432,17 @@ def test_pa1_7_tmpdir_is_also_ignored(guard, repo_shm, scratch):
     ],
     ids=["cd-rm", "cd-script", "points-exclamation", "affectations"],
 )
-def test_pa1_8_heavy_input_exits_0_without_output_under_6_s(guard, repo, command):
+def test_pa1_8_heavy_input_decides_or_gives_up_under_6_s(guard, repo, command):
+    # The alarm bounds the time, not the outcome: either the analysis ends before it and
+    # the guard refuses the `sleep 60` for the right reason, or the alarm fires and the
+    # guard exits 0 silently. Which one depends on the machine: `affectations` takes
+    # ~4.9 s unbounded here, under 4 s on the CI runner. Without the alarm, the other
+    # three take 10 to 25 s: the duration bound is what pins the alarm.
     assert len(command) <= MAX_LENGTH
     start = time.monotonic()
     r = guard(subagent(command + " sleep 60", cwd=repo))  # rc 0, empty stderr: in `guard`
     duration = time.monotonic() - start
-    assert r is None
+    assert r is None or r.startswith(START_WAIT), r
     assert duration < 6, duration
 
 
