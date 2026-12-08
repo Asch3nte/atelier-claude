@@ -42,6 +42,39 @@
   triage-false-positives ».
   Registre : `registres/atelier-claude-triage-false-positives.md`.
 
+## Audit du workflow
+
+Cadrage validé le 2026-12-08 : `docs/scoping/workflow-audit.md` (branche de
+cadrage `audit-workflow`, non encore fusionnée). Lots dans l'ordre
+A → B1 → B2 → E → C → D → F, chacun sur sa branche depuis `main`, une session
+par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
+
+- [ ] **Lot A — suivi sans PR d'archivage** (fragments
+  `.atelier/batches/<branche>.md`, consolidation au démarrage de
+  `/atelier-batch`, `merge=union` sur l'archive, `hooks/tracking_check.py` lit
+  les fragments, amendement conditionnel de `~/.claude/CLAUDE.md`). Corrige
+  aussi le faux positif du contrôle 1 du scribe sur les en-têtes « Restes du
+  lot … » (marqueur de fusion dans un en-tête de restes).
+- [ ] **Lot B1 — `atelier-tests.py`** : option `--only <chemin>...`, journal par
+  pid, `tests.units` en liste. Couvre l'entrée « `atelier-tests.py` — courses
+  concurrentes et filtre » (section « À faire »).
+- [ ] **Lot B2 — carte et lenteurs** : carte `tests.units` fine, examen de
+  `test_atelier_gate_fingerprint.py` et `test_spot_mutant.py`, règle
+  d'autorisation de `atelier-tests.py` dans le gabarit de `/atelier-init`.
+- [ ] **Lot E — nettoyage au début du lot** : fragments et restes, registres
+  (archivés), journaux `spot-mutant.<pid>.log` morts, worktrees absents,
+  branches à PR fusionnée, harnais et caches. Couvre l'item « journaux
+  `spot-mutant.<pid>.log` jamais purgés » des restes du lot Garde.
+- [ ] **Lot C — discipline de l'orchestrateur** : ligne normée par passe et
+  détection de stagnation, avertissement au 2e lot, `git push` borné et
+  vérifié, outils du dépôt (jamais les hooks) pour un lot sur le plugin.
+- [ ] **Lot D — discipline des agents** : `bash_guard` refuse
+  `run_in_background` aux sous-agents (mesurer d'abord l'entrée JSON du hook),
+  chemin d'atteinte par classe, pas de copie de porte pendant une porte.
+- [ ] **Lot F — mode autonome** : script pilote `claude -p` par lot, refus
+  listés au cadrage, `--decide`, `--merge`, liste d'autorisations validée par
+  la personne avant la première nuit.
+
 ## À faire
 
 - **`atelier-tests.py` — courses concurrentes et filtre** (constats hors lot
@@ -54,6 +87,7 @@
   2. (à vérifier) `atelier-tests.py delta -- <fichier>` ne restreint pas la
      course : > 120 s sur ce dépôt (unité `tests/templates/` entière ?), deux
      testers ont contourné par pytest direct.
+  → lot B1 de l'audit du workflow (journal par pid, `--only`).
 - **Triage — faux positif « format seul »** (justification : moins coûteux).
   Une zone de risque touchée par du seul reformatage monte au niveau 2 ; la
   personne abaisse le niveau, comme au lot 0 (2 passes adverses opus xhigh
@@ -196,7 +230,8 @@
     `xargs`, exécution indirecte (Makefile, tox.ini, conftest.py) ;
   - A5 (course entre `copier` et la relecture de la cible) sans banc : il
     faudrait un point d'injection entre les deux ;
-  - journaux `spot-mutant.<pid>.log` jamais purgés (`<git-dir>/atelier/`) ;
+  - journaux `spot-mutant.<pid>.log` jamais purgés (`<git-dir>/atelier/`)
+    → lot E de l'audit du workflow ;
   - dépôt imbriqué non suivi dans l'origine → `FileExistsError` dans `copier`
     → exit 2 « erreur interne » (préexistant, côté sûr) ;
   - messages de sortie sans accents (`temoin negatif : rouge`…), alors que la
