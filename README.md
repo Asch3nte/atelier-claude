@@ -52,6 +52,7 @@ La relecture normale et la securite sont deleguees aux plugins officiels
 - `/atelier-init` — amorce un projet : manifeste, CI, hooks git, suivi, depot GitHub
 - `/atelier-batch` — pipeline complet sur un lot de travail
 - `/atelier-gates` — execute les portes de qualite maintenant
+- `/atelier-scope` — cadre avec la personne un projet neuf ou une fonction nouvelle, avant tout code
 
 ## Les portes
 

@@ -18,7 +18,14 @@ import time
 from pathlib import Path
 
 import pytest
-from gate_helpers import GATE, contract_fingerprint, fixed_log_dir, forge_cache, json_cache
+from gate_helpers import (
+    GATE,
+    contract_fingerprint,
+    declare_exemption,
+    fixed_log_dir,
+    forge_cache,
+    json_cache,
+)
 
 SKIP_LINE = "GATE pre-commit: PASS (already green on this tree {} min ago)\n"
 IS_ROOT = os.geteuid() == 0
@@ -202,18 +209,46 @@ def test_real_index_never_written(run_gate, green, git):
     assert git(d, "status", "--porcelain") == status
 
 
-def test_repo_without_commit_nor_index_fingerprint_computed(
-    run_gate, tmp_path, counter, git, gate_env
-):
+def _bare_repo(tmp_path, counter, git):
     c = counter()
     d = tmp_path / "bare"
     d.mkdir()
     git(d, "init", "-q", "-b", "main")
     (d / ".claude").mkdir()
     (d / ".claude" / "project.json").write_text(json.dumps(man(["count"], {"count": c.command})))
+    return d, c
+
+
+def test_repo_without_commit_nor_index_untracked_manifest_refused(run_gate, tmp_path, counter, git):
+    # S17: with neither commit nor index the manifest is untracked, so the scope check
+    # refuses it explicitly, before any step and any cache. (The fingerprint of a
+    # repository without commit is tested below with a staged manifest: the cache only
+    # exists on pre-commit, which is also the gate that checks the manifest is tracked.)
+    d, c = _bare_repo(tmp_path, counter, git)
     assert not (d / ".git" / "index").exists()
+    r = run_gate(d, "--verdict", "pre-commit")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert '.claude/project.json is not tracked by git: run "git add' in r.stdout
+    assert c.value() == 0
+    assert not (d / ".git" / "index").exists()
+    assert not json_cache(d).exists()
+
+
+def test_repo_without_commit_fingerprint_computed(run_gate, tmp_path, counter, git, gate_env):
+    # Same property as before S17 (fingerprint computed with no commit: head=none), the
+    # manifest being now staged, the index exists; it is still only read, never written.
+    d, c = _bare_repo(tmp_path, counter, git)
+    git(d, "add", ".claude/project.json")
+    assert (
+        subprocess.run(
+            ["git", "rev-parse", "-q", "--verify", "HEAD"], cwd=d, check=False
+        ).returncode
+        != 0
+    )
+    index = d / ".git" / "index"
+    before = (index.read_bytes(), index.stat().st_mtime_ns)
     pass_gate(run_gate, d)
-    assert not (d / ".git" / "index").exists()
+    assert (index.read_bytes(), index.stat().st_mtime_ns) == before
     content = json.loads(json_cache(d).read_text())
     assert content["fingerprint"] == contract_fingerprint(d, gate_env, content["format"])
     r = pass_gate(run_gate, d)
@@ -1117,12 +1152,15 @@ def test_commit_abandoned_then_forgotten_file_added_hook_refuses_commit(root, re
 
 @pytest.mark.parametrize("switches", ["switch-to-main", "detached-head"])
 def test_reference_change_identical_tree_and_commit_reruns(run_gate, green, git, switches):
-    # A2 mirror: PASS on `feature`, then same commit, same tree, other reference.
+    # A2 mirror: PASS on `feature`, then same commit, other reference; tree identical
+    # to the commit except the staged scope declaration (same property).
     d, c = green(
         commands={"branch": '[ "$(git symbolic-ref -q HEAD)" = refs/heads/feature ]'},
         steps=["count", "branch"],
     )
     git(d, "switch", "-q", "-c", "feature")
+    # tree identical to the commit, except the staged scope declaration
+    declare_exemption(d, "feature")
     pass_gate(run_gate, d)
     assert c.value() == 1
     if switches == "switch-to-main":
@@ -1647,6 +1685,8 @@ def test_key_true_ref_still_holds(run_gate, repo, counter, git, switches):
         )
     )
     git(d, "switch", "-q", "-c", "feature")
+    # tree identical to the commit, except the staged scope declaration
+    declare_exemption(d, "feature")
     pass_gate(run_gate, d)
     assert c.value() == 1
     if switches == "switch-to-main":
@@ -1664,14 +1704,14 @@ def test_key_true_ref_still_holds(run_gate, repo, counter, git, switches):
     [(True, MISSING), (MISSING, True), (True, False), (False, True)],
     ids=["true-to-missing", "missing-to-true", "true-to-false", "false-to-true"],
 )
-def test_key_switch_invalidates_cache(run_gate, repo, counter, before, after):
-    # Manifest ignored by git: only `manifest=` (and the presence of `index=`)
-    # can see the switch, not `tree=`.
+def test_key_switch_invalidates_cache(run_gate, repo, counter, git, before, after):
+    # S17: the manifest must be tracked. Formerly ignored (untracked) so that only
+    # `manifest=` (and the presence of `index=`) saw the switch, not `tree=`; it is now
+    # tracked but flagged skip-worktree, so `add -A` keeps the indexed blob and `tree=`
+    # still does not see the worktree edit.
     c = counter()
-    d = repo(
-        manifest=man_n1(["count"], {"count": c.command}, before),
-        files={".gitignore": ".claude/\n"},
-    )
+    d = repo(manifest=man_n1(["count"], {"count": c.command}, before))
+    git(d, "update-index", "--skip-worktree", ".claude/project.json")
     pass_gate(run_gate, d)
     assert c.value() == 1
     assert SKIP_LINE.format(0) in pass_gate(run_gate, d).stdout  # control: the cache serves

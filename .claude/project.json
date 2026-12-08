@@ -32,7 +32,7 @@
       "tests/": "tests/"
     },
     "all_if": ["pyproject.toml", "uv.lock", "tests/conftest.py"],
-    "ignore": ["*.md", "agents/", "commands/", "skills/", ".claude-plugin/", ".claude/", ".githooks/", ".github/", "docs/", ".gitignore"]
+    "ignore": ["*.md", "agents/", "commands/", "skills/", ".claude-plugin/", ".claude/", ".githooks/", ".github/", "docs/", ".atelier/", ".gitignore"]
   },
   "domain": "docs/DOMAINE.md",
   "invariants": [

@@ -33,6 +33,10 @@ The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`.
   template's English keys, never leaving the former and the new key side by
   side at the same level: both at once are a manifest error (exit 2).
   `atelier-tests.py complet` is still accepted (alias of `full`).
+  **Check `tests.main_branch`** as well: it must be the repository's real main
+  branch (the template's `main` on a `master` repository refuses every commit
+  there), and `.claude/project.json` must be tracked (`git add -f` if
+  `.gitignore` hides it): the scope check reads the index.
 - **Already-bootstrapped projects, scripts and names**: their copies of the
   templates predate the English versions. Propose, target by target, to copy
   again from `templates/` the gates and hooks (`atelier-gate.sh`,
@@ -43,7 +47,11 @@ The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`.
   `expert-domaine` → `domain-expert`, `/atelier-chantier` → `/atelier-batch`,
   `/atelier-portes` → `/atelier-gates` (`qa-runner`, `scribe`, `/atelier-init`
   unchanged); a project `CLAUDE.md` that cites the old names carries an old
-  block — replace it as in step 4.
+  block — replace it as in step 4. Say also that the new `atelier-gate.sh`
+  brings the **scope check**: once copied, every commit on a branch other than
+  the main one requires `.atelier/batches/<branch>.md` (a validated scope or a
+  declared exemption, see `/atelier-scope`). Until the template is copied
+  again, the project is not covered.
 
 `git init` if the folder is not a repository yet.
 
@@ -81,6 +89,17 @@ costs (convention in the skill, "Tests: the verdict, not the stream"):
 - `all_if`: what touches everyone — dependency manifests, lockfiles, shared
   build configuration.
 - `delta`: the template, for example `cargo test --no-fail-fast {cibles}`.
+- `main_branch`: **the repository's real main branch**, read with git, never
+  assumed, in this order: (1) the default branch of a remote: for each
+  `git remote`, `git symbolic-ref --short refs/remotes/<remote>/HEAD` with the
+  leading `<remote>/` removed, otherwise `git ls-remote --symref <remote> HEAD`;
+  (2) failing that, the current branch (`git symbolic-ref --short HEAD`). If
+  nothing determines it, or if the remotes disagree, **ask the person**; do
+  not guess. After `gh repo create --push`, it is the branch that was pushed.
+  Write the short name (no `refs/heads/`, no surrounding space) in
+  `tests.main_branch` and **tell the person which branch you wrote**: the scope
+  check exempts exactly this branch (no prefix stripping, no fallback to
+  `main`/`master`).
 
 Two runners with different outputs (pytest and unittest, cargo and vitest):
 declare each under `tests.suites` — form described in the skill, "The
@@ -149,7 +168,9 @@ one soft and one firm, read as a single soft rule.
 
 ## 5. Check before delivering
 
-Actually run `./.githooks/atelier-gate.sh --verdict pre-commit`, then
+First `git add` the manifest and the files you just created (the scope check
+reads the index: an untracked manifest is refused). Then actually run
+`./.githooks/atelier-gate.sh --verdict pre-commit`, then
 `python3 .githooks/atelier-tests.py full` once: if the first line says
 "count not recognised", the chosen `output` does not read this runner — fix
 it. If it fails because the project is empty, that is normal — say so. If it
@@ -171,3 +192,10 @@ visibility: publishing a repository is hard to undo.
 
 What was created, the manifest chosen, the gate result, the repository URL,
 and what remains to complete — typically the `commands` keys left empty.
+
+## 8. A new project is scoped before any code
+
+A new project goes through `/atelier-scope` (`docs/SCOPE.md`, validated by the
+person) **before its first line of code**. Say so in the report: the
+`pre-commit` gate refuses any commit on a branch other than the main one without
+a declaration in `.atelier/batches/<branch>.md`.

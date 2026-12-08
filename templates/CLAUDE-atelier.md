@@ -17,6 +17,10 @@ The main agent **orchestrates and does not produce**:
 - any code that touches the network, concurrency, a protocol, external input
   or limited resources goes through `hostile-reviewer` before it is merged.
 
+New work is scoped with the person by `/atelier-scope` before any code; off
+the main branch, the `pre-commit` gate refuses a commit without a validated
+scope or a reasoned exemption in `.atelier/batches/<branch>.md`.
+
 A full batch is driven by `/atelier-batch`, a gate by `/atelier-gates`. The
 `atelier` skill carries the convention and the model-choice rule — load it
 before delegating.

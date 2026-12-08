@@ -139,6 +139,32 @@ values must be seen and validated by a person.
 A failing gate **stops the work**. A gate is not bypassed: fix the cause, or
 knowingly change the manifest and say so.
 
+### Scope before code
+
+`pre-commit` also checks the **scope**, before any step and on every call (the
+gate's cache does not skip it). On a branch other than the main one
+(exactly the value of `tests.main_branch`, a short name — neither
+`refs/heads/…` nor surrounding spaces, both refused — `main` if the key is
+absent; no prefix stripping, no fallback; `/atelier-init` writes it), the commit requires
+`.atelier/batches/<branch>.md` with either:
+
+- `Scope: docs/scoping/<feature>.md` (or `docs/SCOPE.md`), a document marked
+  `Status: validated` — written by `/atelier-scope`, validated by the person;
+- `Exempt: fix|refactor|listed — <reason>` (at least 10 characters): a fix, a
+  refactoring, an item already listed in the tracking file.
+
+Scoping is required for every new project, every new visible feature and every
+change of scope that is not already a scoped batch. Detached HEAD (rebase,
+bisect): the check says so on one line and passes. There is no manifest key to
+turn it off. The gate does not read intent: a wrongly declared exemption
+passes, but stays visible in review. The gate reads the index: the declaration
+and the document it cites must be tracked (`git add`), as regular files, and so
+must `.claude/project.json`: an untracked manifest, a non-regular entry,
+unreadable JSON or a wrong type for `tests` or `tests.main_branch` refuses the
+check, with a message that says what to fix. It
+only sees commits that go through `pre-commit`: merges, `cherry-pick` and
+`revert` do not call it, so the PR review checks the declaration.
+
 ## Tests: the verdict, not the stream
 
 Two distinct costs, and two distinct answers.

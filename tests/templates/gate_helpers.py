@@ -112,3 +112,13 @@ def forge_cache(repo, fingerprint, date, **others):
     d.update(others)
     p.write_text(json.dumps(d))
     return p
+
+
+def declare_exemption(repo, branch, text="Exempt: fix — fixture of the bench, no scope needed\n"):
+    """Writes and stages `.atelier/batches/<branch>.md` (the scope check reads the
+    index): a valid exemption by default."""
+    p = Path(repo) / ".atelier" / "batches" / f"{branch}.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text)
+    subprocess.run(["git", "add", str(p)], cwd=repo, check=True, capture_output=True)
+    return p

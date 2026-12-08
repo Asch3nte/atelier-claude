@@ -13,10 +13,12 @@
 
 - **Code en anglais, et cadrage obligatoire** (2026-12-08, demande de
   l'utilisateur). **État : lot 1a-1 fait et relu, portes vertes, en PR #16, PAS
-  fusionné ; lot 1a-2 fait et relu, portes vertes, sera une PR empilée sur #16,
-  PAS fusionné, BLOQUÉ sur une décision de la personne (ci-dessous) ; lot 1b
-  fait et relu, PR à ouvrir empilée sur #17, PAS fusionné ; lot 2 pas commencé
-  (`/atelier-scope`, suivant).** Cadrage validé le 2026-12-08 :
+  fusionné ; lot 1a-2 fait et relu, portes vertes, PR #17 empilée sur #16, PAS
+  fusionné, plus bloqué (décision de la personne du 2026-12-08 : option 1) ; lot
+  1b fait et relu, PR #18 empilée sur #17, PAS fusionné ; lot 2 fait et relu
+  (S17, S18), plus bloqué, PR à ouvrir empilée sur #18, PAS fusionné. CI rouge
+  sur #16/#17/#18, corrigée dans les tests et remontée dans la pile : CI
+  relancée, résultat pas encore connu.** Rien du chantier n'est fusionné. Cadrage validé le 2026-12-08 :
   `~/projets/registres/atelier-claude-cadrage-anglais-scope.md` (le détail y
   vit ; il deviendra `docs/scoping/english-and-scope.md`). Lots, dans l'ordre,
   une session chacun :
@@ -29,14 +31,10 @@
       clés toujours lues), sortie d'`atelier-tests.py` et de la porte en
       anglais** (registre `atelier-claude-lot1a2-english-templates.md`) : fait,
       relu, portes vertes ; branche `lot1a2-english-templates`, PR empilée sur
-      #16 à ouvrir, **non fusionné, bloqué sur la décision de la personne**
-      (registre, section « Décision ouverte pour la personne ») : C0 de la passe
-      hostile 1, les noms anglais de D2 déjà employés comme mode ou clé libre
-      d'un manifeste ancien. Option 1 (recommandée) : noms anglais réservés,
-      renommage à la migration (population mesurée : 0 sur 4 manifestes).
-      Option 2 : détection d'époque (`commandes`/`portes` = lecture à l'ancienne
-      en bloc, `commands`/`gates` = à la nouvelle, les deux = erreur), au prix
-      d'un lot de correctif et d'une passe adverse ;
+      #16, **non fusionné** ; C0 de la passe hostile 1 (noms anglais de D2
+      déjà employés par un manifeste ancien) tranché par la personne le
+      2026-12-08 : option 1, noms anglais réservés, renommage à la migration
+      (0 sur 4 manifestes concernés), aucun code à changer ;
   - **Lot 1b — agents et commandes** (registre
     `atelier-claude-lot1b-english-prompts.md`) : fait et relu ; branche
     `lot1b-english-prompts`, PR empilée sur #17 à ouvrir, **non fusionné**.
@@ -44,9 +42,17 @@
     `/atelier-batch`, `/atelier-gates`), prompts réécrits en anglais sans
     déplacer leur sens, règle « code en anglais par défaut », règle « parler à
     la personne dans sa langue » ;
-  - **Lot 2 — `/atelier-scope`** : `docs/SCOPE.md` et `docs/scoping/<feature>.md`,
-    porte pre-commit bloquante (cadrage `Status: validated` ou exemption
-    motivée).
+  - **Lot 2 — `/atelier-scope`** (registre
+    `atelier-claude-lot2-scope.md`) : fait, relu, branche `lot2-atelier-scope`,
+    PR à ouvrir empilée sur #18, **non fusionné**. Livré :
+    `commands/atelier-scope.md`, `docs/scoping/english-and-scope.md`,
+    déclaration `.atelier/batches/<branche>.md`, vérification de cadrage à
+    `pre-commit` (lue dans l'index, fichiers ordinaires, exemptions
+    fix/refactor/listed avec motif ≥ 10 caractères). Règle de branche principale
+    simplifiée (S17, décision de la personne) : valeur exacte de
+    `tests.main_branch` (défaut `main`), refus explicites si le manifeste est
+    illisible ou non suivi ; correctifs J1–J6 de la passe hostile S17 (S18).
+    **Reste au choix de la personne** : une dernière passe adverse sur S18.
   - Origine : sound-design-assistant amorcé sans cadrage (ni autres DAW ou
     sorties audio, ni interface de réglage discutés).
 
@@ -102,6 +108,21 @@
   - plugin atelier non chargé dans la session du compte claude-agartha (agents
     et skill absents) : les lots de la nuit du 2026-12-08 ont délégué à
     `general-purpose` en lui faisant lire `agents/<nom>.md`.
+
+- **Restes du lot 2 (cadrage)** (ouverts, laissés par le lot, non fusionné ;
+  registre `atelier-claude-lot2-scope.md`) :
+  - K5 (C5) : `git commit -a` avec déclaration supprimée de l'arbre : le conseil
+    `git add` indexe la suppression ;
+  - résidu H2 accepté : une valeur `tests.main_branch` commitée dans le
+    manifeste exempte la branche visée (trace durable dans le commit) ;
+  - J4 : la détermination de la branche principale par `/atelier-init` est de la
+    prose, non testable par un banc ;
+  - H5 : fusions, `cherry-pick`, `revert` n'appellent pas `pre-commit` ; dit
+    dans la prose, la relecture de la PR vérifie la déclaration ;
+  - les autres branches ouvertes de ce dépôt ont désormais besoin d'une
+    déclaration (`.atelier/batches/<branche>.md`) pour commiter ;
+  - hors lot : relecture automatique par `domain-expert`, porte de cadrage en
+    CI.
 
 ## À faire
 

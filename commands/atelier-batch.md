@@ -15,6 +15,17 @@ You orchestrate — you do not do the agents' work in their place.
 
 Check that `.claude/project.json` exists. If not, propose `/atelier-init`.
 
+**Require the branch's declaration.** Off the main branch, the batch starts only
+if `.atelier/batches/<branch>.md` exists and declares either a validated scope
+(`Scope: docs/scoping/<feature>.md` or `docs/SCOPE.md`, document marked
+`Status: validated`) or a reasoned exemption (`Exempt: fix|refactor|listed —
+<reason>`). Otherwise, do not go further: a new project, a new visible feature
+or a change of scope goes through `/atelier-scope`; a fix, a refactoring or an
+item already listed in the tracking file gets its exemption written, with the
+reason, after saying it to the person. The `pre-commit` gate refuses the commit
+without it anyway — finding out at the commit costs the batch. The gate reads
+the index: the declaration and the document it cites must be tracked (`git add`).
+
 **Scope the batch.** If it is too big to hold in one review, split it and
 announce the split. A batch that touches fifteen files will not be reviewed
 seriously — that is how defects get through.
