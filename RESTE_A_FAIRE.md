@@ -15,6 +15,44 @@
 
 ## À faire
 
+- **Dépôt public : présentation et protection** (dépôt devenu public, décision de
+  la personne 2026-12-08). Non commencé. À livrer en une PR :
+  - `README.md` réécrit en anglais, digne d'un projet sérieux, pour quiconque
+    y atterrit : ce que c'est, pourquoi, installation, usage, agents et
+    commandes, portes, cadrage (scope), licence, contribuer ;
+  - fichier `LICENSE` MIT, « Copyright (c) 2026 Aschnt » ;
+  - job CI renommé « Portes de qualite » → « Quality gates » dans
+    `.github/workflows/ci.yml` et `templates/github-workflows/ci.yml`
+    (identiques, selon le banc existant) ;
+  - ensuite, **une fois cette PR fusionnée** : protection de `main` (PR
+    obligatoire, check « Quality gates » strict, pas de force-push ni
+    suppression, `enforce_admins`).
+
+- **Triage — faux positifs** (justification : moins coûteux). Sur le lot 0, une
+  zone de risque touchée par du seul format/lint est montée au niveau 2
+  (2 passes adverses opus xhigh), abaissé à 1 par la personne. Piste :
+  `risk-triage.py` ignore les lignes dont seul le formatage change (ou les
+  compare à leur forme normalisée). Aussi : le mot `unsafe` dans une regex de
+  `tools/mutant-dossier.py` (`DEF_FN`) déclenche le signal `memory` (faux
+  positif lexical). Contre-exemple utile au calibrage : sur le lot 1a, le
+  niveau 2 prédit était juste (la passe adverse 1 a trouvé un C0).
+  Voir aussi PA1-4 dans « Restes du lot Faux verts » (zone non allumée sur
+  lignes retirées ou non-code), même fonction.
+- **`bash_guard` : refuser le balayage de mutations à tout sous-agent**
+  (décision de la personne 2026-12-08 ; zone `hooks/*`, niveau 2 attendu). Un
+  `tester` délégué à un agent `general-purpose` (plugin non chargé dans la
+  session, 4 délégations observées) échappe au refus car `hooks/bash_guard.py`
+  ne lit que `agent_type`. Refuser le balayage à tout sous-agent dans un dépôt
+  atelier ; les scripts appelés par les portes (mutmut depuis un script) restent
+  permis. Non commencé.
+
+- **Migration des 4 projets vers l'atelier anglais** : recopie des gabarits
+  (hook et CI, ancien jeu gardé tant qu'on ne recopie pas), clés anglaises du
+  manifeste (`tests.full`, `tests.delta`, `tests.main_branch` réel), et
+  `--durations` dans la commande de test pour que les durées (R3) rendent
+  quelque chose. Ce dépôt est couvert (lot Finitions, PR #13) ; restent les
+  manifestes `.claude/project.json` des autres dépôts. Non commencé.
+
 - **Restes du lot 1a-1** (ouverts, laissés par le lot, lot fusionné, PR #16 ; registre
   `atelier-claude-lot1a1-english-tools.md`) :
   - `risk-triage.py` : `tests` non objet (`null`, liste) ou zone non objet →
@@ -39,9 +77,6 @@
     le compte de la sélection inclut les fichiers ignorés ;
   - le message de repli dit `tests.full` même quand le manifeste n'a que
     `complet` ;
-  - nom du job CI « Portes de qualite » gardé en français : la config de
-    protection de branche préparée le nomme, à renommer ensemble (décision de la
-    personne) ;
   - F7 : la morsure du banc n'est vérifiée que pour `ROOT` (8 autres noms non
     vérifiés) ; les nouveaux bancs ne sont pas vérifiés par mutation ;
   - fichiers de cache, journal et verrou de la porte renommés `porte-*` →
@@ -57,13 +92,6 @@
     `CLAUDE.md` tant qu'on ne le recopie pas (`/atelier-init` le propose) ;
   - le plugin installé suit `main` : lots fusionnés (PR #18, #21), les autres sessions doivent
     employer les nouveaux noms d'agents et de commandes ;
-  - C3 préexistant (passe hostile G4) : un tester délégué à un agent
-    `general-purpose` (cas réel : plugin non chargé dans la session, 4
-    délégations observées) échappe au refus du balayage de mutations, car
-    `hooks/bash_guard.py` ne lit que `agent_type` ; correctif possible, à
-    trancher par la personne : refuser le balayage à tout sous-agent dans un
-    dépôt atelier (les portes qui appellent mutmut depuis un script restent
-    permises) ;
   - plugin atelier non chargé dans la session du compte claude-agartha (agents
     et skill absents) : les lots de la nuit du 2026-12-08 ont délégué à
     `general-purpose` en lui faisant lire `agents/<nom>.md`.
@@ -84,11 +112,6 @@
     CI.
 
 
-- **Manifestes : `--durations`** dans la commande de test, pour que les durées
-  (R3, livrées par le lot 1a) rendent quelque chose. Ce dépôt est couvert (lot
-  Finitions, PR #13) ; restent les manifestes `.claude/project.json`
-  (`tests.full` (ex-`tests.complet`), `tests.delta`) des autres dépôts.
-
 - **Restes du lot 1b** (ouverts, laissés par le lot ; registre
   `atelier-claude-lot1b.md`) :
   - A14 : le diagnostic nomme un banc vert `#[should_panic]` sous
@@ -106,11 +129,6 @@
     (code 130 juste, non fermable en Python sans contredire P2) ;
   - dette : bancs du lot 1b non vérifiés par mutation (aucune porte de
     mutation pour le bash).
-
-- **`main` non protégée sur GitHub** : dépôt privé, compte gratuit —
-  protection de branche et rulesets refusés (403). Config prête, à appliquer
-  si passage à Pro ou dépôt public : PR obligatoire, check « Portes de qualite »
-  strict, pas de force-push ni suppression, `enforce_admins`.
 
 - **Restes du lot R6** (ouverts, laissés par le lot ; registre
   `atelier-claude-lot1-r6.md`) :
@@ -213,16 +231,6 @@
     doublon C6 `test_hook_du_depot_identique_au_gabarit` ;
   - R2 : `enable-cache: false` sur `setup-uv` lu dans la source de l'action,
     non joué sur un runner.
-- **Triage — faux positifs** (justification : moins coûteux). Sur le lot 0, une
-  zone de risque touchée par du seul format/lint est montée au niveau 2
-  (2 passes adverses opus xhigh), abaissé à 1 par la personne. Piste :
-  `risk-triage.py` ignore les lignes dont seul le formatage change (ou les
-  compare à leur forme normalisée). Aussi : le mot `unsafe` dans une regex de
-  `tools/mutant-dossier.py` (`DEF_FN`) déclenche le signal `memory` (faux
-  positif lexical). Contre-exemple utile au calibrage : sur le lot 1a, le
-  niveau 2 prédit était juste (la passe adverse 1 a trouvé un C0).
-  Voir aussi PA1-4 dans « Restes du lot Faux verts » (zone non allumée sur
-  lignes retirées ou non-code), même fonction.
 - **Lot 3 — économies de jetons**, selon `docs/analyse-economies-tests.md`
   (mesure sur une seule session, 2026-10-02/03, lot Python sans Rust), par
   ordre gain/effort :
