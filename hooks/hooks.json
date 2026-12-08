@@ -1,12 +1,12 @@
 {
-  "description": "Rappel de tenue du suivi (Stop, affichage seul) et garde-fou de dissuasion des sous-agents (PreToolUse Bash : refuse un rm recursif ou un script hors du depot qui vise la racine ; dans un depot de l'atelier, refuse aussi l'attente, le balayage de mutations par le testeur et la suite nue).",
+  "description": "Tracking-file upkeep reminder (Stop, display only) and deterrent guard for subagents (PreToolUse Bash: refuses a recursive rm or an out-of-repo script aimed at the root; in an atelier repository, also refuses waiting, a mutation sweep by the tester and the bare suite).",
   "hooks": {
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/verifie_suivi.py\"",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tracking_check.py\"",
             "timeout": 8
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/garde_bash.py\"",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/bash_guard.py\"",
             "timeout": 5
           }
         ]

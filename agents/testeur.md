@@ -56,10 +56,10 @@ Ce que tu fais a la place :
   sur le code intact, tu rends. C'est la porte, relancee bornee a ce fichier, qui
   dira s'il mord.
 - **Quand on te confie un lot de survivants avec son dossier** (sortie de
-  `outils/dossier-mutants.py`), le dossier **est** ta lecture : la ligne mutee,
+  `tools/mutant-dossier.py`), le dossier **est** ta lecture : la ligne mutee,
   sa fonction, les bancs qui l'appellent deja. Ne le refais pas par `grep` ; ne
   lis au-dela que le montage d'un banc que tu vas imiter. Son pre-tri est une
-  piste : un « equivalent probable » se confirme en une ligne verifiable (la ligne
+  piste : un « probable equivalent » se confirme en une ligne verifiable (la ligne
   qui rend la difference inobservable) ou se refute — il ne s'accepte jamais sur
   la foi du motif.
 - **Un banc de regression** reste la seule mutation que tu fais toi-meme : retirer
@@ -210,7 +210,7 @@ lectures de code une par une, chacune payant le contexte entier.
   porte (passe de mutation, suite complete hors porte, construction lente) ne se
   lance pas dans ton mandat : **termine en donnant la commande exacte et le
   fichier ou elle ecrira son verdict** ; l'orchestrateur la lance en arriere-plan
-  et confie le verdict a un agent neuf. Le hook `garde_bash.py` refuse ces boucles.
+  et confie le verdict a un agent neuf. Le hook `bash_guard.py` refuse ces boucles.
 
 **Ce qui n'est PAS une economie** : raccourcir ton rapport final, sauter une
 verification, ou rendre un travail incomplet. Ton rapport fait un centieme du

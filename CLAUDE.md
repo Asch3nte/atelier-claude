@@ -3,7 +3,7 @@
 Plugin Claude Code « l'atelier » : agents spécialisés aux mandats disjoints
 (`agents/`), commandes (`commands/`), skill de convention (`skills/atelier/`),
 hooks (`hooks/`), gabarits copiés dans chaque projet (`modeles/`) et outils
-(`outils/`).
+(`tools/`).
 
 - **Stack** : Python (bibliothèque standard seulement pour tout ce qui est
   copié ou exécuté chez les projets) ; uv, ruff et pytest pour le développement.

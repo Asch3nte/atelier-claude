@@ -20,7 +20,7 @@ annonce le decoupage. Un lot qui touche quinze fichiers ne sera pas relu
 serieusement — c'est ainsi que les defauts passent.
 
 **Annonce le budget de passes adverses avant de commencer** — lu, pas estime :
-`python3 "${CLAUDE_PLUGIN_ROOT}/outils/triage-risque.py"` rend le niveau du lot
+`python3 "${CLAUDE_PLUGIN_ROOT}/tools/risk-triage.py"` rend le niveau du lot
 (0 : les portes seules ; 1 : relecture normale ; 2 : relecture normale puis
 adverse, budget 2 ou 3) et ses raisons. Relance-le sur le diff reel apres
 l'etape 2 : le cadrage predit, le code tranche. Tu peux relever le niveau en
@@ -145,7 +145,7 @@ travail long hors porte — passe de mutation, suite complete hors porte, balaya
 lis que le verdict qu'il ecrit. Pendant qu'il tourne, rien ne se paie ; le harnais
 te previent a la fin. Le verdict part ensuite a un agent **neuf**. Un sous-agent qui guette
 un travail long paie une reecriture de tout son contexte a chaque reveil — le
-hook `garde_bash.py` le lui refuse.
+hook `bash_guard.py` le lui refuse.
 
 Et **n'envoie pas de changement de contrat a un agent en plein travail** :
 laisse-le rendre ou arrete-le, mets le contrat a jour au registre, agent neuf.

@@ -407,7 +407,7 @@ L'orchestrateur declare, **avant de commencer**, ce que le lot vaut en passes
 adverses. Il ne l'estime pas a l'oeil : il le lit.
 
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/outils/triage-risque.py"
+python3 "${CLAUDE_PLUGIN_ROOT}/tools/risk-triage.py"
 ```
 
 Le script croise les lignes ajoutees du code de production avec des motifs
@@ -573,7 +573,7 @@ cinq minutes et reecrivait 100k a 200k de contexte ; un seul de ces mandats a
 coute 17,7 $. Le cout d'un test n'est jamais son execution — une machine le fait
 pour rien —, c'est **l'agent qui le regarde tourner**.
 
-La regle, avec le hook `garde_bash.py` pour garde-fou de dissuasion — il refuse les
+La regle, avec le hook `bash_guard.py` pour garde-fou de dissuasion — il refuse les
 formes connues, un agent qui veut le contourner y arrive :
 
 - **un sous-agent ne lance que ce qui rend son verdict en quelques minutes** —
@@ -585,7 +585,7 @@ formes connues, un agent qui veut le contourner y arrive :
   reecriture de contexte : il ne coute aucun jeton pendant qu'il tourne, et le
   harnais previent quand il se termine. Il ecrit
   un **verdict** (compte, rouges, survivants), pas un flot, dans un fichier ;
-- **le verdict va a un agent neuf**, avec la carte de lecture — `dossier-mutants.py`
+- **le verdict va a un agent neuf**, avec la carte de lecture — `mutant-dossier.py`
   pour des survivants —, jamais a l'agent qui a lance le travail et l'attendait.
 
 Le garde refuse, dans un sous-agent d'un depot qui porte `.claude/project.json` :
@@ -663,11 +663,11 @@ par mutant, la plupart pour retrouver le code autour de la position et le montag
 des bancs voisins. Quatre regles :
 
 1. **Le dossier se prepare par script, pas par l'agent.**
-   `outils/dossier-mutants.py <missed.txt> <motif>...` extrait pour chaque
+   `tools/mutant-dossier.py <missed.txt> <motif>...` extrait pour chaque
    survivant la ligne mutee dans sa fonction, les bancs qui appellent deja cette
-   fonction et un **pre-tri** (« equivalent probable » pour un affichage, un
-   journal, une condition qui ne garde qu'un journal ; « a verifier » pour un
-   affichage dont le type est nomme dans une autre caisse ; « a tuer » sinon),
+   fonction et un **pre-tri** (« probable equivalent » pour un affichage, un
+   journal, une condition qui ne garde qu'un journal ; « needs check » pour un
+   affichage dont le type est nomme dans une autre caisse ; « must kill » sinon),
    plus les caracteristiques sous lesquelles le fichier seul se compile. Zero
    jeton de modele. L'orchestrateur le joint a la consigne ; le testeur ne refait
    pas la recherche.
@@ -688,28 +688,28 @@ des bancs voisins. Quatre regles :
 **Un mutant isole se verifie par script, pas par un agent.** Savoir si un banc
 mord sur une ligne precise — un survivant a confirmer, du Python sans passe de
 mutation — coutait une dizaine de tours de qa-runner (muter, lancer, lire,
-restaurer). `outils/mutant-ponctuel.py <fichier>:<ligne> '<remplacement>'
+restaurer). `tools/spot-mutant.py <fichier>:<ligne> '<remplacement>'
 [--suite NOM] [-- filtre]` le fait dans une copie temporaire du depot, jamais
 dans le depot : temoin d'abord (la meme suite sur la copie non mutee doit etre
 verte), puis le mutant, la suite etant choisie par le delta d'`atelier-tests.py`
 comme a la porte, et le verdict rendu par une copie non mutee
-d'`atelier-tests.py`. Un SURVIT n'est rendu qu'apres un **temoin negatif** :
+d'`atelier-tests.py`. Un `SURVIVED` n'est rendu qu'apres un **temoin negatif** :
 la cible remplacee par une ligne de rebut (que Python, JSON, TOML, INI et le
 shell refusent, mais pas YAML ni les formats de texte libre) doit faire tomber
 au moins un banc nomme (sinon la suite ne lit pas le fichier de la copie —
 chemin absolu, installation editable —, n'y cherche qu'un motif absent, ou le
 format accepte ce contenu) ; il prouve qu'un banc lit la copie, pas que les
 bancs utiles l'exercent. Les entrees de PYTHONPATH sous l'origine sont
-renvoyees vers la copie. `--sans-temoin-negatif` le saute et le dit (SURVIT non
+renvoyees vers la copie. `--no-negative-control` le saute et le dit (`SURVIVED` non
 confirme : pour lint, grep, forme `generique`). Une cible qui figure dans la
 commande de la suite (script lance par elle) est refusee, exit 2. Il rend une
-ligne : `TUÉ par N banc(s) : …` ou `TUÉ (…)` (exit 0), `SURVIT` (exit 1), ou
-`RIEN A LANCER` / `TEMOIN ROUGE` / `ERREUR` (exit 2, ni l'un ni l'autre :
+ligne : `KILLED by N test(s): …` ou `KILLED (…)` (exit 0), `SURVIVED` (exit 1), ou
+`NOTHING TO RUN` / `CONTROL RED` / `ERROR` (exit 2, ni l'un ni l'autre :
 atelier-tests sans verdict, 0 banc reussi ni echoue, selections differentes
 entre temoin et mutant, comptes incoherents, cible executee par la commande de la suite (script-enveloppe), temoin negatif vert, sans banc nomme ou sans verdict, erreur
 interne) ; aussi exit 2, sur stderr : une ecriture que la garde refuse (un
 dossier du depot remplace par un lien) ou une cible modifiee pendant la
-copie — relancer une fois l'edition finie. La sortie brute va a `<git-dir>/atelier/mutant-ponctuel.<pid>.log`
+copie — relancer une fois l'edition finie. La sortie brute va a `<git-dir>/atelier/spot-mutant.<pid>.log`
 (un journal par lancement, non purge ; `<git-dir>` = `.git`, ou le dossier du
 worktree).
 **L'orchestrateur le lance en arriere-plan** (`run_in_background`) — il dure ce
