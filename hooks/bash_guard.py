@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Garde des commandes d'un sous-agent (PreToolUse, Bash).
+"""Guard of a subagent's commands (PreToolUse, Bash).
 
-Perimetre : une entree qui porte `agent_id` ou `agent_type`. Garde-fou de dissuasion,
-pas un bac a sable : il refuse en disant quoi faire, et qui veut le contourner y arrive.
+Scope: an input that carries `agent_id` or `agent_type`. A deterrent, not a
+sandbox: it refuses while saying what to do, and whoever wants to get around it can.
 
-Dans tout depot, viser la racine : `rm` recursif sur la racine du depot, un ancetre,
-son `.git` ou `$HOME` ; script hors du depot qui recoit l'un d'eux (sauf `.git`).
-Si la racine du depot ou tourne la commande porte `.claude/project.json` : attendre
-(boucle qui guette en dormant, `sleep` de 30 s ou plus, `tail -f`, `inotifywait`) ;
-balayer des mutations, pour le testeur (sans `agent_type`, la regle ne s'applique pas) ;
-lancer une suite nue quand ce depot a `.githooks/atelier-tests.py`.
+In any repository, aiming at the root: recursive `rm` on the repository root, an
+ancestor, its `.git` or `$HOME`; a script outside the repository that receives one of
+them (except `.git`).
+If the root of the repository where the command runs has `.claude/project.json`:
+waiting (loop that polls while sleeping, `sleep` of 30 s or more, `tail -f`,
+`inotifywait`); sweeping mutations, for the tester (without `agent_type`, the rule
+does not apply); running a bare suite when this repository has
+`.githooks/atelier-tests.py`.
 
-Invariant : aucun sous-processus, aucune autre decision que `deny`, et sortie en 0 sur
-toute erreur ou au bout de `DELAI` : un garde en panne ne bloque pas le travail.
+Invariant: no subprocess, no decision other than `deny`, and exit 0 on any error or
+after `TIME_LIMIT`: a broken guard does not block the work.
 """
 
 import json
@@ -22,43 +24,43 @@ import shlex
 import signal
 import sys
 
-# Secondes d'analyse, sous les 5 s de hooks.json. C'est l'alarme qui tient ce delai :
-# sans elle, mesure, 190 Ko de `cd a;` et `rm -r b;` prennent 18 s.
-DELAI = 4
-# shlex est quadratique : mesure, 0,9 s a 200 000 caracteres, 52 s a 2 000 000. Au-dela,
-# pas d'analyse, plutot que de consommer le delai pour rien.
-LONGUEUR_MAX = 200_000
-PROFONDEUR_MAX = 8  # heredocs et `bash -c` imbriques
-VALEUR_MAX = 1000  # d'une variable suivie : `B=$A$A` doublerait a chaque affectation
-PONCTUATION = "();<>|&\n"
-# shlex rend `";"` et `;` a l'identique : la ponctuation citee se cache le temps du
-# decoupage, sinon `echo '&&' sleep 40` ferait deux commandes.
-PROTEGE = {ord(c): 0xE000 + ord(c) for c in PONCTUATION}
-RESTAURE = {v: k for k, v in PROTEGE.items()}
-# `LEXEME` fermerait la chaine au premier `"` du corps, et le corps deviendrait commandes.
-CITE = re.compile(
+# Seconds of analysis, under the 5 s of hooks.json. The alarm is what holds this limit:
+# without it, measured, 190 KB of `cd a;` and `rm -r b;` take 18 s.
+TIME_LIMIT = 4
+# shlex is quadratic: measured, 0.9 s at 200,000 characters, 52 s at 2,000,000. Beyond,
+# no analysis, rather than burning the time limit for nothing.
+MAX_LENGTH = 200_000
+MAX_DEPTH = 8  # nested heredocs and `bash -c`
+MAX_VALUE = 1000  # of a tracked variable: `B=$A$A` would double at each assignment
+PUNCTUATION = "();<>|&\n"
+# shlex returns `";"` and `;` identically: quoted punctuation is hidden during the
+# split, otherwise `echo '&&' sleep 40` would make two commands.
+PROTECT = {ord(c): 0xE000 + ord(c) for c in PUNCTUATION}
+RESTORE = {v: k for k, v in PROTECT.items()}
+# `LEXEME` would close the string at the first `"` of the body, and the body would become commands.
+QUOTED = re.compile(
     r"""\"\$\([^\n"]*<<-?[ \t]*['"]?([^\s'"]+)['"]?[^\n]*\n(?:.*?\n)?\s*\1\n\s*\)\"""",
     re.DOTALL,
 )
-ARITHMETIQUE = re.compile(r"""\$\(\([^()'"]*(?:\([^()'"]*\)[^()'"]*)*\)\)""")
+ARITHMETIC = re.compile(r"""\$\(\([^()'"]*(?:\([^()'"]*\)[^()'"]*)*\)\)""")
 LEXEME = re.compile(
     r"""'[^']*'|"(?:[^"\\]|\\.)*"|\\.|\n"""
     r"""|(?<![^\s;&|()])(?:\#[^\n]*|\d+(?=[<>]))"""
     r"""|<<<|<<(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?([^\s;&|()<>'"]+))""",
     re.DOTALL,
 )
-CALCULE = re.compile(
+COMPUTED = re.compile(
     r"(?:\$\(|`)\s*(?:(pwd(?:\s+-[LP])?|realpath\s+\.)"
     r"|git\s+rev-parse\s+--show-toplevel(?:\s+2>\s*/dev/null)?)\s*[)`]"
 )
 VARIABLE = re.compile(r"~(?=/|$)|\$\{?(PWD|HOME|TOPLEVEL)\}?(?!\w)")
-NOM = re.compile(r"\$\{?(\w+)\}?")
+NAME = re.compile(r"\$\{?(\w+)\}?")
 
-MOTS_CLES = {"if", "then", "elif", "else", "do", "{", "!"}
-ENVELOPPES = {"env", "time", "nohup", "nice", "sudo", "timeout", "exec", "npx"}
-# Options dont la valeur est le mot suivant, lues au `--help` de chacun (python `-Q`, zsh
-# et ruby : non verifie). Sans elles, `timeout -s KILL 10 pytest` lancerait `KILL`.
-A_VALEUR = {
+KEYWORDS = {"if", "then", "elif", "else", "do", "{", "!"}
+WRAPPERS = {"env", "time", "nohup", "nice", "sudo", "timeout", "exec", "npx"}
+# Options whose value is the next word, read from each one's `--help` (python `-Q`, zsh
+# and ruby: not checked). Without them, `timeout -s KILL 10 pytest` would run `KILL`.
+WITH_VALUE = {
     "python": "WXQ",
     "bash": "oO",
     "sh": "oO",
@@ -75,23 +77,23 @@ A_VALEUR = {
     "npx": "pw",
     "uv": "wp",
 }
-A_VALEUR_LONGUES = {
+LONG_WITH_VALUE = {
     *("--signal", "--kill-after", "--unset", "--chdir", "--adjustment", "--user", "--group"),
     *("--format", "--output", "--package", "--with", "--python", "--project", "--directory"),
     *("--rcfile", "--init-file", "--require", "--import"),
 }
-EN_LIGNE = {"python": "cm", "node": "ep", "perl": "eE", "ruby": "e"}  # sinon `-c`
-ASSIGNATION = re.compile(r"(\w+)=(.*)", re.DOTALL)
+INLINE = {"python": "cm", "node": "ep", "perl": "eE", "ruby": "e"}  # otherwise `-c`
+ASSIGNMENT = re.compile(r"(\w+)=(.*)", re.DOTALL)
 SHELLS = {"bash", "sh", "zsh"}
-INTERPRETE = re.compile(r"python[\d.]*|bash|sh|zsh|node|perl|ruby")
-RECURSIF = re.compile(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive")
+INTERPRETER = re.compile(r"python[\d.]*|bash|sh|zsh|node|perl|ruby")
+RECURSIVE = re.compile(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive")
 
-DUREE = re.compile(r"(inf(?:inity)?|\d+\.?\d*(?:e\d+)?|\.\d+)([smhd]?)", re.IGNORECASE)
-UNITES = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
-SUIVI = re.compile(r"-[a-zA-Z0-9]*[fF]|--follow(=.*)?")
+DURATION = re.compile(r"(inf(?:inity)?|\d+\.?\d*(?:e\d+)?|\.\d+)([smhd]?)", re.IGNORECASE)
+UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
+FOLLOW = re.compile(r"-[a-zA-Z0-9]*[fF]|--follow(=.*)?")
 
 MUTATIONS = {"mutmut", "stryker", "mutation-test"}
-LANCEURS = (
+RUNNERS = (
     ["cargo", "test"],
     ["cargo", "nextest"],
     ["go", "test"],
@@ -102,441 +104,443 @@ LANCEURS = (
     ["vitest"],
     ["jest"],
 )
-# Des mots qui suivent un lanceur sans rien restreindre : `./...` est tout l'arbre.
-SANS_CIBLE = {"./...", "run", "discover"}
-FILTRE = re.compile(r"-[kmpt]|-run|--(package|test|bin|lib|testNamePattern|testPathPattern)(=|$)")
-# Lu au `--help` pour pytest et `--no-run` ; `go test -c`, `-- --list`, jest : non verifie.
-# `-c` n'y est pas : pour unittest il vaut `--catch` (unittest/main.py, non relu ici,
-# registre PA2-3) et lance toute la suite ; `go test -c` est traite a part.
-# Le `-c <fichier>` de pytest passait deja : le fichier se lit comme une cible.
-NE_LANCE_RIEN = {
+# Words that follow a runner without restricting anything: `./...` is the whole tree.
+NO_TARGET = {"./...", "run", "discover"}
+FILTER = re.compile(r"-[kmpt]|-run|--(package|test|bin|lib|testNamePattern|testPathPattern)(=|$)")
+# Read from `--help` for pytest and `--no-run`; `go test -c`, `-- --list`, jest: not checked.
+# `-c` is not there: for unittest it means `--catch` (unittest/main.py, not re-read here,
+# register PA2-3) and runs the whole suite; `go test -c` is handled separately.
+# pytest's `-c <file>` already passed: the file reads as a target.
+RUNS_NOTHING = {
     *("--help", "-h", "--version", "-V", "--list", "--no-run"),
     *("--collect-only", "--co", "--fixtures", "--markers", "--setup-plan"),
     *("--listTests", "--showConfig"),
 }
 
 
-def lire_corps(texte, pos, fin, tiret):
-    """Rend le corps d'un heredoc qui commence a `pos`, et ce qui le suit."""
-    debut = pos
-    while pos < len(texte):
-        bout = texte.find("\n", pos)
-        bout = len(texte) if bout < 0 else bout
-        ligne = texte[pos:bout]
-        if (ligne.lstrip("\t") if tiret else ligne) == fin:
-            return texte[debut:pos], bout + 1
-        pos = bout + 1
-    return texte[debut:], len(texte)
+def read_body(text, pos, end, dash):
+    """Return the body of a heredoc that starts at `pos`, and what follows it."""
+    start = pos
+    while pos < len(text):
+        stop = text.find("\n", pos)
+        stop = len(text) if stop < 0 else stop
+        line = text[pos:stop]
+        if (line.lstrip("\t") if dash else line) == end:
+            return text[start:pos], stop + 1
+        pos = stop + 1
+    return text[start:], len(text)
 
 
-def preparer(commande):
-    """Rend le texte a donner a shlex, les corps de heredoc retires, et leur marque.
+def prepare(command):
+    """Return the text to give to shlex, heredoc bodies removed, and their marker.
 
-    La marque, absente de la commande, remplace `<<EOF` : suivie du numero du corps.
+    The marker, absent from the command, replaces `<<EOF`: followed by the body number.
     """
-    commande = CITE.sub("x", commande)
-    commande = CALCULE.sub(lambda m: "$PWD" if m[1] else "$TOPLEVEL", commande)
-    commande = ARITHMETIQUE.sub("0", commande)
-    presents = set(commande)
-    marque = next(c for c in map(chr, range(0xE100, 0x110000)) if c not in presents)
-    morceaux, corps, ouverts, pos = [], [], [], 0
-    while m := LEXEME.search(commande, pos):
-        morceaux.append(commande[pos : m.start()])
+    command = QUOTED.sub("x", command)
+    command = COMPUTED.sub(lambda m: "$PWD" if m[1] else "$TOPLEVEL", command)
+    command = ARITHMETIC.sub("0", command)
+    present = set(command)
+    marker = next(c for c in map(chr, range(0xE100, 0x110000)) if c not in present)
+    pieces, bodies, open_, pos = [], [], [], 0
+    while m := LEXEME.search(command, pos):
+        pieces.append(command[pos : m.start()])
         pos = m.end()
         lexeme = m[0]
         if (m.lastindex or 0) > 1:
-            morceaux.append(f" {marque}{len(corps) + len(ouverts)} ")
-            ouverts.append((m[m.lastindex], bool(m[1])))
+            pieces.append(f" {marker}{len(bodies) + len(open_)} ")
+            open_.append((m[m.lastindex], bool(m[1])))
         elif lexeme == "\n":
-            morceaux.append(lexeme)
-            for fin, tiret in ouverts:
-                texte, pos = lire_corps(commande, pos, fin, tiret)
-                corps.append(texte)
-            ouverts.clear()
+            pieces.append(lexeme)
+            for end, dash in open_:
+                text, pos = read_body(command, pos, end, dash)
+                bodies.append(text)
+            open_.clear()
         elif lexeme == "<<<":
-            morceaux.append(lexeme)
+            pieces.append(lexeme)
         elif lexeme[0] in "'\"\\" and lexeme != "\\\n":
-            morceaux.append(lexeme.translate(PROTEGE))
-    morceaux.append(commande[pos:])
-    return "".join(morceaux), corps + [""] * len(ouverts), marque
+            pieces.append(lexeme.translate(PROTECT))
+    pieces.append(command[pos:])
+    return "".join(pieces), bodies + [""] * len(open_), marker
 
 
-def decouper(commande):
-    """Rend (segments, corps de heredoc, marque, lisible).
+def split(command):
+    """Return (segments, heredoc bodies, marker, readable).
 
-    Un segment est une liste de mots sans redirections, ou `(` et `)` pour une
-    frontiere de sous-shell. Illisible (guillemet non ferme) : on rend ce qui
-    precede, et `lisible` vaut faux.
+    A segment is a list of words without redirections, or `(` and `)` for a
+    subshell boundary. Unreadable (unclosed quote): what precedes is returned, and
+    `readable` is false.
     """
-    texte, corps, marque = preparer(commande)
-    lex = shlex.shlex(texte, posix=True, punctuation_chars=PONCTUATION)
+    text, bodies, marker = prepare(command)
+    lex = shlex.shlex(text, posix=True, punctuation_chars=PUNCTUATION)
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
     lex.commenters = ""
-    segments, mots, redirige, muet, lisible = [], [], False, False, True
-    dollar, parentheses = False, []  # par `(` ouverte : vient-elle d'un `$(`
+    segments, words, redirected, silent, readable = [], [], False, False, True
+    dollar, parens = False, []  # per open `(`: does it come from a `$(`
     try:
-        for mot in lex:
-            if mot and set(mot) <= set(PONCTUATION):
-                if ("<" in mot or ">" in mot) and not mot.endswith("("):
-                    redirige = True
+        for word in lex:
+            if word and set(word) <= set(PUNCTUATION):
+                if ("<" in word or ">" in word) and not word.endswith("("):
+                    redirected = True
                     continue
-                segments.append(mots)
-                segments.extend(c for c in mot if c in "()")
-                mots, redirige = [], False
-                for signe in mot:
-                    # Apres `$(...)`, la commande continue : ses mots sont des arguments.
-                    muet = signe == ")" and bool(parentheses) and parentheses.pop()
-                    if signe == "(":
-                        parentheses.append(dollar)
+                segments.append(words)
+                segments.extend(c for c in word if c in "()")
+                words, redirected = [], False
+                for sign in word:
+                    # After `$(...)`, the command goes on: its words are arguments.
+                    silent = sign == ")" and bool(parens) and parens.pop()
+                    if sign == "(":
+                        parens.append(dollar)
                     dollar = False
                 continue
-            dollar = mot.endswith("$")
-            if redirige:
-                redirige = False
-            elif not muet:
-                mots.append(mot.translate(RESTAURE))
+            dollar = word.endswith("$")
+            if redirected:
+                redirected = False
+            elif not silent:
+                words.append(word.translate(RESTORE))
     except ValueError:
-        lisible = False
-    segments.append(mots)
-    return segments, corps, marque, lisible
+        readable = False
+    segments.append(words)
+    return segments, bodies, marker, readable
 
 
-def option(mot, lettres):
-    """Rend (lettre, valeur collee) de la premiere de `lettres` dans `mot` : `-euo` -> o.
+def option(word, letters):
+    """Return (letter, attached value) of the first of `letters` in `word`: `-euo` -> o.
 
-    La lettre vaut `-` pour une option longue a valeur, et "" si `mot` n'en porte aucune.
+    The letter is `-` for a long option with a value, and "" if `word` carries none.
     """
-    if mot in A_VALEUR_LONGUES:
+    if word in LONG_WITH_VALUE:
         return "-", ""
-    if mot.startswith("-") and not mot.startswith("--"):
-        for i, lettre in enumerate(mot[1:], 2):
-            if lettre in lettres:
-                return lettre, mot[i:]
+    if word.startswith("-") and not word.startswith("--"):
+        for i, letter in enumerate(word[1:], 2):
+            if letter in letters:
+                return letter, word[i:]
     return "", ""
 
 
-def sans_prefixes(mots):
-    """Rend (mots de boucle rencontres, commande) : `timeout 60 pytest` lance pytest."""
-    boucles = []
-    while mots:
-        tete = mots[0]
-        if tete == "for":
-            return [*boucles, tete], []
-        if tete in ("while", "until", "done"):
-            boucles.append(tete)
-            mots = mots[1:]
-        elif tete in MOTS_CLES or ASSIGNATION.match(tete):
-            mots = mots[1:]
-        elif tete in ENVELOPPES or mots[:2] in (["uv", "run"], ["poetry", "run"]):
-            mots = mots[1 if tete in ENVELOPPES else 2 :]
-            while mots and (mots[0].startswith("-") or DUREE.fullmatch(mots[0])):
-                lettre, collee = option(mots[0], A_VALEUR.get(tete, ""))
-                mots = mots[2 if lettre and not collee else 1 :]
+def strip_prefixes(words):
+    """Return (loop words met, command): `timeout 60 pytest` runs pytest."""
+    loops = []
+    while words:
+        head = words[0]
+        if head == "for":
+            return [*loops, head], []
+        if head in ("while", "until", "done"):
+            loops.append(head)
+            words = words[1:]
+        elif head in KEYWORDS or ASSIGNMENT.match(head):
+            words = words[1:]
+        elif head in WRAPPERS or words[:2] in (["uv", "run"], ["poetry", "run"]):
+            words = words[1 if head in WRAPPERS else 2 :]
+            while words and (words[0].startswith("-") or DURATION.fullmatch(words[0])):
+                letter, attached = option(words[0], WITH_VALUE.get(head, ""))
+                words = words[2 if letter and not attached else 1 :]
         else:
             break
-    return boucles, mots
+    return loops, words
 
 
-def interprete(mots):
-    """Rend (chaine, script, arguments) d'une commande : `bash -c`, fichier lance.
+def interpreter(words):
+    """Return (string, script, arguments) of a command: `bash -c`, file run.
 
-    Le script vaut None pour une commande cherchee dans le PATH, pour `python3 -m`,
-    pour un code passe en ligne (`-c`, `-e`) et pour un script lu sur l'entree.
+    The script is None for a command looked up in PATH, for `python3 -m`, for
+    inline code (`-c`, `-e`) and for a script read from standard input.
     """
-    nom = os.path.basename(mots[0])
-    if not INTERPRETE.fullmatch(nom):
-        return None, (mots[0] if "/" in mots[0] else None), mots[1:]
-    famille = nom.rstrip("0123456789.")
-    en_ligne = EN_LIGNE.get(famille, "c")
+    name = os.path.basename(words[0])
+    if not INTERPRETER.fullmatch(name):
+        return None, (words[0] if "/" in words[0] else None), words[1:]
+    family = name.rstrip("0123456789.")
+    inline = INLINE.get(family, "c")
     i = 1
-    while i < len(mots) and mots[i] != "-":
-        mot = mots[i]
+    while i < len(words) and words[i] != "-":
+        word = words[i]
         i += 1
-        if not mot.startswith("-"):
-            return None, mot, mots[i:]
-        lettre, collee = option(mot, en_ligne + A_VALEUR[famille])
-        if lettre and lettre in en_ligne:
-            return collee or (mots[i] if i < len(mots) else ""), None, []
-        if lettre and not collee:
+        if not word.startswith("-"):
+            return None, word, words[i:]
+        letter, attached = option(word, inline + WITH_VALUE[family])
+        if letter and letter in inline:
+            return attached or (words[i] if i < len(words) else ""), None, []
+        if letter and not attached:
             i += 1
     return None, None, []
 
 
-def resoudre(mot, base, suivre=True):
-    """Rend le chemin d'un mot, liens suivis si `suivre`, None si le shell seul le connait.
+def resolve(word, base, follow=True):
+    """Return the path of a word, links followed if `follow`, None if only the shell knows it.
 
-    Une chaine vide n'est pas une cible : `join(base, "")` vaudrait `base`.
+    An empty string is not a target: `join(base, "")` would be `base`.
     """
-    if not mot:
+    if not word:
         return None
-    if m := VARIABLE.match(mot):
-        depart = {
+    if m := VARIABLE.match(word):
+        origin = {
             "PWD": base,
-            "TOPLEVEL": base and racine_de(base),
+            "TOPLEVEL": base and root_of(base),
         }.get(m[1], os.path.expanduser("~"))
-        if depart is None:
+        if origin is None:
             return None
-        mot = depart + mot[m.end() :]
-    if base is None and not os.path.isabs(mot):
+        word = origin + word[m.end() :]
+    if base is None and not os.path.isabs(word):
         return None
-    if any(c in mot for c in "$`*?"):
+    if any(c in word for c in "$`*?"):
         return None
-    chemin = os.path.join(base or "/", mot)
-    return os.path.realpath(chemin) if suivre else os.path.normpath(chemin)
+    path = os.path.join(base or "/", word)
+    return os.path.realpath(path) if follow else os.path.normpath(path)
 
 
-def commandes(texte, base, profondeur=0):
-    """Rend chaque commande simple de `texte` : (mots, dossier ou elle tourne, lisible).
+def commands(text, base, depth=0):
+    """Yield each simple command of `text`: (words, directory where it runs, readable).
 
-    Les mots de boucle sortent comme des commandes d'un seul mot. `base` vaut None
-    apres un changement de dossier qu'on ne sait pas suivre.
+    Loop words come out as one-word commands. `base` is None after a change of
+    directory that cannot be followed.
     """
-    segments, corps, marque, lisible = decouper(texte)
-    sous_shells, connues = [], {}
+    segments, bodies, marker, readable = split(text)
+    subshells, known = [], {}
     for segment in segments:
         if segment == "(":
-            sous_shells.append(base)
+            subshells.append(base)
             continue
         if segment == ")":
-            base = sous_shells.pop() if sous_shells else base
+            base = subshells.pop() if subshells else base
             continue
-        segment = [NOM.sub(lambda v: connues.get(v[1], v[0]), mot) for mot in segment]
-        reste = segment
-        while reste and reste[0] in MOTS_CLES:
-            reste = reste[1:]
-        if reste[:1] and reste[0] in ("export", "readonly", "declare", "typeset", "local"):
-            reste = [m for m in reste[1:] if not m.startswith("-")]
-        affectations = [ASSIGNATION.fullmatch(m) for m in reste]
-        if affectations and all(affectations):
-            connues.update(m.groups() for m in affectations if len(m[2]) <= VALEUR_MAX)
-        flux = [corps[int(m[1:])] for m in segment if m.startswith(marque)]
-        boucles, mots = sans_prefixes([m for m in segment if not m.startswith(marque)])
-        for mot_cle in boucles:
-            yield [mot_cle], base, lisible
-        if not mots:
+        segment = [NAME.sub(lambda v: known.get(v[1], v[0]), word) for word in segment]
+        rest = segment
+        while rest and rest[0] in KEYWORDS:
+            rest = rest[1:]
+        if rest[:1] and rest[0] in ("export", "readonly", "declare", "typeset", "local"):
+            rest = [m for m in rest[1:] if not m.startswith("-")]
+        assignments = [ASSIGNMENT.fullmatch(m) for m in rest]
+        if assignments and all(assignments):
+            known.update(m.groups() for m in assignments if len(m[2]) <= MAX_VALUE)
+        streams = [bodies[int(m[1:])] for m in segment if m.startswith(marker)]
+        loops, words = strip_prefixes([m for m in segment if not m.startswith(marker)])
+        for keyword in loops:
+            yield [keyword], base, readable
+        if not words:
             continue
-        yield mots, base, lisible
-        if mots[0] in ("cd", "pushd", "popd"):
-            # `popd` et `pushd` seul rendent un dossier de la pile, qu'on ne tient pas.
-            dossier = mots[-1] if mots[1:] else "~" if mots[0] == "cd" else "-"
-            base = None if mots[0] == "popd" or dossier == "-" else resoudre(dossier, base)
-        elif os.path.basename(mots[0]) in SHELLS and profondeur < PROFONDEUR_MAX:
-            chaine, script, _ = interprete(mots)
-            if chaine is not None:
-                yield from commandes(chaine, base, profondeur + 1)
-            elif "-s" in mots or script is None:
-                for texte_lu in flux:
-                    yield from commandes(texte_lu, base, profondeur + 1)
+        yield words, base, readable
+        if words[0] in ("cd", "pushd", "popd"):
+            # `popd` and a bare `pushd` return a directory from the stack, which is not tracked.
+            directory = words[-1] if words[1:] else "~" if words[0] == "cd" else "-"
+            base = None if words[0] == "popd" or directory == "-" else resolve(directory, base)
+        elif os.path.basename(words[0]) in SHELLS and depth < MAX_DEPTH:
+            string, script, _ = interpreter(words)
+            if string is not None:
+                yield from commands(string, base, depth + 1)
+            elif "-s" in words or script is None:
+                for read_text in streams:
+                    yield from commands(read_text, base, depth + 1)
 
 
-def racine_de(dossier):
-    """Rend le premier ancetre (compris) qui porte `.git`, dossier ou fichier."""
-    while not os.path.exists(os.path.join(dossier, ".git")):
-        parent = os.path.dirname(dossier)
-        if parent == dossier:
+def root_of(directory):
+    """Return the first ancestor (itself included) that has `.git`, directory or file."""
+    while not os.path.exists(os.path.join(directory, ".git")):
+        parent = os.path.dirname(directory)
+        if parent == directory:
             return None
-        dossier = parent
-    return dossier
+        directory = parent
+    return directory
 
 
-def racine_atelier(base):
-    """Rend la racine du depot de `base` si elle porte le manifeste, sinon None."""
-    racine = base and racine_de(base)
-    if racine and os.path.isfile(os.path.join(racine, ".claude", "project.json")):
-        return racine
+def atelier_root(base):
+    """Return the repository root of `base` if it has the manifest, otherwise None."""
+    root = base and root_of(base)
+    if root and os.path.isfile(os.path.join(root, ".claude", "project.json")):
+        return root
     return None
 
 
-def lignee(chemin):
-    """Rend `chemin` et tous ses ancetres."""
-    chemins = {chemin}
-    while chemin != os.path.dirname(chemin):
-        chemin = os.path.dirname(chemin)
-        chemins.add(chemin)
-    return chemins
+def lineage(path):
+    """Return `path` and all its ancestors."""
+    paths = {path}
+    while path != os.path.dirname(path):
+        path = os.path.dirname(path)
+        paths.add(path)
+    return paths
 
 
-def cibles_rm(mots):
-    """Rend les cibles d'un `rm` recursif, rien s'il ne l'est pas."""
-    fin = mots.index("--") if "--" in mots else len(mots)
-    options = mots[1:fin]
-    if not any(RECURSIF.fullmatch(mot) for mot in options):
+def rm_targets(words):
+    """Return the targets of a recursive `rm`, nothing if it is not recursive."""
+    end = words.index("--") if "--" in words else len(words)
+    options = words[1:end]
+    if not any(RECURSIVE.fullmatch(word) for word in options):
         return []
-    return [mot for mot in options if not mot.startswith("-")] + mots[fin + 1 :]
+    return [word for word in options if not word.startswith("-")] + words[end + 1 :]
 
 
-def est_systeme(chemin):
-    """Dit si `chemin` est un executable systeme, pas un script."""
-    dossiers = (
+def is_system(path):
+    """Tell whether `path` is a system executable, not a script."""
+    directories = (
         "/usr",
         "/bin",
         "/sbin",
         "/opt",
         *map(os.path.expanduser, ("~/.local/bin", "~/.cargo/bin")),
     )
-    return any(chemin.startswith(d + os.sep) for d in dossiers)
+    return any(path.startswith(d + os.sep) for d in directories)
 
 
-def temporaire(chemin):
-    """Dit si `chemin` est sous `/tmp` ou `$TMPDIR`."""
-    dossiers = ("/tmp", os.environ.get("TMPDIR") or "/tmp")
-    return any((chemin + os.sep).startswith(os.path.realpath(d) + os.sep) for d in dossiers)
+def temporary(path):
+    """Tell whether `path` is under `/tmp` or `$TMPDIR`."""
+    directories = ("/tmp", os.environ.get("TMPDIR") or "/tmp")
+    return any((path + os.sep).startswith(os.path.realpath(d) + os.sep) for d in directories)
 
 
-def vise_la_racine(mots, base, cwd):
-    if "/" in mots[0] and os.path.basename(mots[0]) in ENVELOPPES:
-        # `/usr/bin/env python3 s.py` : c'est la commande enveloppee qui compte.
-        mots = sans_prefixes([os.path.basename(mots[0]), *mots[1:]])[1] or mots
-    est_rm = os.path.basename(mots[0]) == "rm"
-    _, script, arguments = interprete(mots)
-    if not est_rm and script is None:
+def targets_root(words, base, cwd):
+    if "/" in words[0] and os.path.basename(words[0]) in WRAPPERS:
+        # `/usr/bin/env python3 s.py`: the wrapped command is what counts.
+        words = strip_prefixes([os.path.basename(words[0]), *words[1:]])[1] or words
+    is_rm = os.path.basename(words[0]) == "rm"
+    _, script, arguments = interpreter(words)
+    if not is_rm and script is None:
         return False
-    racines = {racine_de(cwd)}
-    if base and not temporaire(base):  # sous le dossier temporaire : un banc jetable
-        racines.add(racine_de(base))
-    racines.discard(None)
-    hauts = lignee(os.path.realpath(os.path.expanduser("~")))
-    for racine in racines:
-        hauts |= lignee(racine)
-    if est_rm:
-        interdits = hauts | {os.path.join(racine, ".git") for racine in racines}
-        return any(resoudre(mot, base) in interdits for mot in cibles_rm(mots))
-    chemin = resoudre(script, base)
-    if chemin is None or est_systeme(chemin):
+    roots = {root_of(cwd)}
+    if base and not temporary(base):  # under the temporary directory: a throwaway test
+        roots.add(root_of(base))
+    roots.discard(None)
+    tops = lineage(os.path.realpath(os.path.expanduser("~")))
+    for root in roots:
+        tops |= lineage(root)
+    if is_rm:
+        forbidden = tops | {os.path.join(root, ".git") for root in roots}
+        return any(resolve(word, base) in forbidden for word in rm_targets(words))
+    path = resolve(script, base)
+    if path is None or is_system(path):
         return False
-    direct = script == mots[0]
-    lexical = resoudre(script, base, suivre=False)
-    # Execution directe : jugee sur le chemin ecrit, `.venv` peut pointer hors du depot.
-    # Sous un interpreteur : jugee sur le chemin reel, un lien sortant n'y change rien.
-    juges = (chemin, lexical) if direct else (chemin,)
-    if any(c.startswith(racine + os.sep) for c in juges for racine in racines):
+    direct = script == words[0]
+    lexical = resolve(script, base, follow=False)
+    # Direct execution: judged on the written path, `.venv` may point outside the repository.
+    # Under an interpreter: judged on the real path, an outgoing link changes nothing.
+    judged = (path, lexical) if direct else (path,)
+    if any(c.startswith(root + os.sep) for c in judged for root in roots):
         return False
-    if script == mots[0] and os.path.basename(os.path.dirname(lexical)) == "bin":
-        return False  # un outil, meme hors depot : `~/go/bin/x .`, `/tmp/v/bin/pip`
-    return any(resoudre(mot, base) in hauts for mot in arguments)
+    if script == words[0] and os.path.basename(os.path.dirname(lexical)) == "bin":
+        return False  # a tool, even outside the repository: `~/go/bin/x .`, `/tmp/v/bin/pip`
+    return any(resolve(word, base) in tops for word in arguments)
 
 
-def secondes(arguments):
-    """Rend la duree d'un `sleep` : GNU additionne ses arguments."""
+def seconds(arguments):
+    """Return the duration of a `sleep`: GNU adds up its arguments."""
     total = 0
-    for mot in arguments:
-        if m := DUREE.fullmatch(mot):
-            total += float(m[1]) * UNITES[m[2].lower()]
+    for word in arguments:
+        if m := DURATION.fullmatch(word):
+            total += float(m[1]) * UNITS[m[2].lower()]
     return total
 
 
-def guette(mots):
-    """Dit si la commande interroge l'etat d'un fichier ou d'un processus."""
-    tete, arguments = mots[0], mots[1:]
-    if tete in ("[", "[[", "test"):
-        return any(re.fullmatch(r"-[defs]", mot) for mot in arguments)
-    if tete == "grep":
-        return any(re.fullmatch(r"-[a-zA-Z]*q[a-zA-Z]*", mot) for mot in arguments)
-    return tete == "pgrep" or (tete == "kill" and "-0" in arguments)
+def polls(words):
+    """Tell whether the command queries the state of a file or a process."""
+    head, arguments = words[0], words[1:]
+    if head in ("[", "[[", "test"):
+        return any(re.fullmatch(r"-[defs]", word) for word in arguments)
+    if head == "grep":
+        return any(re.fullmatch(r"-[a-zA-Z]*q[a-zA-Z]*", word) for word in arguments)
+    return head == "pgrep" or (head == "kill" and "-0" in arguments)
 
 
-def attend(suite):
-    """Dit si la suite de commandes attend.
+def waits(sequence):
+    """Tell whether the sequence of commands waits.
 
-    Une boucle qui dort sans rien guetter n'attend pas : c'est la boucle de charge
-    d'un harnais de concurrence. Un `until` guette par construction.
+    A loop that sleeps without polling anything does not wait: it is the load loop
+    of a concurrency harness. An `until` polls by construction.
     """
-    boucles = []  # par boucle ouverte : [guette, dort]
-    for mots, _ in suite:
-        tete = mots[0]
-        if tete in ("while", "until", "for"):
-            boucles.append([tete == "until", False])
-        elif tete == "done":
-            if boucles and all(boucles.pop()):
+    loops = []  # per open loop: [polls, sleeps]
+    for words, _ in sequence:
+        head = words[0]
+        if head in ("while", "until", "for"):
+            loops.append([head == "until", False])
+        elif head == "done":
+            if loops and all(loops.pop()):
                 return True
-        elif tete == "inotifywait" or (
-            tete == "tail" and any(SUIVI.fullmatch(mot) for mot in mots[1:])
+        elif head == "inotifywait" or (
+            head == "tail" and any(FOLLOW.fullmatch(word) for word in words[1:])
         ):
             return True
-        elif tete == "sleep":
-            if secondes(mots[1:]) >= 30:
+        elif head == "sleep":
+            if seconds(words[1:]) >= 30:
                 return True
-            for boucle in boucles:
-                boucle[1] = True
-        elif guette(mots):
-            for boucle in boucles:
-                boucle[0] = True
-    return any(all(boucle) for boucle in boucles)
+            for loop in loops:
+                loop[1] = True
+        elif polls(words):
+            for loop in loops:
+                loop[0] = True
+    return any(all(loop) for loop in loops)
 
 
-def balaie(mots):
-    return mots[0] in MUTATIONS or mots[:2] == ["cargo", "mutants"]
+def sweeps(words):
+    return words[0] in MUTATIONS or words[:2] == ["cargo", "mutants"]
 
 
-def suite_nue(mots):
-    mots = [os.path.basename(mots[0]), *mots[1:]]
-    if INTERPRETE.fullmatch(mots[0]) and mots[1:2] == ["-m"]:
-        mots = mots[2:]
-    for lanceur in LANCEURS:
-        if mots[: len(lanceur)] == lanceur:
-            arguments = mots[len(lanceur) :]
-            if lanceur == ["go", "test"] and "-c" in arguments:
+def bare_suite(words):
+    words = [os.path.basename(words[0]), *words[1:]]
+    if INTERPRETER.fullmatch(words[0]) and words[1:2] == ["-m"]:
+        words = words[2:]
+    for runner in RUNNERS:
+        if words[: len(runner)] == runner:
+            arguments = words[len(runner) :]
+            if runner == ["go", "test"] and "-c" in arguments:
                 return False
-            return not NE_LANCE_RIEN.intersection(arguments) and not any(
-                FILTRE.match(mot) or not (mot.startswith("-") or mot.isdigit() or mot in SANS_CIBLE)
-                for mot in arguments
+            return not RUNS_NOTHING.intersection(arguments) and not any(
+                FILTER.match(word)
+                or not (word.startswith("-") or word.isdigit() or word in NO_TARGET)
+                for word in arguments
             )
     return False
 
 
-def raison(commande, entree, cwd):
-    if len(commande) > LONGUEUR_MAX or not os.path.isdir(cwd):
+def reason(command, entry, cwd):
+    if len(command) > MAX_LENGTH or not os.path.isdir(cwd):
         return None
     cwd = os.path.realpath(cwd)
-    suite = list(commandes(commande, cwd))
+    sequence = list(commands(command, cwd))
 
-    if any(lisible and vise_la_racine(mots, base, cwd) for mots, base, lisible in suite):
+    if any(readable and targets_root(words, base, cwd) for words, base, readable in sequence):
         return (
-            "Garde atelier : cette commande vise la racine du depot, un de ses "
-            "ancetres, son `.git` ou `$HOME`. Un dossier passe a effacer ou a un "
-            "script de repro peut etre vide sans recours : passe un dossier neuf "
-            "sous le scratchpad, ou laisse le script creer sa propre base "
+            "Atelier guard: this command targets the repository root, one of its "
+            "ancestors, its `.git` or `$HOME`. A directory given to a deletion or to a "
+            "repro script can be emptied with no way back: pass a fresh directory "
+            "under the scratchpad, or let the script create its own base "
             "(`tempfile.mkdtemp`)."
         )
 
-    # Le reste se juge la ou tourne chaque commande : base inconnue, rien ne s'applique.
-    # Attente et mutations : le depart ou la base suffit (PA2-2). Suite nue : la base seule.
-    depart = racine_atelier(cwd)
-    agent_suite = [(mots, 1) for mots, base, _ in suite if depart or racine_atelier(base)]
-    suite = [(mots, r) for mots, base, _ in suite if (r := racine_atelier(base))]
+    # The rest is judged where each command runs: unknown base, nothing applies.
+    # Waiting and mutations: the starting point or the base is enough (PA2-2). Bare
+    # suite: the base alone.
+    origin = atelier_root(cwd)
+    agent_sequence = [(words, 1) for words, base, _ in sequence if origin or atelier_root(base)]
+    sequence = [(words, r) for words, base, _ in sequence if (r := atelier_root(base))]
 
-    if attend(agent_suite):
+    if waits(agent_sequence):
         return (
-            "Garde atelier : un sous-agent n'attend pas. Le cache d'un sous-agent "
-            "vit cinq minutes ; chaque reveil apres une attente reecrit tout ton "
-            "contexte. Si la commande est courte, lance-la au premier plan, sans "
-            "boucle d'attente. Si elle est longue (passe de mutation, suite complete "
-            "hors porte, construction lente), ne l'attends pas : "
-            "termine ton mandat en donnant la commande exacte et le fichier ou elle "
-            "ecrira son verdict ; l'orchestrateur la lance en arriere-plan et confie "
-            "le verdict a un agent neuf."
+            "Atelier guard: a subagent does not wait. A subagent's cache lives five "
+            "minutes; every wake-up after a wait rewrites your whole context. If the "
+            "command is short, run it in the foreground, without a waiting loop. If "
+            "it is long (mutation pass, full suite outside a gate, slow build), do "
+            "not wait for it: end your mandate by giving the exact command and the "
+            "file where it will write its verdict; the orchestrator runs it in the "
+            "background and hands the verdict to a fresh agent."
         )
 
-    agent = entree.get("agent_type")
-    testeur = isinstance(agent, str) and (agent == "testeur" or agent.endswith(":testeur"))
-    if testeur and any(balaie(mots) for mots, _ in agent_suite):
+    agent = entry.get("agent_type")
+    # Agents are still named in French; `tester` joins with the agent rename (lot 1b).
+    tester = isinstance(agent, str) and (agent == "testeur" or agent.endswith(":testeur"))
+    if tester and any(sweeps(words) for words, _ in agent_sequence):
         return (
-            "Garde atelier : le testeur ne balaie pas de mutations. La passe de "
-            "mutation est un travail long, lance par l'orchestrateur en "
-            "arriere-plan ; toi, tu ecris le banc qui tue un mutant nomme."
+            "Atelier guard: the tester does not sweep mutations. The mutation pass "
+            "is a long job, run by the orchestrator in the background; you write "
+            "the test that kills a named mutant."
         )
 
     if any(
-        suite_nue(mots) and os.path.isfile(os.path.join(racine, ".githooks", "atelier-tests.py"))
-        for mots, racine in suite
+        bare_suite(words) and os.path.isfile(os.path.join(root, ".githooks", "atelier-tests.py"))
+        for words, root in sequence
     ):
         return (
-            "Garde atelier : pas de suite de tests nue. Passe par "
-            "`.githooks/atelier-tests.py delta -- <filtre>` : il rend le compte et "
-            "les rouges, et verse le reste dans un journal. Pour un banc isole, "
-            "nomme-le (`pytest tests/a.py`, `pytest -k nom`) et filtre sa sortie "
-            "(`2>&1 | grep -E ...` ou `| tail -20`)."
+            "Atelier guard: no bare test suite. Go through "
+            "`.githooks/atelier-tests.py delta -- <filter>`: it returns the count and "
+            "the failures, and pours the rest into a log. For a single test, name it "
+            "(`pytest tests/a.py`, `pytest -k name`) and filter its output "
+            "(`2>&1 | grep -E ...` or `| tail -20`)."
         )
     return None
 
@@ -545,26 +549,26 @@ def main():
     try:
         if hasattr(signal, "SIGALRM"):
             signal.signal(signal.SIGALRM, lambda *_: os._exit(0))
-            signal.alarm(DELAI)
-        entree = json.load(sys.stdin)
-        sous_agent = entree.get("agent_id") or entree.get("agent_type")
-        if not sous_agent or entree.get("tool_name") != "Bash":
-            return  # fil principal : il a ses propres gardes
-        commande = (entree.get("tool_input") or {}).get("command") or ""
-        cwd = entree.get("cwd") or os.getcwd()
-        motif = raison(commande, entree, cwd)
-        if motif:
+            signal.alarm(TIME_LIMIT)
+        entry = json.load(sys.stdin)
+        subagent = entry.get("agent_id") or entry.get("agent_type")
+        if not subagent or entry.get("tool_name") != "Bash":
+            return  # main thread: it has its own guards
+        command = (entry.get("tool_input") or {}).get("command") or ""
+        cwd = entry.get("cwd") or os.getcwd()
+        motive = reason(command, entry, cwd)
+        if motive:
             json.dump(
                 {
                     "hookSpecificOutput": {
                         "hookEventName": "PreToolUse",
                         "permissionDecision": "deny",
-                        "permissionDecisionReason": motif,
+                        "permissionDecisionReason": motive,
                     }
                 },
                 sys.stdout,
             )
-    except Exception:  # noqa: BLE001, S110 — invariant « un hook ne plante jamais de façon bloquante » : toute entrée anormale = on laisse passer
+    except Exception:  # noqa: BLE001, S110 — invariant "a hook never fails in a blocking way": any abnormal input = let it through
         pass
 
 

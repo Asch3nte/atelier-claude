@@ -25,10 +25,10 @@
     "unites": {
       "modeles/": "tests/modeles/",
       "hooks/": "tests/hooks/",
-      "outils/": "tests/outils/",
+      "tools/": "tests/tools/",
       "tests/modeles/": "tests/modeles/",
       "tests/hooks/": "tests/hooks/",
-      "tests/outils/": "tests/outils/",
+      "tests/tools/": "tests/tools/",
       "tests/": "tests/"
     },
     "tout_si": ["pyproject.toml", "uv.lock", "tests/conftest.py"],
@@ -36,7 +36,7 @@
   },
   "domaine": "docs/DOMAINE.md",
   "invariants": [
-    "Les scripts de modeles/, hooks/ et outils/ n'utilisent que la bibliothèque standard Python (ils sont copiés dans des projets sans dépendances)",
+    "Les scripts de modeles/, hooks/ et tools/ n'utilisent que la bibliothèque standard Python (ils sont copiés dans des projets sans dépendances)",
     "Un manifeste existant reste valide : toute évolution du format est rétrocompatible",
     "Une porte qui référence une commande absente échoue (exit 2), jamais en silence",
     "Un hook ne plante jamais de façon bloquante, quelle que soit son entrée",

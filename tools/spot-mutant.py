@@ -1,103 +1,113 @@
 #!/usr/bin/env python3
-"""Mutant ponctuel : une ligne mutee, la suite de son unite, un verdict.
+"""Spot mutant: one mutated line, the suite of its unit, a verdict.
 
-    mutant-ponctuel.py <fichier>:<ligne> '<remplacement>' [--suite NOM]
-                       [--delai S] [--sans-temoin] [--sans-temoin-negatif]
-                       [-- filtre...]
+    spot-mutant.py <file>:<line> '<replacement>' [--suite NAME]
+                   [--timeout S] [--no-control] [--no-negative-control]
+                   [-- filter...]
 
-    <fichier>:<ligne>  la ligne a muter (1-indexee), chemin relatif au
-                       repertoire courant, dans le depot
-    <remplacement>     remplace la ligne entiere ; s'il ne commence pas par un
-                       blanc, l'indentation de la ligne d'origine est gardee
-    --suite NOM        forme a suites du manifeste : ne lance que cette suite
-    --delai S          au-dela, le mutant est TUE par delai ; defaut : 10 fois
-                       la duree du temoin, 60 s au moins (600 s sans temoin)
-    --sans-temoin      saute le passage temoin, et le dit
-    --sans-temoin-negatif  saute le temoin negatif apres un SURVIT, et le dit :
-                       SURVIT non confirme (suites lint/grep/generique, qui
-                       lisent la copie sans rougir sur un contenu illisible)
-    -- filtre          ajoute a la commande de tests (un nom de banc)
+    <file>:<line>      the line to mutate (1-indexed), path relative to the
+                       current directory, inside the repository
+    <replacement>      replaces the whole line; if it does not start with
+                       whitespace, the indentation of the original line is kept
+    --suite NAME       suite form of the manifest: run only this suite
+    --timeout S        beyond it, the mutant is KILLED by timeout; default: 10
+                       times the control duration, at least 60 s (600 s
+                       without control)
+    --no-control       skip the control run, and say so
+    --no-negative-control  skip the negative control after a SURVIVED, and say
+                       so: SURVIVED unconfirmed (lint/grep/generic suites, which
+                       read the copy without failing on unreadable content)
+    -- filter          appended to the test command (a test name)
 
-Lance depuis n'importe ou dans un depot qui porte .claude/project.json et
-.githooks/atelier-tests.py. Le depot n'est jamais modifie : tout se passe dans
-une copie temporaire (fichiers suivis et non suivis non ignores, dans leur etat
-du disque), supprimee dans tous les cas, interruption comprise. Toute ecriture
-dans la copie passe par une seule garde, qui refuse (exit 2, avant d'ecrire)
-d'ecrire au-dela d'un lien symbolique ou hors de la copie. La copie est
-`git init`-ee pour que `atelier-tests.py delta` choisisse la suite comme la
-porte ; elle recoit de l'origine `info/exclude` et `core.quotePath`. Les
-verdicts sont rendus par une copie d'atelier-tests.py prise avant la
-mutation, hors de l'arbre : muter le runner ne le fait pas juger son propre
-mutant. Seule ecriture dans le depot : le journal
-<git-dir>/atelier/mutant-ponctuel.<pid>.log (un par lancement : deux lancements
-concurrents ne s'ecrasent pas ; les anciens ne sont pas purges), qui recoit la
-sortie brute.
+    Former options still accepted: `--delai`, `--sans-temoin`,
+    `--sans-temoin-negatif`, `--aide`.
 
-Le temoin. La copie porte deux commits : le premier sans le fichier cible, le
-second avec, tel quel. Temoin et mutant lancent la meme commande,
-`atelier-tests.py delta --depuis HEAD~1` ; c'est atelier-tests qui choisit la
-suite, pas ce script. Les fichiers touches sont le fichier cible dans les deux
-cas, a condition que la suite du temoin n'ait rien laisse que le retour au
-commit temoin n'efface : ce n'est pas garanti, c'est verifie — la selection
-(`--liste`) est prise avant chaque passage, et des selections differentes
-s'arretent en exit 2. Un temoin rouge s'arrete la : un rouge preexistant
-ferait un faux TUE. La cible relue dans la copie doit etre celle qui a ete
-mutee : modifiee pendant la copie, exit 2.
+Run from anywhere inside a repository that has .claude/project.json and
+.githooks/atelier-tests.py. The repository is never modified: everything
+happens in a temporary copy (tracked and untracked non-ignored files, in their
+on-disk state), removed in every case, interruption included. Every write into
+the copy goes through a single guard, which refuses (exit 2, before writing)
+to write beyond a symbolic link or outside the copy. The copy is `git init`-ed
+so that `atelier-tests.py delta` picks the suite like the gate does; it
+receives `info/exclude` and `core.quotePath` from the origin. Verdicts are
+given by a copy of atelier-tests.py taken before the mutation, outside the
+tree: mutating the runner does not make it judge its own mutant. The only
+write into the repository: the log <git-dir>/atelier/spot-mutant.<pid>.log
+(one per run: two concurrent runs do not overwrite each other; old ones are
+not purged), which receives the raw output.
 
-Le temoin negatif, seulement apres un SURVIT : la cible de la copie remplacee
-par une ligne de rebut que Python, JSON, TOML, INI et le shell refusent (verifie,
-Python 3.14) mais que YAML accepte (verifie avec yaml.safe_load) et que les
-formats de texte libre (Markdown, gabarits, CSV, .env) ne rejettent pas ; meme
-selection. Une suite qui reste verte ne lit pas le fichier de la copie (elle
-charge l'origine par un chemin absolu, une installation editable), n'y cherche
-qu'un motif absent, ou le format de la cible accepte ce contenu : son SURVIT ne
-prouve rien, exit 2. Rouge, il faut en plus qu'au moins un banc nomme (ligne
-`✗`) tombe, sinon exit 2 : une etape qui lit la copie sans l'exercer
-(`compileall`, lint) ferait rougir la suite sans qu'aucun banc utile ne lise la
-cible. Un negatif rouge prouve qu'au moins un banc lit la copie, pas que les
-bancs qui tueraient le mutant l'exercent ; la sortie nomme les bancs tombes.
-Les entrees de PYTHONPATH qui menent sous l'origine sont renvoyees vers la
-copie ; une installation non editable (code copie dans site-packages) reste hors
-d'atteinte.
+The control. The copy carries two commits: the first without the target
+file, the second with it, as is. Control and mutant run the same command,
+`atelier-tests.py delta --depuis HEAD~1`; atelier-tests picks the suite, not
+this script. The touched files are the target file in both cases, provided
+the control suite left nothing that going back to the control commit does not
+erase: this is not guaranteed, it is checked — the selection (`--liste`) is
+taken before each run, and differing selections stop with exit 2. A red
+control stops there: a pre-existing failure would make a false KILLED. The
+target read back in the copy must be the one that was mutated: modified
+during the copy, exit 2.
 
-La commande de la suite (`--liste`, ligne `commande`) ne doit pas executer la
-cible : premier mot d'un segment, argument d'un interpreteur (`uv run` /
-`poetry run` sautes), ou cible a shebang / bit executable nommee dans la
-commande ; un script ainsi lance serait l'enveloppe du verdict, muter
-l'enveloppe change ce qui est juge, exit 2 (decoupage illisible : exit 2). Une
-cible seulement lue (grep, lint) n'est pas refusee ; residu : cible lancee
-indirectement (Makefile, tox.ini, conftest.py). Exit 2 aussi quand les comptes
-du verdict se contredisent (PASS avec des echecs) ou que le mutant n'a plus de
-compte reconnu alors que le temoin en avait un : un SURVIT ne s'etablit pas sur
-un verdict illisible.
+The negative control, only after a SURVIVED: the target in the copy replaced
+by a junk line that Python, JSON, TOML, INI and the shell reject (checked,
+Python 3.14) but that YAML accepts (checked with yaml.safe_load) and that
+free-text formats (Markdown, templates, CSV, .env) do not reject; same
+selection. A suite that stays green does not read the file of the copy (it
+loads the origin through an absolute path, an editable install), only looks
+for an absent pattern in it, or the target's format accepts this content: its
+SURVIVED proves nothing, exit 2. Red, at least one named test (`✗` line) must
+also fail, otherwise exit 2: a step that reads the copy without exercising it
+(`compileall`, lint) would turn the suite red without any useful test reading
+the target. A red negative control proves that at least one test reads the
+copy, not that the tests that would kill the mutant exercise it; the output
+names the failed tests. PYTHONPATH entries that lead under the origin are
+redirected to the copy; a non-editable install (code copied into
+site-packages) stays out of reach.
 
-Pourquoi il existe. Verifier qu'un banc mord coutait une dizaine de tours de
-qa-runner (muter, lancer, lire, restaurer). Ici c'est un appel, que
-l'orchestrateur lance en arriere-plan sans payer de jeton pendant qu'il tourne.
-Python surtout : pour Rust, `cargo mutants --file F --re MOTIF` couvre deja le
-besoin.
+The suite command (`--liste`, `command` line) must not execute the target:
+first word of a segment, argument of an interpreter (`uv run` / `poetry run`
+skipped), or target with a shebang / executable bit named in the command; a
+script launched that way would be the wrapper of the verdict, mutating the
+wrapper changes what is judged, exit 2 (unparseable split: exit 2). A target
+that is only read (grep, lint) is not refused; residue: target launched
+indirectly (Makefile, tox.ini, conftest.py). Exit 2 also when the counts of
+the verdict contradict each other (PASS with failures) or when the mutant no
+longer has a recognised count while the control had one: a SURVIVED is not
+established on an unreadable verdict.
 
-Verdicts, premiere ligne de la sortie standard :
-    TUE par N banc(s) : a, b, c         exit 0
-    TUE (delai depasse : S s)           exit 0
-    TUE (la suite ne se lance pas : …)  exit 0
-    TUE (rouge sans banc nomme : …)     exit 0 (code 1 et ligne TESTS … : FAIL,
-                                        forme de sortie sans noms)
-    SURVIT                              exit 1 (temoin negatif rouge, banc nomme)
-    RIEN A LANCER                       exit 2 (ni tue ni survivant)
-    TEMOIN ROUGE / TEMOIN HORS DELAI    exit 2
-    ERREUR — aucun verdict / aucun banc exit 2 (atelier-tests a plante, ou
-                                        0 reussi et 0 echec, PASS ou FAIL : ni tue ni survivant)
-    ERREUR — selections differentes    exit 2 (temoin et mutant, ou mutant et
-                                        temoin negatif)
-    ERREUR — temoin negatif vert / sans banc nomme / sans verdict
-                                        exit 2 (le SURVIT n'est pas confirme)
-    ERREUR — comptes incoherents        exit 2 (PASS avec echecs, ou compte du
-                                        temoin reconnu et non celui du mutant)
-Erreur d'usage, de manifeste ou d'environnement, cible dans la commande de la
-suite, ecriture refusee par la garde, cible modifiee pendant la copie, et toute exception interne : exit 2,
-sur stderr.
-Interruption (SIGINT, SIGTERM, SIGHUP) : 128 + numero du signal.
+Both outputs of the project's atelier-tests.py are read: the former French one
+(`TESTS delta : PASS — 3 reussis, …`) and the English one (`TESTS delta: PASS
+— 3 passed, …`). The project's copy may predate the English version, hence
+`--depuis` / `--liste`, the only options both versions understand.
+
+Why it exists. Checking that a test bites used to cost about ten qa-runner
+turns (mutate, run, read, restore). Here it is one call, which the
+orchestrator runs in the background without paying any token while it runs.
+Python mostly: for Rust, `cargo mutants --file F --re PATTERN` already covers
+the need.
+
+Verdicts, first line of standard output:
+    KILLED by N test(s): a, b, c        exit 0
+    KILLED (timeout exceeded: S s)      exit 0
+    KILLED (the suite does not start: …)  exit 0
+    KILLED (red without a named test: …)  exit 0 (code 1 and a TESTS …: FAIL
+                                        line, output form without names)
+    SURVIVED                            exit 1 (negative control red, named test)
+    NOTHING TO RUN                      exit 2 (neither killed nor survived)
+    CONTROL RED / CONTROL TIMED OUT     exit 2
+    ERROR — no verdict / no test        exit 2 (atelier-tests crashed, or
+                                        0 passed and 0 failed, PASS or FAIL:
+                                        neither killed nor survived)
+    ERROR — different selections        exit 2 (control and mutant, or mutant
+                                        and negative control)
+    ERROR — negative control green / without a named test / without verdict
+                                        exit 2 (the SURVIVED is not confirmed)
+    ERROR — inconsistent counts         exit 2 (PASS with failures, or count
+                                        recognised for the control and not
+                                        for the mutant)
+Usage, manifest or environment error, target inside the suite command, write
+refused by the guard, target modified during the copy, and any internal
+exception: exit 2, on stderr.
+Interruption (SIGINT, SIGTERM, SIGHUP): 128 + signal number.
 """
 
 import json
@@ -111,33 +121,34 @@ import sys
 import tempfile
 import time
 
-PLANCHER_DELAI = 60
-FACTEUR_DELAI = 10
-# Sans temoin, rien a quoi mesurer la suite : un plafond large plutot que le
-# plancher, qui ferait passer une suite lente pour un mutant TUE par delai.
-DELAI_SANS_TEMOIN = 600
-# `--liste` ne lance rien : quelques git diff et la lecture du manifeste.
-DELAI_LISTE = 60
-# Le contenu du temoin negatif : refuse par Python, JSON, TOML, INI et bash -n
-# (verifie, Python 3.14) ; YAML l'accepte (yaml.safe_load, verifie) et les
-# formats de texte libre aussi — la suite ne rougit que si elle lit la copie ET
-# que son format le rejette.
-TEMOIN_NEGATIF = b"<<<< mutant-ponctuel : temoin negatif >>>>\n"
-# Le temps laisse au groupe pour sortir sur SIGTERM avant SIGKILL.
-GRACE_SIGTERM = 3
-MAX_NOMS = 10
-SIGNAUX = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+TIMEOUT_FLOOR = 60
+TIMEOUT_FACTOR = 10
+# Without control, nothing to measure the suite against: a wide ceiling rather
+# than the floor, which would make a slow suite look like a mutant KILLED by
+# timeout.
+TIMEOUT_WITHOUT_CONTROL = 600
+# `--liste` runs nothing: a few git diffs and reading the manifest.
+LIST_TIMEOUT = 60
+# The content of the negative control: rejected by Python, JSON, TOML, INI and
+# bash -n (checked, Python 3.14); YAML accepts it (yaml.safe_load, checked) and
+# so do free-text formats — the suite only fails if it reads the copy AND its
+# format rejects it.
+NEGATIVE_CONTROL = b"<<<< spot-mutant : negative control >>>>\n"
+# The time left to the group to exit on SIGTERM before SIGKILL.
+SIGTERM_GRACE = 3
+MAX_NAMES = 10
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
-# Identite et reglages des commits de la copie, en ligne de commande : la
-# configuration de l'usager n'est ni lue pour l'identite ni ecrite. Hooks
-# coupes (un core.hooksPath global lancerait les portes de l'usager dans la
-# copie), pas de signature, pas de conversion de fin de ligne.
-GIT_COPIE = [
+# Identity and settings of the copy's commits, on the command line: the user's
+# configuration is neither read for the identity nor written. Hooks disabled
+# (a global core.hooksPath would run the user's gates in the copy), no
+# signing, no line-ending conversion.
+GIT_COPY = [
     "git",
     "-c",
-    "user.name=mutant-ponctuel",
+    "user.name=spot-mutant",
     "-c",
-    "user.email=mutant-ponctuel@invalid",
+    "user.email=spot-mutant@invalid",
     "-c",
     "core.hooksPath=/dev/null",
     "-c",
@@ -149,349 +160,362 @@ GIT_COPIE = [
     "--literal-pathspecs",
 ]
 
-INTERPRETES = re.compile(r"(?:bash|sh|zsh|python[\d.]*|node|perl|ruby|source|\.)$")
-SEPARATEURS = {"&&", "||", ";", "|", "&"}
-TESTS_LANCES = re.compile(r"^TESTS \S+(?: \[[^\]]+\])? : (PASS|FAIL)\b")
-RIEN_A_LANCER = re.compile(r"^TESTS \S+(?: \[[^\]]+\])? : RIEN A LANCER\b")
-COMPTE_REUSSIS = re.compile(r" : (?:PASS|FAIL) — (\d+) reussis, (\d+) echec")
-BANC = re.compile(r"^  ✗ (?P<nom>.+?)(?:  \[[^\]]*\])?$")
-AUTRES = re.compile(r"^  … et (\d+) autre\(s\)")
+INTERPRETERS = re.compile(r"(?:bash|sh|zsh|python[\d.]*|node|perl|ruby|source|\.)$")
+SEPARATORS = {"&&", "||", ";", "|", "&"}
+# The verdict of the project's atelier-tests.py, in both its forms: the former
+# French one (`TESTS delta : PASS — 3 reussis, 0 echec(s)`, `RIEN A LANCER`,
+# `… et 2 autre(s)`, `✗ ne compile pas`, `selection : `) and the English one
+# (`TESTS delta: PASS — 3 passed, 0 failed`, `NOTHING TO RUN`, `… and 2 more`,
+# `✗ does not compile:`, `selection: `). Register lot 1a-1, decisions D3 and D4.
+TESTS_RUN = re.compile(r"^TESTS \S+(?: \[[^\]]+\])? ?: (PASS|FAIL)\b")
+NOTHING_TO_RUN = re.compile(r"^TESTS \S+(?: \[[^\]]+\])? ?: (?:RIEN A LANCER|NOTHING TO RUN)\b")
+PASSED_COUNT = re.compile(r": (?:PASS|FAIL) — (\d+) (?:reussis|passed), (\d+) (?:echec|failed)")
+TEST = re.compile(r"^  ✗ (?P<name>.+?)(?:  \[[^\]]*\])?$")
+MORE = re.compile(r"^  … (?:et (\d+) autre\(s\)|and (\d+) more)")
+DOES_NOT_COMPILE = ("  ✗ ne compile pas", "  ✗ does not compile")
+SELECTION = re.compile(r"^  selection ?: ")
+# A `command` line of `--liste`: `commande  [unit] : …` (French) or
+# `command [unit]: …` (English). What follows the prefix is the command.
+COMMAND_LINE = re.compile(r"^command\w*\s*(?:\[[^\]]*\])?\s*: ?")
 
 
-class Refus(Exception):
-    """Erreur d'usage, de manifeste ou d'environnement : exit 2."""
+class Refusal(Exception):
+    """Usage, manifest or environment error: exit 2."""
 
 
 class Interruption(BaseException):
-    """Un signal recu : remonte jusqu'au nettoyage, comme KeyboardInterrupt."""
+    """A received signal: propagates up to the cleanup, like KeyboardInterrupt."""
 
-    def __init__(self, numero):
-        super().__init__(numero)
-        self.numero = numero
+    def __init__(self, number):
+        super().__init__(number)
+        self.number = number
 
 
-def interrompre(numero, _cadre):
-    raise Interruption(numero)
+def interrupt(number, _frame):
+    raise Interruption(number)
 
 
 def git(*args, cwd=None):
     try:
         r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
     except FileNotFoundError:
-        raise Refus("git est introuvable") from None
+        raise Refusal("git not found") from None
     if r.returncode != 0:
-        raise Refus(f"git {' '.join(args)} a echoue : {r.stderr.strip() or 'sans message'}")
+        raise Refusal(f"git {' '.join(args)} failed: {r.stderr.strip() or 'no message'}")
     return r.stdout.strip()
 
 
-def environnement_de_la_copie():
-    """L'environnement des commandes lancees dans la copie, sans aucune variable
-    GIT_*. Lance depuis un hook git, GIT_DIR ou GIT_INDEX_FILE designeraient le
-    depot d'origine : un `git add` dans la copie ecrirait alors son index."""
+def copy_environment():
+    """The environment of the commands run in the copy, without any GIT_*
+    variable. Run from a git hook, GIT_DIR or GIT_INDEX_FILE would point to the
+    origin repository: a `git add` in the copy would then write its index."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    # Sans cela, le .pyc du temoin (dans un __pycache__ ignore, donc survivant
-    # a `clean -fd`) serait rejoue pour un mutant de meme taille ecrit dans la
-    # meme seconde : meme cle de cache (mtime en s + taille). Source : repro du
-    # registre atelier-claude-lot1-r6, constat 1 ; non relu dans CPython.
+    # Without this, the control's .pyc (in an ignored __pycache__, hence
+    # surviving `clean -fd`) would be replayed for a mutant of the same size
+    # written within the same second: same cache key (mtime in s + size).
+    # Source: repro in register atelier-claude-lot1-r6, finding 1; not re-read
+    # in CPython.
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return env
 
 
-def remapper_pythonpath(env, racine, copie):
-    """Renvoie vers la copie chaque entree absolue de PYTHONPATH qui se resout
-    sous l'origine : sinon la suite importerait le code de l'origine, et le
-    temoin negatif (rouge par une etape qui lit la copie) confirmerait un faux
-    SURVIT. Repro `f1_chaine.py banc` du registre atelier-claude-lot1-r6,
-    constat B1. Une entree relative se resout deja depuis le cwd, la copie."""
-    entrees = env.get("PYTHONPATH")
-    if not entrees:
+def remap_pythonpath(env, root, copy):
+    """Redirect to the copy every absolute PYTHONPATH entry that resolves under
+    the origin: otherwise the suite would import the origin's code, and the
+    negative control (red through a step that reads the copy) would confirm a
+    false SURVIVED. Repro `f1_chaine.py banc` in register
+    atelier-claude-lot1-r6, finding B1. A relative entry already resolves from
+    the cwd, the copy."""
+    entries = env.get("PYTHONPATH")
+    if not entries:
         return
-    reel = os.path.realpath(racine)
-    sortie = []
-    for e in entrees.split(os.pathsep):
+    real = os.path.realpath(root)
+    out = []
+    for e in entries.split(os.pathsep):
         if e and os.path.isabs(e):
             r = os.path.realpath(e)
-            if os.path.commonpath([reel, r]) == reel:
-                e = os.path.normpath(os.path.join(copie, os.path.relpath(r, reel)))
-        sortie.append(e)
-    env["PYTHONPATH"] = os.pathsep.join(sortie)
+            if os.path.commonpath([real, r]) == real:
+                e = os.path.normpath(os.path.join(copy, os.path.relpath(r, real)))
+        out.append(e)
+    env["PYTHONPATH"] = os.pathsep.join(out)
 
 
 # ---------------------------------------------------------------- arguments
 
 
-def lire_arguments(argv):
-    """Rend (fichier, ligne, remplacement, suite, delai, sans_temoin,
-    sans_negatif, filtre)."""
-    positionnels, suite, delai, sans_temoin, sans_negatif, filtre = [], None, None, False, False, []
+def read_arguments(argv):
+    """Return (file, line, replacement, suite, timeout, no_control,
+    no_negative, filter)."""
+    positionals, suite, timeout, no_control, no_negative, filter_ = [], None, None, False, False, []
     i = 0
     while i < len(argv):
         a = argv[i]
         if a == "--":
-            filtre = argv[i + 1 :]
+            filter_ = argv[i + 1 :]
             break
-        if a in ("--suite", "--delai"):
+        if a in ("--suite", "--timeout", "--delai"):
             if i + 1 >= len(argv):
-                raise Refus(f"{a} attend une valeur")
-            valeur = argv[i + 1]
+                raise Refusal(f"{a} expects a value")
+            value = argv[i + 1]
             if a == "--suite":
-                suite = valeur
+                suite = value
             else:
                 try:
-                    delai = float(valeur)
+                    timeout = float(value)
                 except ValueError:
-                    delai = -1.0
-                if not delai > 0:
-                    raise Refus(f"--delai attend un nombre de secondes positif, pas '{valeur}'")
+                    timeout = -1.0
+                if not timeout > 0:
+                    raise Refusal(f"{a} expects a positive number of seconds, not '{value}'")
             i += 1
-        elif a == "--sans-temoin":
-            sans_temoin = True
-        elif a == "--sans-temoin-negatif":
-            sans_negatif = True
+        elif a in ("--no-control", "--sans-temoin"):
+            no_control = True
+        elif a in ("--no-negative-control", "--sans-temoin-negatif"):
+            no_negative = True
         elif a in ("-h", "--aide", "--help"):
-            raise Refus(__doc__.split("\n\n")[1])
+            raise Refusal(__doc__.split("\n\n")[1])
         else:
-            # Tout le reste est positionnel : un remplacement peut commencer
-            # par un tiret (`-1`, `-x`).
-            positionnels.append(a)
+            # Everything else is positional: a replacement may start with a
+            # dash (`-1`, `-x`).
+            positionals.append(a)
         i += 1
-    if len(positionnels) != 2:
-        raise Refus(
-            "usage: mutant-ponctuel.py <fichier>:<ligne> '<remplacement>' "
-            "[--suite NOM] [--delai S] [--sans-temoin] [--sans-temoin-negatif] [-- filtre...]"
+    if len(positionals) != 2:
+        raise Refusal(
+            "usage: spot-mutant.py <file>:<line> '<replacement>' "
+            "[--suite NAME] [--timeout S] [--no-control] [--no-negative-control] [-- filter...]"
         )
-    position, remplacement = positionnels
-    fichier, _, ligne = position.rpartition(":")
-    if not fichier or not ligne.isdigit() or int(ligne) < 1:
-        raise Refus(f"'{position}' : attendu <fichier>:<ligne>, ligne a partir de 1")
-    return fichier, int(ligne), remplacement, suite, delai, sans_temoin, sans_negatif, filtre
+    position, replacement = positionals
+    file, _, line = position.rpartition(":")
+    if not file or not line.isdigit() or int(line) < 1:
+        raise Refusal(f"'{position}': expected <file>:<line>, line starting at 1")
+    return file, int(line), replacement, suite, timeout, no_control, no_negative, filter_
 
 
 # ---------------------------------------------------------------- mutation
 
 
-def muter(contenu, numero, remplacement):
-    """Rend (contenu mute, ligne d'origine, ligne mutee). Les lignes se
-    decoupent sur \\n seul — `str.splitlines` couperait aussi sur \\x0c ou
-    \\u2028, et la numerotation divergerait de celle des editeurs et des
-    traces. Un \\r final (fin de ligne CRLF) est garde."""
-    lignes = contenu.split("\n")
-    nombre = len(lignes) - 1 if lignes[-1] == "" else len(lignes)
-    if numero > nombre:
-        raise Refus(f"ligne {numero} hors du fichier ({nombre} ligne(s))")
-    origine = lignes[numero - 1]
-    fin = "\r" if origine.endswith("\r") else ""
-    origine = origine[: len(origine) - len(fin)]
-    if remplacement[:1] in (" ", "\t"):
-        mutee = remplacement
+def mutate(content, number, replacement):
+    """Return (mutated content, original line, mutated line). Lines are split
+    on \\n alone — `str.splitlines` would also split on \\x0c or \\u2028, and
+    the numbering would diverge from that of editors and tracebacks. A final
+    \\r (CRLF line ending) is kept."""
+    lines = content.split("\n")
+    count = len(lines) - 1 if lines[-1] == "" else len(lines)
+    if number > count:
+        raise Refusal(f"line {number} outside the file ({count} line(s))")
+    original = lines[number - 1]
+    end = "\r" if original.endswith("\r") else ""
+    original = original[: len(original) - len(end)]
+    if replacement[:1] in (" ", "\t"):
+        mutated = replacement
     else:
-        mutee = re.match(r"[ \t]*", origine).group(0) + remplacement
-    if mutee == origine:
-        raise Refus(
-            f"le remplacement est identique a la ligne {numero} : un mutant nul survit toujours"
+        mutated = re.match(r"[ \t]*", original).group(0) + replacement
+    if mutated == original:
+        raise Refusal(
+            f"the replacement is identical to line {number}: a null mutant always survives"
         )
-    lignes[numero - 1] = mutee + fin
-    return "\n".join(lignes), origine, mutee
+    lines[number - 1] = mutated + end
+    return "\n".join(lines), original, mutated
 
 
-# ---------------------------------------------------------------- copie
+# ---------------------------------------------------------------- copy
 
 
-def fichiers_du_depot(racine):
-    """Suivis et non suivis non ignores, chemins relatifs a la racine. Un suivi
-    efface du disque n'est pas rendu : la copie reproduit le disque."""
+def repository_files(root):
+    """Tracked and untracked non-ignored files, paths relative to the root. A
+    tracked file deleted from disk is not returned: the copy reproduces the
+    disk."""
     r = subprocess.run(
-        ["git", "-C", racine, "ls-files", "-z", "-co", "--exclude-standard"],
+        ["git", "-C", root, "ls-files", "-z", "-co", "--exclude-standard"],
         capture_output=True,
         check=False,
     )
     if r.returncode != 0:
-        raise Refus("git ls-files echoue : " + r.stderr.decode(errors="replace").strip())
-    chemins = sorted({c for c in r.stdout.decode(errors="surrogateescape").split("\0") if c})
-    return [c for c in chemins if os.path.lexists(os.path.join(racine, c))]
+        raise Refusal("git ls-files failed: " + r.stderr.decode(errors="replace").strip())
+    paths = sorted({c for c in r.stdout.decode(errors="surrogateescape").split("\0") if c})
+    return [c for c in paths if os.path.lexists(os.path.join(root, c))]
 
 
-def garde(base, destination):
-    """La seule porte de toute ecriture, creation ou suppression de ce script
-    sous `base` (la copie, ou le dossier temporaire qui la contient) : rend
-    `destination` si aucun de ses composants a partir de `base` — elle comprise
-    — n'est un lien symbolique et si son parent resolu reste sous `base`
-    resolu ; sinon Refus, avant que rien ne soit ecrit. Sans elle, un lien
-    relatif recopie dans la copie (`vendor -> ../../../lib`) mene ailleurs que
-    dans l'origine, et `makedirs`/`copy2` ecrivent a travers lui : repro
-    `c0_lien.py` du registre atelier-claude-lot1-r6, constat A1, qui ecrasait
-    un fichier de l'origine."""
-    prefixe = base.rstrip(os.sep) + os.sep
-    if not destination.startswith(prefixe):
-        raise Refus(f"{destination} : ecriture refusee, hors de {base}")
-    # Lexical, pas os.path.relpath : relpath normaliserait `a/../b` avant le
-    # controle. La barre finale (`bac/`, depot imbrique liste par ls-files)
-    # n'est pas un composant.
-    parties = destination[len(prefixe) :].rstrip(os.sep).split(os.sep)
-    if any(p in ("", os.curdir, os.pardir) for p in parties):
-        raise Refus(f"{destination} : ecriture refusee, chemin non canonique")
-    courant = base
-    for partie in parties:
-        courant = os.path.join(courant, partie)
-        if os.path.islink(courant):
-            raise Refus(
-                f"{destination[len(prefixe) :]} : ecriture refusee, "
-                f"{courant[len(prefixe) :]} est un lien symbolique — "
-                "un dossier du depot remplace par un lien ? rien n'a ete ecrit"
+def guard(base, destination):
+    """The single gate of every write, creation or deletion by this script
+    under `base` (the copy, or the temporary directory that holds it): return
+    `destination` if none of its components from `base` on — itself included
+    — is a symbolic link and if its resolved parent stays under resolved
+    `base`; otherwise Refusal, before anything is written. Without it, a
+    relative link copied into the copy (`vendor -> ../../../lib`) leads
+    somewhere else than into the origin, and `makedirs`/`copy2` write through
+    it: repro `c0_lien.py` in register atelier-claude-lot1-r6, finding A1,
+    which overwrote a file of the origin."""
+    prefix = base.rstrip(os.sep) + os.sep
+    if not destination.startswith(prefix):
+        raise Refusal(f"{destination}: write refused, outside {base}")
+    # Lexical, not os.path.relpath: relpath would normalise `a/../b` before the
+    # check. The trailing slash (`bac/`, nested repository listed by ls-files)
+    # is not a component.
+    parts = destination[len(prefix) :].rstrip(os.sep).split(os.sep)
+    if any(p in ("", os.curdir, os.pardir) for p in parts):
+        raise Refusal(f"{destination}: write refused, non-canonical path")
+    current = base
+    for part in parts:
+        current = os.path.join(current, part)
+        if os.path.islink(current):
+            raise Refusal(
+                f"{destination[len(prefix) :]}: write refused, "
+                f"{current[len(prefix) :]} is a symbolic link — "
+                "a repository directory replaced by a link? nothing was written"
             )
-    reel = os.path.realpath(base)
+    real = os.path.realpath(base)
     parent = os.path.realpath(os.path.dirname(destination.rstrip(os.sep)))
-    if os.path.commonpath([reel, parent]) != reel:
-        raise Refus(f"{destination} : ecriture refusee, le parent resolu sort de {base}")
+    if os.path.commonpath([real, parent]) != real:
+        raise Refusal(f"{destination}: write refused, the resolved parent leaves {base}")
     return destination
 
 
-def copier(racine, fichiers, copie):
-    """Recopie `fichiers` sous `copie`. Un lien reste un lien ; sa cible n'est
-    jamais suivie a l'ecriture : chaque destination passe par `garde`, qui
-    refuse d'ecrire au-dela d'un lien. Un repertoire liste (sous-module, depot
-    imbrique) est recopie sans son .git."""
-    for chemin in fichiers:
-        source = os.path.join(racine, chemin)
-        cible = garde(copie, os.path.join(copie, chemin))
-        os.makedirs(os.path.dirname(cible) or copie, exist_ok=True)
+def copy_files(root, files, copy):
+    """Copy `files` under `copy`. A link stays a link; its target is never
+    followed when writing: every destination goes through `guard`, which
+    refuses to write beyond a link. A listed directory (submodule, nested
+    repository) is copied without its .git."""
+    for path in files:
+        source = os.path.join(root, path)
+        target = guard(copy, os.path.join(copy, path))
+        os.makedirs(os.path.dirname(target) or copy, exist_ok=True)
         if os.path.islink(source):
-            os.symlink(os.readlink(source), cible)
+            os.symlink(os.readlink(source), target)
         elif os.path.isdir(source):
-            shutil.copytree(source, cible, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+            shutil.copytree(source, target, symlinks=True, ignore=shutil.ignore_patterns(".git"))
         else:
-            shutil.copy2(source, cible)
+            shutil.copy2(source, target)
 
 
-def git_copie(copie, env, *args, entree=None):
+def git_copy(copy, env, *args, stdin=None):
     r = subprocess.run(
-        [*GIT_COPIE, *args],
-        cwd=copie,
+        [*GIT_COPY, *args],
+        cwd=copy,
         env=env,
-        input=entree,
+        input=stdin,
         capture_output=True,
         check=False,
     )
     if r.returncode != 0:
-        raise Refus(
-            f"git {args[0]} dans la copie echoue : " + r.stderr.decode(errors="replace").strip()
+        raise Refusal(
+            f"git {args[0]} in the copy failed: " + r.stderr.decode(errors="replace").strip()
         )
     return r.stdout.decode(errors="replace")
 
 
-def preparer_copie(copie, env, fichiers, cible, branche, reglages):
-    """Deux commits sur `branche` : sans la cible, puis avec. `git add -f` sur la
-    liste exacte : un fichier suivi bien qu'ignore dans le depot d'origine doit
-    l'etre aussi dans la copie. La copie recoit de l'origine ce qui change ce
-    que le delta voit (constats A4 et A6 du registre) : ses exclusions
-    personnelles (`info/exclude`, sinon un artefact de la suite ignore la
-    seulement deviendrait un orphelin) et `core.quotePath` (sinon un nom non
-    ASCII sort cite autrement que dans la porte)."""
-    git_copie(copie, env, "init", "-q", "-b", branche)
-    if reglages["quotepath"] is not None:
-        git_copie(copie, env, "config", "core.quotePath", reglages["quotepath"])
-    if reglages["exclude"] is not None:
-        exclude = garde(copie, os.path.join(copie, ".git", "info", "exclude"))
+def prepare_copy(copy, env, files, target, branch, settings):
+    """Two commits on `branch`: without the target, then with it. `git add -f`
+    on the exact list: a file tracked although ignored in the origin
+    repository must be tracked in the copy as well. The copy receives from the
+    origin what changes what the delta sees (findings A4 and A6 of the
+    register): its personal exclusions (`info/exclude`, otherwise an artefact
+    of the suite ignored only there would become an orphan) and
+    `core.quotePath` (otherwise a non-ASCII name comes out quoted differently
+    than in the gate)."""
+    git_copy(copy, env, "init", "-q", "-b", branch)
+    if settings["quotepath"] is not None:
+        git_copy(copy, env, "config", "core.quotePath", settings["quotepath"])
+    if settings["exclude"] is not None:
+        exclude = guard(copy, os.path.join(copy, ".git", "info", "exclude"))
         os.makedirs(os.path.dirname(exclude), exist_ok=True)
         with open(exclude, "wb") as f:
-            f.write(reglages["exclude"])
-    liste = "\0".join(fichiers).encode(errors="surrogateescape")
-    git_copie(
-        copie, env, "add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul", entree=liste
-    )
-    git_copie(copie, env, "rm", "-q", "--cached", "--", cible)
-    git_copie(copie, env, "commit", "-q", "--allow-empty", "--no-verify", "-m", "sans la cible")
-    git_copie(copie, env, "add", "-f", "--", cible)
-    git_copie(copie, env, "commit", "-q", "--allow-empty", "--no-verify", "-m", "temoin")
+            f.write(settings["exclude"])
+    listing = "\0".join(files).encode(errors="surrogateescape")
+    git_copy(copy, env, "add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul", stdin=listing)
+    git_copy(copy, env, "rm", "-q", "--cached", "--", target)
+    git_copy(copy, env, "commit", "-q", "--allow-empty", "--no-verify", "-m", "without the target")
+    git_copy(copy, env, "add", "-f", "--", target)
+    git_copy(copy, env, "commit", "-q", "--allow-empty", "--no-verify", "-m", "control")
 
 
-def remettre_au_temoin(copie, env):
-    """Ce que la suite du temoin a laisse (fichier ecrit, fichier suivi modifie)
-    changerait les fichiers touches vus par le delta du mutant : on revient au
-    commit temoin. Rien a faire dans le cas courant, ou l'arbre est propre.
-    `-unormal` : un `status.showUntrackedFiles=no` global cacherait les non
-    suivis ; `-ff` : `clean -fd` saute un depot imbrique cree par la suite
-    (constat A4 du registre, repro `e1_reste.py`). Ce qui resterait malgre
-    tout est vu par la comparaison des selections (`comparer_selections`)."""
-    if git_copie(copie, env, "status", "--porcelain", "-unormal").strip():
-        git_copie(copie, env, "reset", "-q", "--hard", "HEAD")
-        git_copie(copie, env, "clean", "-q", "-ffd")
+def reset_to_control(copy, env):
+    """What the control suite left behind (file written, tracked file modified)
+    would change the touched files seen by the mutant's delta: go back to the
+    control commit. Nothing to do in the usual case, where the tree is clean.
+    `-unormal`: a global `status.showUntrackedFiles=no` would hide untracked
+    files; `-ff`: `clean -fd` skips a nested repository created by the suite
+    (finding A4 of the register, repro `e1_reste.py`). Whatever would remain
+    anyway is seen by the comparison of selections (`different_selections`)."""
+    if git_copy(copy, env, "status", "--porcelain", "-unormal").strip():
+        git_copy(copy, env, "reset", "-q", "--hard", "HEAD")
+        git_copy(copy, env, "clean", "-q", "-ffd")
 
 
-def purger_bytecode(copie):
-    """Supprime tout __pycache__ sous la copie (ceinture : `clean -fd` laisse
-    ceux que git ignore, et `clean -x` detruirait le .venv de `uv run`). Ne
-    descend pas dans les liens : un lien vers un dossier n'est jamais suivi."""
-    for courant, dossiers, _ in os.walk(copie):
-        if "__pycache__" in dossiers:
-            dossiers.remove("__pycache__")
-            chemin = os.path.join(courant, "__pycache__")
-            if os.path.islink(chemin):
+def purge_bytecode(copy):
+    """Remove every __pycache__ under the copy (belt and braces: `clean -fd`
+    leaves those git ignores, and `clean -x` would destroy the `.venv` of
+    `uv run`). Does not descend into links: a link to a directory is never
+    followed."""
+    for current, dirs, _ in os.walk(copy):
+        if "__pycache__" in dirs:
+            dirs.remove("__pycache__")
+            path = os.path.join(current, "__pycache__")
+            if os.path.islink(path):
                 continue
-            if not supprimer(garde(copie, chemin)):
-                raise Refus(
-                    f"{chemin} : __pycache__ non supprime — un .pyc perime fausserait le verdict"
+            if not remove(guard(copy, path)):
+                raise Refusal(
+                    f"{path}: __pycache__ not removed — a stale .pyc would skew the verdict"
                 )
 
 
-def supprimer(dossier):
-    """rmtree ne suit pas les liens : il les delie (shutil.py, 3.14,
-    `_rmtree_safe_fd_step`, `entry.is_dir(follow_symlinks=False)` puis
-    `os.unlink`). Un repertoire laisse sans droit d'ecriture par la suite
-    bloquerait la suppression : on rend les droits, puis on retente. Rend
-    True si le dossier n'existe plus."""
+def remove(directory):
+    """rmtree does not follow links: it unlinks them (shutil.py, 3.14,
+    `_rmtree_safe_fd_step`, `entry.is_dir(follow_symlinks=False)` then
+    `os.unlink`). A directory left without write permission by the suite
+    would block the removal: restore permissions, then retry. Return True if
+    the directory no longer exists."""
     try:
-        shutil.rmtree(dossier)
+        shutil.rmtree(directory)
     except FileNotFoundError:
         pass
     except OSError:
-        # os.walk ne descend pas dans les liens (followlinks=False) : seuls de
-        # vrais repertoires de la copie recoivent le chmod.
-        for courant, _, _ in os.walk(dossier):
+        # os.walk does not descend into links (followlinks=False): only real
+        # directories of the copy get the chmod.
+        for current, _, _ in os.walk(directory):
             try:
-                os.chmod(courant, 0o700)
+                os.chmod(current, 0o700)
             except OSError:
                 pass
-        shutil.rmtree(dossier, ignore_errors=True)
-    return not os.path.lexists(dossier)
+        shutil.rmtree(directory, ignore_errors=True)
+    return not os.path.lexists(directory)
 
 
 # ---------------------------------------------------------------- execution
 
 
-def tuer_groupe(groupe):
-    """SIGTERM au groupe, puis SIGKILL a ce qui reste apres GRACE_SIGTERM."""
+def kill_group(group):
+    """SIGTERM to the group, then SIGKILL to whatever remains after SIGTERM_GRACE."""
     try:
-        os.killpg(groupe, signal.SIGTERM)
+        os.killpg(group, signal.SIGTERM)
     except OSError:
-        # ESRCH : plus personne dans le groupe, le cas courant apres une fin
-        # normale.
+        # ESRCH: nobody left in the group, the usual case after a normal end.
         return
-    limite = time.monotonic() + GRACE_SIGTERM
-    while time.monotonic() < limite:
+    deadline = time.monotonic() + SIGTERM_GRACE
+    while time.monotonic() < deadline:
         try:
-            os.killpg(groupe, 0)
+            os.killpg(group, 0)
         except OSError:
             return
         time.sleep(0.05)
     try:
-        os.killpg(groupe, signal.SIGKILL)
+        os.killpg(group, signal.SIGKILL)
     except OSError:
         pass
 
 
-def lancer(commande, copie, env, delai, sortie):
-    """Lance `commande` dans la copie, dans un groupe de processus a elle, sortie
-    dans le fichier `sortie` (un fichier plutot qu'un tube : un petit-enfant qui
-    survivrait en le tenant ouvert bloquerait la lecture). Le groupe est tue en
-    sortant, quoi qu'il arrive : au delai, a l'interruption, et aussi apres une
-    fin normale pour ce que la suite aurait laisse en arriere-plan. Un processus
-    qui quitte le groupe (setsid) y echappe. Rend (code | None si delai, duree)."""
-    debut = time.monotonic()
-    with open(sortie, "w") as s:
+def run(command, copy, env, timeout, output):
+    """Run `command` in the copy, in a process group of its own, output into
+    the file `output` (a file rather than a pipe: a grandchild that survived
+    while holding it open would block the read). The group is killed on the way
+    out, whatever happens: at the timeout, on interruption, and also after a
+    normal end for whatever the suite left in the background. A process that
+    leaves the group (setsid) escapes it. Return (code | None if timeout,
+    duration)."""
+    start = time.monotonic()
+    with open(output, "w") as s:
         proc = subprocess.Popen(
-            commande,
-            cwd=copie,
+            command,
+            cwd=copy,
             env=env,
             stdin=subprocess.DEVNULL,
             stdout=s,
@@ -499,156 +523,165 @@ def lancer(commande, copie, env, delai, sortie):
             start_new_session=True,
         )
     try:
-        code = proc.wait(timeout=delai)
+        code = proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         code = None
     finally:
-        # Un second signal pendant la mise a mort laisserait le groupe vivant :
-        # bloque le temps de la faire, rendu ensuite.
-        masque = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNAUX)
-        tuer_groupe(proc.pid)
+        # A second signal during the kill would leave the group alive: blocked
+        # while it is done, delivered afterwards.
+        mask = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+        kill_group(proc.pid)
         proc.wait()
-        signal.pthread_sigmask(signal.SIG_SETMASK, masque)
-    return code, time.monotonic() - debut
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+    return code, time.monotonic() - start
 
 
-def lire_verdict(sortie):
-    """Ce que dit le verdict d'atelier-tests : lignes TESTS lancees, RIEN A
-    LANCER, bancs rouges (lignes `✗`), et ce qui dit que la suite n'a pas tourne."""
-    v = {"lancees": [], "rien": [], "bancs": [], "autres": 0, "lancement": [], "selections": []}
-    lignes = sortie.splitlines()
-    for k, l in enumerate(lignes):
-        if TESTS_LANCES.match(l):
-            v["lancees"].append(l)
-        elif RIEN_A_LANCER.match(l):
-            v["rien"].append(l)
-        elif l.startswith("  ✗ ne compile pas"):
-            suite = lignes[k + 1].strip() if k + 1 < len(lignes) else ""
-            v["lancement"].append("ne compile pas" + (" : " + suite if suite else ""))
-        elif BANC.match(l):
-            v["bancs"].append(BANC.match(l).group("nom"))
-        elif AUTRES.match(l):
-            v["autres"] += int(AUTRES.match(l).group(1))
-        elif l.startswith("  selection : "):
+def read_verdict(output):
+    """What the atelier-tests verdict says: TESTS lines that ran, NOTHING TO
+    RUN, red tests (`✗` lines), and what says the suite did not run. Reads both
+    the French and the English output (see TESTS_RUN)."""
+    v = {"run": [], "nothing": [], "tests": [], "more": 0, "startup": [], "selections": []}
+    lines = output.splitlines()
+    for k, l in enumerate(lines):
+        if TESTS_RUN.match(l):
+            v["run"].append(l)
+        elif NOTHING_TO_RUN.match(l):
+            v["nothing"].append(l)
+        elif l.startswith(DOES_NOT_COMPILE):
+            following = lines[k + 1].strip() if k + 1 < len(lines) else ""
+            v["startup"].append("does not compile" + (": " + following if following else ""))
+        elif TEST.match(l):
+            v["tests"].append(TEST.match(l).group("name"))
+        elif m := MORE.match(l):
+            v["more"] += int(m.group(1) or m.group(2))
+        elif SELECTION.match(l):
             v["selections"].append(l.strip())
     return v
 
 
-def banc_rouge(verdict):
-    """Une ligne `TESTS … : FAIL` figure au verdict."""
-    return any(TESTS_LANCES.match(l).group(1) == "FAIL" for l in verdict["lancees"])
+def red_test(verdict):
+    """A `TESTS …: FAIL` line appears in the verdict."""
+    return any(TESTS_RUN.match(l).group(1) == "FAIL" for l in verdict["run"])
 
 
-def aucun_banc_reussi(verdict):
-    """Toutes les lignes TESTS donnent leur compte et il est nul, en reussis
-    comme en echecs : aucun banc n'a tourne (filtre qui ne retient rien ; pytest
-    et unittest sortent en 5 « no tests ran », que atelier-tests rend en FAIL
-    a 0/0). Un compte non reconnu, un banc nomme ou une suite qui ne compile
-    pas ne concluent pas."""
-    if verdict["bancs"] or verdict["lancement"]:
+def no_test_passed(verdict):
+    """Every TESTS line gives its count and it is zero, in passed as well as in
+    failed: no test ran (filter that keeps nothing; pytest and unittest exit
+    with 5 "no tests ran", which atelier-tests renders as FAIL at 0/0). An
+    unrecognised count, a named test or a suite that does not compile are not
+    conclusive."""
+    if verdict["tests"] or verdict["startup"]:
         return False
-    comptes = [COMPTE_REUSSIS.search(l) for l in verdict["lancees"]]
+    counts = [PASSED_COUNT.search(l) for l in verdict["run"]]
     return (
-        bool(comptes)
-        and all(comptes)
-        and sum(int(c.group(1)) + int(c.group(2)) for c in comptes) == 0
+        bool(counts) and all(counts) and sum(int(c.group(1)) + int(c.group(2)) for c in counts) == 0
     )
 
 
-def comptes_reconnus(verdict):
-    """Chaque ligne TESTS lancee donne son compte, et il y en a au moins une."""
-    return bool(verdict["lancees"]) and all(COMPTE_REUSSIS.search(l) for l in verdict["lancees"])
+def recognised_counts(verdict):
+    """Every TESTS line that ran gives its count, and there is at least one."""
+    return bool(verdict["run"]) and all(PASSED_COUNT.search(l) for l in verdict["run"])
 
 
-def incoherence_des_comptes(temoin, mutant):
-    """Pourquoi les comptes du mutant ne permettent pas un SURVIT, ou None :
-    un PASS qui declare des echecs, ou un compte reconnu au temoin et plus au
-    mutant (constat B2 du registre, repros `f3_enveloppe.py` et `f3b_muet.py` :
-    un script-enveloppe muet rend PASS sans rien lancer)."""
-    for l in mutant["lancees"]:
-        c = COMPTE_REUSSIS.search(l)
-        if TESTS_LANCES.match(l).group(1) == "PASS" and c and int(c.group(2)) > 0:
-            return f"PASS qui declare des echecs ({l.strip()})"
-    if temoin is not None and comptes_reconnus(temoin) and not comptes_reconnus(mutant):
-        return "compte reconnu au temoin, non reconnu au mutant"
+def inconsistent_counts(control, mutant):
+    """Why the mutant's counts do not allow a SURVIVED, or None: a PASS that
+    declares failures, or a count recognised for the control and no longer for
+    the mutant (finding B2 of the register, repros `f3_enveloppe.py` and
+    `f3b_muet.py`: a silent wrapper script returns PASS without running
+    anything)."""
+    for l in mutant["run"]:
+        c = PASSED_COUNT.search(l)
+        if TESTS_RUN.match(l).group(1) == "PASS" and c and int(c.group(2)) > 0:
+            return f"PASS that declares failures ({l.strip()})"
+    if control is not None and recognised_counts(control) and not recognised_counts(mutant):
+        return "count recognised for the control, not recognised for the mutant"
     return None
 
 
-def lire_fichier(chemin):
+def read_file(path):
     try:
-        with open(chemin, errors="replace") as f:
+        with open(path, errors="replace") as f:
             return f.read()
     except OSError as e:
-        raise Refus(f"lecture impossible de {chemin} : {e.strerror or e}") from None
+        raise Refusal(f"cannot read {path}: {e.strerror or e}") from None
 
 
-def passage(nom, commande, copie, env, delai, journal, travail):
-    """Un passage d'atelier-tests dans la copie ; son verdict et les journaux
-    bruts qu'il a ecrits (dans le .git de la copie, qui va disparaitre) sont
-    recopies au journal. Rend (code | None, duree, verdict)."""
-    interne = garde(copie, os.path.join(copie, ".git", "atelier"))
-    shutil.rmtree(interne, ignore_errors=True)
-    sortie = garde(travail, os.path.join(travail, f"sortie-{nom}.txt"))
-    code, duree = lancer(commande, copie, env, delai, sortie)
-    texte = lire_fichier(sortie)
-    with open(journal, "a") as j:
-        etat = "delai depasse" if code is None else f"code {code}"
-        j.write(f"\n==== {nom} : {etat}, {duree:.1f}s\n$ {' '.join(commande)}\n{texte}")
-        if os.path.isdir(interne):
-            for f in sorted(os.listdir(interne)):
-                j.write(f"\n---- {nom} : {f}\n")
-                j.write(lire_fichier(os.path.join(interne, f)))
-    return code, duree, lire_verdict(texte)
+def test_run(name, command, copy, env, timeout, log, work):
+    """One atelier-tests run in the copy; its verdict and the raw logs it
+    wrote (in the copy's .git, which is about to disappear) are copied to the
+    log. Return (code | None, duration, verdict)."""
+    internal = guard(copy, os.path.join(copy, ".git", "atelier"))
+    shutil.rmtree(internal, ignore_errors=True)
+    output = guard(work, os.path.join(work, f"output-{name}.txt"))
+    code, duration = run(command, copy, env, timeout, output)
+    text = read_file(output)
+    with open(log, "a") as j:
+        state = "timeout exceeded" if code is None else f"code {code}"
+        j.write(f"\n==== {name}: {state}, {duration:.1f}s\n$ {' '.join(command)}\n{text}")
+        if os.path.isdir(internal):
+            for f in sorted(os.listdir(internal)):
+                j.write(f"\n---- {name}: {f}\n")
+                j.write(read_file(os.path.join(internal, f)))
+    return code, duration, read_verdict(text)
 
 
-def commande_atelier(runner, arguments, liste=False):
-    """La commande d'atelier-tests lancee dans la copie, identique pour tous
-    les passages ; avec `liste`, ce qu'elle choisirait, sans rien lancer."""
-    _, _, _, suite, _, _, _, filtre = arguments
-    commande = [sys.executable, runner, "delta", "--depuis", "HEAD~1"]
-    if liste:
-        commande.append("--liste")
+def atelier_command(runner, arguments, listing=False):
+    """The atelier-tests command run in the copy, identical for every run;
+    with `listing`, what it would pick, without running anything. `--depuis`
+    and `--liste` on purpose: the only spellings both the former (French) and
+    the English atelier-tests.py understand (register lot 1a-1, D4)."""
+    _, _, _, suite, _, _, _, filter_ = arguments
+    command = [sys.executable, runner, "delta", "--depuis", "HEAD~1"]
+    if listing:
+        command.append("--liste")
     if suite is not None:
-        commande += ["--suite", suite]
-    if filtre:
-        commande += ["--", *filtre]
-    return commande
+        command += ["--suite", suite]
+    if filter_:
+        command += ["--", *filter_]
+    return command
 
 
-def cible_executee(commandes, cible, copie):
-    """Vrai si une ligne `commande` de `--liste` execute la cible (et non la
-    lit comme donnee : grep, lint). Execution = la cible est (a) premier mot
-    d'un segment (separateurs && || ; | &), (b) l'argument qui suit un
-    interpreteur (`uv run` / `poetry run` se sautent), ou (c) apparait dans la
-    commande alors qu'elle porte un shebang ou le bit executable. Decoupage par
-    shlex (punctuation_chars) ; s'il echoue, vrai : cote sur, on refuse.
-    Non verifie : les formes `bash -c '...'`, `env X=1 cible`, `xargs`."""
-    chemin = os.path.join(copie, cible)
+def command_of(line):
+    """The command carried by a `command` line of `--liste`, French or English
+    form. A line whose prefix is not recognised is taken whole."""
+    m = COMMAND_LINE.match(line)
+    return line[m.end() :] if m else line
+
+
+def target_executed(commands, target, copy):
+    """True if a `command` line of `--liste` executes the target (and does not
+    read it as data: grep, lint). Execution = the target is (a) first word of a
+    segment (separators && || ; | &), (b) the argument following an
+    interpreter (`uv run` / `poetry run` are skipped), or (c) appears in the
+    command while it carries a shebang or the executable bit. Split by shlex
+    (punctuation_chars); if that fails, true: safe side, refuse. Not checked:
+    the forms `bash -c '...'`, `env X=1 target`, `xargs`."""
+    path = os.path.join(copy, target)
     try:
-        with open(chemin, "rb") as f:
-            lancable = f.read(2) == b"#!" or os.access(chemin, os.X_OK)
+        with open(path, "rb") as f:
+            runnable = f.read(2) == b"#!" or os.access(path, os.X_OK)
     except OSError:
-        lancable = False
+        runnable = False
 
-    def est_cible(mot):
-        return os.path.normpath(mot) == cible or os.path.realpath(mot) == os.path.realpath(chemin)
+    def is_target(word):
+        return os.path.normpath(word) == target or os.path.realpath(word) == os.path.realpath(path)
 
-    for ligne in commandes:
-        commande = ligne.split(" : ", 1)[-1]
+    for line in commands:
+        command = command_of(line)
         try:
-            lexeur = shlex.shlex(commande, posix=True, punctuation_chars=True)
-            lexeur.whitespace_split = True
-            mots = list(lexeur)
+            lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+            lexer.whitespace_split = True
+            words = list(lexer)
         except ValueError:
             return True
-        segments, courant = [], []
-        for m in mots:
-            if m in SEPARATEURS:
-                segments.append(courant)
-                courant = []
+        segments, current = [], []
+        for w in words:
+            if w in SEPARATORS:
+                segments.append(current)
+                current = []
             else:
-                courant.append(m)
-        segments.append(courant)
+                current.append(w)
+        segments.append(current)
         for seg in segments:
             while seg and re.fullmatch(r"\w+=.*", seg[0]):
                 seg = seg[1:]
@@ -656,456 +689,483 @@ def cible_executee(commandes, cible, copie):
                 seg = seg[2:]
             if not seg:
                 continue
-            if est_cible(seg[0]):
+            if is_target(seg[0]):
                 return True
-            if INTERPRETES.match(os.path.basename(seg[0])):
+            if INTERPRETERS.match(os.path.basename(seg[0])):
                 args = [a for a in seg[1:] if not a.startswith("-")]
-                if args and est_cible(args[0]):
+                if args and is_target(args[0]):
                     return True
-        if lancable and any(est_cible(m) for m in mots):
+        if runnable and any(is_target(w) for w in words):
             return True
     return False
 
 
-def lister(nom, cible, arguments, runner, copie, env, journal, travail):
-    """La selection que le delta ferait sur l'etat present de la copie
-    (`--liste` : lignes commande / selection / RIEN A LANCER, rien de lance).
-    Prise juste avant chaque passage plutot que lue dans sa sortie : le verdict
-    n'imprime la selection qu'en fin de passage (modeles/atelier-tests.py:759-760),
-    donc jamais pour un passage tue au delai. Rend le texte, ou Refus — aussi quand
-    la commande de la suite execute la cible (constat B2 du registre, repro
-    `f3_enveloppe.py`) : un script lance par la commande juge le mutant, le muter
-    change le juge."""
-    commande = commande_atelier(runner, arguments, liste=True)
-    sortie = garde(travail, os.path.join(travail, f"liste-{nom}.txt"))
-    code, duree = lancer(commande, copie, env, DELAI_LISTE, sortie)
-    texte = lire_fichier(sortie)
-    etat = "delai depasse" if code is None else f"code {code}"
-    with open(journal, "a") as j:
-        j.write(f"\n==== liste {nom} : {etat}, {duree:.1f}s\n$ {' '.join(commande)}\n{texte}")
+def list_selection(name, target, arguments, runner, copy, env, log, work):
+    """The selection the delta would make on the current state of the copy
+    (`--liste`: command / selection / NOTHING TO RUN lines, nothing run).
+    Taken right before each run rather than read from its output: the verdict
+    only prints the selection at the end of a run (modeles/atelier-tests.py:759-760),
+    so never for a run killed at the timeout. Return the text, or Refusal — also
+    when the suite command executes the target (finding B2 of the register,
+    repro `f3_enveloppe.py`): a script launched by the command judges the
+    mutant, mutating it changes the judge."""
+    command = atelier_command(runner, arguments, listing=True)
+    output = guard(work, os.path.join(work, f"list-{name}.txt"))
+    code, duration = run(command, copy, env, LIST_TIMEOUT, output)
+    text = read_file(output)
+    state = "timeout exceeded" if code is None else f"code {code}"
+    with open(log, "a") as j:
+        j.write(f"\n==== list {name}: {state}, {duration:.1f}s\n$ {' '.join(command)}\n{text}")
     if code != 0:
-        raise Refus(f"atelier-tests --liste echoue dans la copie ({nom}, {etat}) : voir le journal")
-    if cible_executee([l for l in texte.splitlines() if l.startswith("commande")], cible, copie):
-        raise Refus(
-            f"{cible} est executee par la commande de la suite : la cible fait partie de la "
-            "commande qui juge le mutant, ni TUÉ ni SURVIT (voir le journal)"
+        raise Refusal(f"atelier-tests --liste failed in the copy ({name}, {state}): see the log")
+    if target_executed([l for l in text.splitlines() if l.startswith("command")], target, copy):
+        raise Refusal(
+            f"{target} is executed by the suite command: the target is part of the "
+            "command that judges the mutant, neither KILLED nor SURVIVED (see the log)"
         )
-    return texte
+    return text
 
 
-def prendre_runner(copie, travail):
-    """Recopie atelier-tests.py (contenu au bout du lien `.githooks/`), avant
-    toute mutation, hors de l'arbre de la copie : c'est cette copie qui rend
-    les verdicts. Sinon, muter le runner (atelier-claude : `.githooks/` mene a
-    `modeles/atelier-tests.py`) fait juger le mutant par lui-meme — constat A3
-    du registre, repro `e4_runner.py`, faux SURVIT. Lance de la, il trouve le
-    depot par son cwd : `git rev-parse --show-toplevel` (modeles/atelier-tests.py:876),
-    aucun `__file__`, imports de la bibliotheque standard seule (l.46-54)."""
-    source = os.path.join(copie, ".githooks", "atelier-tests.py")
+def take_runner(copy, work):
+    """Copy atelier-tests.py (the content at the end of the `.githooks/` link),
+    before any mutation, outside the copy's tree: this copy gives the
+    verdicts. Otherwise, mutating the runner (atelier-claude: `.githooks/`
+    leads to `modeles/atelier-tests.py`) makes the mutant judge itself —
+    finding A3 of the register, repro `e4_runner.py`, false SURVIVED. Run
+    from there, it finds the repository through its cwd: `git rev-parse
+    --show-toplevel` (modeles/atelier-tests.py:876), no `__file__`, standard
+    library imports only (l.46-54)."""
+    source = os.path.join(copy, ".githooks", "atelier-tests.py")
     try:
         with open(source, "rb") as f:
-            texte = f.read()
+            text = f.read()
     except OSError as e:
-        raise Refus(
-            f".githooks/atelier-tests.py illisible dans la copie : {e.strerror or e}"
+        raise Refusal(
+            f".githooks/atelier-tests.py unreadable in the copy: {e.strerror or e}"
         ) from None
-    runner = garde(travail, os.path.join(travail, "atelier-tests.py"))
+    runner = guard(work, os.path.join(work, "atelier-tests.py"))
     with open(runner, "wb") as f:
-        f.write(texte)
+        f.write(text)
     return runner
 
 
-def ecrire_cible(copie, cible, contenu):
-    """Ecrit la cible, puis avance son mtime de 2 s sur celui qu'elle avait : un
-    .pyc ecrit hors de la copie (PYTHONPYCACHEPREFIX, etape `compileall`) ne
-    garde que mtime entier + taille de la source, et un mutant de meme taille
-    ecrit dans la meme seconde le reprendrait (constat B3 du registre, repro
-    `f2b_compileall.py prefixe`). Le mtime ne revient jamais a celui d'un
-    passage precedent : chaque ecriture ajoute 2 s."""
-    chemin = garde(copie, os.path.join(copie, cible))
-    avant = os.stat(chemin).st_mtime_ns
-    with open(chemin, "wb") as f:
-        f.write(contenu)
-    os.utime(chemin, ns=(avant + 2_000_000_000, avant + 2_000_000_000))
+def write_target(copy, target, content):
+    """Write the target, then move its mtime 2 s past the one it had: a .pyc
+    written outside the copy (PYTHONPYCACHEPREFIX, `compileall` step) only
+    keeps the source's whole-second mtime + size, and a mutant of the same
+    size written within the same second would reuse it (finding B3 of the
+    register, repro `f2b_compileall.py prefixe`). The mtime never goes back to
+    that of a previous run: each write adds 2 s."""
+    path = guard(copy, os.path.join(copy, target))
+    before = os.stat(path).st_mtime_ns
+    with open(path, "wb") as f:
+        f.write(content)
+    os.utime(path, ns=(before + 2_000_000_000, before + 2_000_000_000))
 
 
-# ---------------------------------------------------------------- rendu
+# ---------------------------------------------------------------- rendering
 
 
-def relayer(verdict):
-    """Les lignes du verdict d'atelier-tests qui disent ce qui a tourne."""
-    for l in verdict["lancees"] + verdict["rien"]:
+def relay(verdict):
+    """The lines of the atelier-tests verdict that say what ran."""
+    for l in verdict["run"] + verdict["nothing"]:
         print("  " + l)
     for l in verdict["selections"]:
         print("    " + l)
 
 
-def est_survivant(code, verdict):
-    """Le cas, et le seul, ou `conclure_mutant` rend SURVIT."""
-    return code == 0 and bool(verdict["lancees"]) and not aucun_banc_reussi(verdict)
+def is_survivor(code, verdict):
+    """The case, and the only one, where `conclude_mutant` returns SURVIVED."""
+    return code == 0 and bool(verdict["run"]) and not no_test_passed(verdict)
 
 
-def selections_differentes(temoin, mutant):
-    """Ligne de tete et code quand les selections divergent : le mutant ne
-    serait pas juge par la suite qui a valide le temoin (artefact du temoin
-    devenu orphelin → escalade en COMPLET, constat A4 du registre)."""
-    lignes_t, lignes_m = temoin.splitlines(), mutant.splitlines()
-    print("ERREUR — sélections différentes entre témoin et mutant : ni TUÉ ni SURVIT")
-    for l in [l for l in lignes_t if l not in lignes_m][:3]:
-        print("  témoin : " + l.strip())
-    for l in [l for l in lignes_m if l not in lignes_t][:3]:
-        print("  mutant : " + l.strip())
+def different_selections(control, mutant):
+    """Header line and code when the selections diverge: the mutant would not
+    be judged by the suite that validated the control (control artefact turned
+    orphan → escalation to the full suite, finding A4 of the register)."""
+    lines_c, lines_m = control.splitlines(), mutant.splitlines()
+    print("ERROR — different selections between control and mutant: neither KILLED nor SURVIVED")
+    for l in [l for l in lines_c if l not in lines_m][:3]:
+        print("  control: " + l.strip())
+    for l in [l for l in lines_m if l not in lines_c][:3]:
+        print("  mutant: " + l.strip())
     return 2
 
 
-def conclure_mutant(code, verdict, delai):
-    """Imprime la ligne de tete du mutant et rend le code de sortie."""
+def conclude_mutant(code, verdict, timeout):
+    """Print the mutant's header line and return the exit code."""
     if code is None:
-        print(f"TUÉ (délai dépassé : {delai:g} s)")
+        print(f"KILLED (timeout exceeded: {timeout:g} s)")
         return 0
     if code == 2:
-        print("ERREUR — atelier-tests refuse de lancer le mutant (manifeste ou usage)")
+        print("ERROR — atelier-tests refuses to run the mutant (manifest or usage)")
         return 2
-    if code == 0 and not verdict["lancees"]:
-        print("RIEN A LANCER — le delta ne rattache le fichier a aucune suite a lancer")
-        print("  ni TUÉ ni SURVIT : aucun banc n'a ete lance contre ce mutant")
-        relayer(verdict)
+    if code == 0 and not verdict["run"]:
+        print("NOTHING TO RUN — the delta ties the file to no suite to run")
+        print("  neither KILLED nor SURVIVED: no test was run against this mutant")
+        relay(verdict)
         return 2
-    if code in (0, 1) and aucun_banc_reussi(verdict):
-        print("ERREUR — aucun banc n'a tourné sur le mutant (0 réussi, 0 échec) : ni TUÉ ni SURVIT")
-        relayer(verdict)
+    if code in (0, 1) and no_test_passed(verdict):
+        print("ERROR — no test ran on the mutant (0 passed, 0 failed): neither KILLED nor SURVIVED")
+        relay(verdict)
         return 2
-    if est_survivant(code, verdict):
-        print("SURVIT")
-        relayer(verdict)
+    if is_survivor(code, verdict):
+        print("SURVIVED")
+        relay(verdict)
         return 1
     if code != 1:
-        # Code < 0 (signal, OOM), 3… : atelier-tests a plante, il n'a rien dit
-        # du mutant. Source du code 1 = rouge : modeles/atelier-tests.py:844.
-        print(f"ERREUR — atelier-tests n'a rendu aucun verdict (code {code})")
-        relayer(verdict)
+        # Code < 0 (signal, OOM), 3…: atelier-tests crashed, it said nothing
+        # about the mutant. Source of code 1 = red: modeles/atelier-tests.py:844.
+        print(f"ERROR — atelier-tests returned no verdict (code {code})")
+        relay(verdict)
         return 2
-    if verdict["lancement"]:
-        print("TUÉ (la suite ne se lance pas : " + "; ".join(verdict["lancement"]) + ")")
-        relayer(verdict)
+    if verdict["startup"]:
+        print("KILLED (the suite does not start: " + "; ".join(verdict["startup"]) + ")")
+        relay(verdict)
         return 0
-    if not verdict["bancs"]:
-        if not banc_rouge(verdict):
-            print(f"ERREUR — atelier-tests n'a rendu aucun verdict (code {code})")
-            relayer(verdict)
+    if not verdict["tests"]:
+        if not red_test(verdict):
+            print(f"ERROR — atelier-tests returned no verdict (code {code})")
+            relay(verdict)
             return 2
-        # Rouge que la forme de sortie ne sait pas detailler (`generique`, ou
-        # une sortie non reconnue) : tue, mais sans pretendre savoir par quoi.
-        print("TUÉ (rouge sans banc nommé : voir le journal)")
-        relayer(verdict)
+        # Red that the output form cannot detail (`generique`, or an
+        # unrecognised output): killed, but without claiming to know by what.
+        print("KILLED (red without a named test: see the log)")
+        relay(verdict)
         return 0
-    noms = verdict["bancs"][:MAX_NOMS]
-    total = len(verdict["bancs"]) + verdict["autres"]
-    suite = " …" if total > len(noms) else ""
-    print(f"TUÉ par {total} banc(s) : " + ", ".join(noms) + suite)
-    relayer(verdict)
+    names = verdict["tests"][:MAX_NAMES]
+    total = len(verdict["tests"]) + verdict["more"]
+    tail = " …" if total > len(names) else ""
+    print(f"KILLED by {total} test(s): " + ", ".join(names) + tail)
+    relay(verdict)
     return 0
 
 
-# ---------------------------------------------------------------- principal
+# ---------------------------------------------------------------- main
 
 
-def resoudre(racine, fichier, fichiers):
-    """Le chemin du fichier cible relatif a la racine, ou Refus."""
-    absolu = os.path.abspath(fichier)
-    # Le dossier parent est resolu (racine git rendue sans lien), pas le
-    # fichier : un fichier lien doit se voir comme lien.
-    reel = os.path.join(os.path.realpath(os.path.dirname(absolu)), os.path.basename(absolu))
-    relatif = os.path.relpath(reel, racine)
-    if relatif == os.pardir or relatif.startswith(os.pardir + os.sep):
-        raise Refus(f"{fichier} : hors du depot ({racine})")
-    if not os.path.lexists(reel):
-        raise Refus(f"{fichier} : fichier absent")
-    if os.path.islink(reel):
-        raise Refus(f"{fichier} : lien symbolique — muter sa cible")
-    if not os.path.isfile(reel):
-        raise Refus(f"{fichier} : pas un fichier ordinaire")
-    if relatif not in fichiers:
-        raise Refus(
-            f"{fichier} : ignore par git — absent de la copie, aucun banc ne le verrait muter"
-        )
-    return relatif
+def resolve(root, file, files):
+    """The path of the target file relative to the root, or Refusal."""
+    absolute = os.path.abspath(file)
+    # The parent directory is resolved (git root returned without links), not
+    # the file: a link file must be seen as a link.
+    real = os.path.join(os.path.realpath(os.path.dirname(absolute)), os.path.basename(absolute))
+    relative = os.path.relpath(real, root)
+    if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+        raise Refusal(f"{file}: outside the repository ({root})")
+    if not os.path.lexists(real):
+        raise Refusal(f"{file}: file missing")
+    if os.path.islink(real):
+        raise Refusal(f"{file}: symbolic link — mutate its target")
+    if not os.path.isfile(real):
+        raise Refusal(f"{file}: not a regular file")
+    if relative not in files:
+        raise Refusal(f"{file}: ignored by git — absent from the copy, no test would see it mutate")
+    return relative
 
 
-def config_de_l_origine(racine, cle):
-    """La valeur de `cle` vue depuis l'origine, ou None si elle n'est pas fixee."""
+def origin_config(root, key):
+    """The value of `key` as seen from the origin, or None if it is not set."""
     try:
         r = subprocess.run(
-            ["git", "-C", racine, "config", "--get", cle],
+            ["git", "-C", root, "config", "--get", key],
             capture_output=True,
             text=True,
             check=False,
         )
     except FileNotFoundError:
-        raise Refus("git est introuvable") from None
+        raise Refusal("git not found") from None
     if r.returncode == 1:
         return None
     if r.returncode != 0:
-        raise Refus(f"git config --get {cle} a echoue : {r.stderr.strip() or 'sans message'}")
+        raise Refusal(f"git config --get {key} failed: {r.stderr.strip() or 'no message'}")
     return r.stdout.strip()
 
 
-def executer_mutant(racine, journal, arguments):
-    fichier, numero, remplacement = arguments[:3]
-    manifeste = os.path.join(racine, ".claude", "project.json")
+def main_branch(tests):
+    """`tests.main_branch`, or the former `tests.branche_principale`, or "main".
+    Both at once is a manifest error, never a silent choice (register lot
+    1a-1, D2)."""
+    tests = tests or {}
+    if "main_branch" in tests and "branche_principale" in tests:
+        raise Refusal(
+            "manifest error: tests.main_branch and tests.branche_principale are both set; "
+            "keep only tests.main_branch"
+        )
+    branch = (
+        tests.get("main_branch") if "main_branch" in tests else tests.get("branche_principale")
+    ) or "main"
+    if not isinstance(branch, str):
+        key = "main_branch" if "main_branch" in tests else "branche_principale"
+        raise Refusal(f"tests.{key} is not a string")
+    return branch
+
+
+def run_mutant(root, log, arguments):
+    file, number, replacement = arguments[:3]
+    manifest = os.path.join(root, ".claude", "project.json")
     try:
-        with open(manifeste) as f:
+        with open(manifest) as f:
             conf = json.load(f)
     except FileNotFoundError:
-        raise Refus(f"pas de manifeste ({manifeste})") from None
+        raise Refusal(f"no manifest ({manifest})") from None
     except (ValueError, RecursionError) as e:
-        raise Refus(f"manifeste illisible — {e}") from None
-    if not os.path.exists(os.path.join(racine, ".githooks", "atelier-tests.py")):
-        raise Refus("pas de .githooks/atelier-tests.py dans le depot (ou lien casse)")
+        raise Refusal(f"unreadable manifest — {e}") from None
+    if not os.path.exists(os.path.join(root, ".githooks", "atelier-tests.py")):
+        raise Refusal("no .githooks/atelier-tests.py in the repository (or broken link)")
     tests = conf.get("tests") if isinstance(conf, dict) else None
-    branche = (tests or {}).get("branche_principale") or "main"
-    if not isinstance(branche, str):
-        raise Refus("tests.branche_principale n'est pas une chaine")
+    branch = main_branch(tests)
 
-    fichiers = fichiers_du_depot(racine)
-    cible = resoudre(racine, fichier, fichiers)
-    with open(os.path.join(racine, cible), "rb") as f:
-        brut = f.read()
+    files = repository_files(root)
+    target = resolve(root, file, files)
+    with open(os.path.join(root, target), "rb") as f:
+        raw = f.read()
     try:
-        contenu = brut.decode("utf-8")
+        content = raw.decode("utf-8")
     except UnicodeDecodeError:
-        raise Refus(f"{fichier} : pas en UTF-8") from None
-    # Les refus de la mutation (bornes, mutant nul) tombent avant la copie.
-    mute, origine, mutee = muter(contenu, numero, remplacement)
-    exclude = os.path.join(racine, git("rev-parse", "--git-path", "info/exclude", cwd=racine))
-    reglages = {"quotepath": config_de_l_origine(racine, "core.quotePath"), "exclude": None}
+        raise Refusal(f"{file}: not UTF-8") from None
+    # The mutation's refusals (bounds, null mutant) happen before the copy.
+    mutated_content, original, mutated = mutate(content, number, replacement)
+    exclude = os.path.join(root, git("rev-parse", "--git-path", "info/exclude", cwd=root))
+    settings = {"quotepath": origin_config(root, "core.quotePath"), "exclude": None}
     if os.path.isfile(exclude):
         with open(exclude, "rb") as f:
-            reglages["exclude"] = f.read()
-    with open(journal, "w") as j:
-        j.write(f"mutant-ponctuel {cible}:{numero}\n- {origine}\n+ {mutee}\n")
-    code = jouer(racine, journal, fichiers, branche, cible, brut, mute, arguments, reglages)
-    print(f"  mutation  : {cible}:{numero} : `{origine.strip()}` → `{mutee.strip()}`")
+            settings["exclude"] = f.read()
+    with open(log, "w") as j:
+        j.write(f"spot-mutant {target}:{number}\n- {original}\n+ {mutated}\n")
+    code = play(root, log, files, branch, target, raw, mutated_content, arguments, settings)
+    print(f"  mutation: {target}:{number}: `{original.strip()}` → `{mutated.strip()}`")
     return code
 
 
-def jouer_temoin(commande, copie, env, delai, journal, travail):
-    """Le passage temoin. Rend (code de sortie | None si vert, duree, verdict)."""
-    code, duree, verdict = passage("temoin", commande, copie, env, delai, journal, travail)
+def play_control(command, copy, env, timeout, log, work):
+    """The control run. Return (exit code | None if green, duration, verdict)."""
+    code, duration, verdict = test_run("control", command, copy, env, timeout, log, work)
     if code is None:
-        print(f"TEMOIN HORS DELAI — la copie non mutee depasse {delai:g} s")
-        return 2, duree, verdict
+        print(f"CONTROL TIMED OUT — the unmutated copy exceeds {timeout:g} s")
+        return 2, duration, verdict
     if code == 2:
-        print("ERREUR — atelier-tests refuse de lancer le temoin (manifeste ou usage)")
-        return 2, duree, verdict
-    if code == 0 and not verdict["lancees"]:
-        print("RIEN A LANCER — le delta ne rattache le fichier a aucune suite a lancer")
-        print("  ni TUÉ ni SURVIT : aucun banc ne serait lance contre ce mutant")
-        relayer(verdict)
-        return 2, duree, verdict
-    if code in (0, 1) and aucun_banc_reussi(verdict):
-        print("ERREUR — aucun banc n'a tourné sur le témoin (0 réussi, 0 échec) : ni TUÉ ni SURVIT")
-        relayer(verdict)
-        return 2, duree, verdict
+        print("ERROR — atelier-tests refuses to run the control (manifest or usage)")
+        return 2, duration, verdict
+    if code == 0 and not verdict["run"]:
+        print("NOTHING TO RUN — the delta ties the file to no suite to run")
+        print("  neither KILLED nor SURVIVED: no test would be run against this mutant")
+        relay(verdict)
+        return 2, duration, verdict
+    if code in (0, 1) and no_test_passed(verdict):
+        print(
+            "ERROR — no test ran on the control (0 passed, 0 failed): neither KILLED nor SURVIVED"
+        )
+        relay(verdict)
+        return 2, duration, verdict
     if code != 0:
-        print("TEMOIN ROUGE — la suite echoue deja sans mutation : un TUÉ ne prouverait rien")
-        for nom in verdict["bancs"][:MAX_NOMS]:
-            print("  ✗ " + nom)
-        for cause in verdict["lancement"]:
+        print(
+            "CONTROL RED — the suite already fails without mutation: a KILLED would prove nothing"
+        )
+        for name in verdict["tests"][:MAX_NAMES]:
+            print("  ✗ " + name)
+        for cause in verdict["startup"]:
             print("  " + cause)
-        relayer(verdict)
-        return 2, duree, verdict
-    return None, duree, verdict
+        relay(verdict)
+        return 2, duration, verdict
+    return None, duration, verdict
 
 
-def refus_negatif(etat):
-    """La ligne de tete d'un temoin negatif qui ne confirme pas le SURVIT."""
+def negative_refusal(state):
+    """The header line of a negative control that does not confirm the SURVIVED."""
     print(
-        f"ERREUR — témoin négatif {etat} : la suite ne rejette pas la cible rendue illisible "
-        "— elle ne lit pas le fichier de la copie (chemin absolu, installation éditable…), "
-        "n'y cherche qu'un motif absent, ou le format de la cible accepte ce contenu (YAML, "
-        "Markdown, gabarit, CSV, .env) ; si un banc tombe sans nom, seule une étape qui lit la "
-        "copie sans l'exercer (compileall, lint) rougit ; ni TUÉ ni SURVIT"
+        f"ERROR — negative control {state}: the suite does not reject the target made unreadable "
+        "— it does not read the file of the copy (absolute path, editable install…), "
+        "only looks for an absent pattern in it, or the target's format accepts this content "
+        "(YAML, Markdown, template, CSV, .env); if a test fails without a name, only a step that "
+        "reads the copy without exercising it (compileall, lint) turns red; neither KILLED nor "
+        "SURVIVED"
     )
 
 
-def jouer_negatif(cible, arguments, runner, copie, env, delai, journal, travail, selection_mutant):
-    """Le temoin negatif, apres un SURVIT : la cible de la copie est remplacee
-    par TEMOIN_NEGATIF, meme selection. Une suite qui reste verte ne lit pas le
-    fichier de la copie (PYTHONPATH absolu, installation editable, profil de
-    login relu par `bash -lc` : constat A2 du registre, repro `e2_srclayout.py`
-    et `e2b.py`) et son SURVIT ne prouve rien. Rouge sans banc nomme (ligne `✗`)
-    ne prouve rien non plus : une etape qui lit la copie sans l'exercer
-    (`compileall`) suffit a rougir (constat B1 du registre, repro `f1_chaine.py
-    chaine`). Rend (None, "N banc(s) : a, b") si au moins un banc nomme tombe
-    (SURVIT confirme), sinon (2, None) apres avoir imprime la ligne de tete."""
-    commande = commande_atelier(runner, arguments)
-    remettre_au_temoin(copie, env)
-    purger_bytecode(copie)
-    ecrire_cible(copie, cible, TEMOIN_NEGATIF)
-    selection = lister("negatif", cible, arguments, runner, copie, env, journal, travail)
-    if selection != selection_mutant:
-        print("ERREUR — sélections différentes entre mutant et témoin négatif : ni TUÉ ni SURVIT")
+def play_negative(target, arguments, runner, copy, env, timeout, log, work, mutant_selection):
+    """The negative control, after a SURVIVED: the target in the copy is
+    replaced by NEGATIVE_CONTROL, same selection. A suite that stays green does
+    not read the file of the copy (absolute PYTHONPATH, editable install, login
+    profile re-read by `bash -lc`: finding A2 of the register, repros
+    `e2_srclayout.py` and `e2b.py`) and its SURVIVED proves nothing. Red without
+    a named test (`✗` line) proves nothing either: a step that reads the copy
+    without exercising it (`compileall`) is enough to turn red (finding B1 of
+    the register, repro `f1_chaine.py chaine`). Return (None, "N test(s): a, b")
+    if at least one named test fails (SURVIVED confirmed), otherwise (2, None)
+    after printing the header line."""
+    command = atelier_command(runner, arguments)
+    reset_to_control(copy, env)
+    purge_bytecode(copy)
+    write_target(copy, target, NEGATIVE_CONTROL)
+    selection = list_selection("negative", target, arguments, runner, copy, env, log, work)
+    if selection != mutant_selection:
+        print(
+            "ERROR — different selections between mutant and negative control: "
+            "neither KILLED nor SURVIVED"
+        )
         return 2, None
-    code, _, verdict = passage("negatif", commande, copie, env, delai, journal, travail)
-    if code == 1 and verdict["bancs"]:
-        noms = verdict["bancs"][:MAX_NOMS]
-        total = len(verdict["bancs"]) + verdict["autres"]
-        return None, f"{total} banc(s) : " + ", ".join(noms) + (" …" if total > len(noms) else "")
+    code, _, verdict = test_run("negative", command, copy, env, timeout, log, work)
+    if code == 1 and verdict["tests"]:
+        names = verdict["tests"][:MAX_NAMES]
+        total = len(verdict["tests"]) + verdict["more"]
+        return None, f"{total} test(s): " + ", ".join(names) + (" …" if total > len(names) else "")
     if code == 1:
-        refus_negatif("rouge sans banc nommé")
-        relayer(verdict)
+        negative_refusal("red without a named test")
+        relay(verdict)
         return 2, None
     if code == 0:
-        refus_negatif("vert")
-        relayer(verdict)
+        negative_refusal("green")
+        relay(verdict)
         return 2, None
-    etat = "délai dépassé" if code is None else f"code {code}"
-    print(f"ERREUR — témoin négatif sans verdict ({etat}) : le SURVIT n'est pas confirmé")
-    relayer(verdict)
+    state = "timeout exceeded" if code is None else f"code {code}"
+    print(f"ERROR — negative control without verdict ({state}): the SURVIVED is not confirmed")
+    relay(verdict)
     return 2, None
 
 
-def jouer(racine, journal, fichiers, branche, cible, brut, mute, arguments, reglages):
-    """Copie, temoin, mutant, temoin negatif si le mutant survit ; imprime la
-    ligne de tete et rend le code."""
-    _, _, _, _, delai, sans_temoin, sans_negatif, _ = arguments
-    env = environnement_de_la_copie()
-    # Signaux bloques le temps de creer le dossier et de le nommer : un signal
-    # entre les deux laisserait un dossier que le `finally` ne connait pas.
-    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNAUX)
-    travail = tempfile.mkdtemp(prefix="mutant-ponctuel-")
-    copie = os.path.join(travail, "depot")
+def play(root, log, files, branch, target, raw, mutated_content, arguments, settings):
+    """Copy, control, mutant, negative control if the mutant survives; print
+    the header line and return the code."""
+    _, _, _, _, timeout, no_control, no_negative, _ = arguments
+    env = copy_environment()
+    # Signals blocked while the directory is created and named: a signal in
+    # between would leave a directory the `finally` does not know about.
+    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+    work = tempfile.mkdtemp(prefix="spot-mutant-")
+    copy = os.path.join(work, "repo")
     try:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNAUX)
-        os.mkdir(garde(travail, copie))
-        remapper_pythonpath(env, racine, copie)
-        copier(racine, fichiers, copie)
-        # La cible a ete lue et mutee avant la copie : une edition entre les
-        # deux ferait tourner le temoin sur B et le mutant sur mutation(A)
-        # (constat A5 du registre, repro `e3_toctou.py`). Identique, la
-        # mutation calculee vaut pour le contenu de la copie.
-        with open(garde(copie, os.path.join(copie, cible)), "rb") as f:
-            if f.read() != brut:
-                raise Refus(f"{cible} : modifie pendant la copie — relancer, edition finie")
-        runner = prendre_runner(copie, travail)
-        preparer_copie(copie, env, fichiers, cible, branche, reglages)
-        commande = commande_atelier(runner, arguments)
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+        os.mkdir(guard(work, copy))
+        remap_pythonpath(env, root, copy)
+        copy_files(root, files, copy)
+        # The target was read and mutated before the copy: an edit in between
+        # would run the control on B and the mutant on mutation(A) (finding A5
+        # of the register, repro `e3_toctou.py`). Identical, the computed
+        # mutation holds for the content of the copy.
+        with open(guard(copy, os.path.join(copy, target)), "rb") as f:
+            if f.read() != raw:
+                raise Refusal(
+                    f"{target}: modified during the copy — run again once the edit is done"
+                )
+        runner = take_runner(copy, work)
+        prepare_copy(copy, env, files, target, branch, settings)
+        command = atelier_command(runner, arguments)
 
-        if sans_temoin:
-            delai_mutant = delai or DELAI_SANS_TEMOIN
-            selection_temoin, verdict_temoin = None, None
+        if no_control:
+            mutant_timeout = timeout or TIMEOUT_WITHOUT_CONTROL
+            control_selection, control_verdict = None, None
         else:
-            selection_temoin = lister(
-                "temoin", cible, arguments, runner, copie, env, journal, travail
+            control_selection = list_selection(
+                "control", target, arguments, runner, copy, env, log, work
             )
-            arret, duree, verdict_temoin = jouer_temoin(
-                commande, copie, env, delai or DELAI_SANS_TEMOIN, journal, travail
+            stop, duration, control_verdict = play_control(
+                command, copy, env, timeout or TIMEOUT_WITHOUT_CONTROL, log, work
             )
-            if arret is not None:
-                return arret
-            delai_mutant = delai or max(PLANCHER_DELAI, FACTEUR_DELAI * duree)
-            remettre_au_temoin(copie, env)
+            if stop is not None:
+                return stop
+            mutant_timeout = timeout or max(TIMEOUT_FLOOR, TIMEOUT_FACTOR * duration)
+            reset_to_control(copy, env)
 
-        purger_bytecode(copie)
-        ecrire_cible(copie, cible, mute.encode("utf-8"))
-        selection_mutant = lister("mutant", cible, arguments, runner, copie, env, journal, travail)
-        if selection_temoin is not None and selection_temoin != selection_mutant:
-            return selections_differentes(selection_temoin, selection_mutant)
-        code, _, verdict = passage("mutant", commande, copie, env, delai_mutant, journal, travail)
-        survit = est_survivant(code, verdict)
-        incoherence = incoherence_des_comptes(verdict_temoin, verdict) if survit else None
-        if incoherence:
-            print(f"ERREUR — comptes incohérents : {incoherence} ; ni TUÉ ni SURVIT")
-            relayer(verdict)
+        purge_bytecode(copy)
+        write_target(copy, target, mutated_content.encode("utf-8"))
+        mutant_selection = list_selection("mutant", target, arguments, runner, copy, env, log, work)
+        if control_selection is not None and control_selection != mutant_selection:
+            return different_selections(control_selection, mutant_selection)
+        code, _, verdict = test_run("mutant", command, copy, env, mutant_timeout, log, work)
+        survives = is_survivor(code, verdict)
+        inconsistency = inconsistent_counts(control_verdict, verdict) if survives else None
+        if inconsistency:
+            print(f"ERROR — inconsistent counts: {inconsistency}; neither KILLED nor SURVIVED")
+            relay(verdict)
             return 2
-        bancs_negatif = None
-        if survit and not sans_negatif:
-            arret, bancs_negatif = jouer_negatif(
-                cible,
+        negative_tests = None
+        if survives and not no_negative:
+            stop, negative_tests = play_negative(
+                target,
                 arguments,
                 runner,
-                copie,
+                copy,
                 env,
-                delai_mutant,
-                journal,
-                travail,
-                selection_mutant,
+                mutant_timeout,
+                log,
+                work,
+                mutant_selection,
             )
-            if arret is not None:
-                return arret
-        resultat = conclure_mutant(code, verdict, delai_mutant)
-        if survit and sans_negatif:
-            print("  temoin negatif saute (--sans-temoin-negatif) : SURVIT non confirme,")
-            print("    la suite lit peut-etre un autre fichier que celui de la copie")
-        elif survit:
-            print(f"  temoin negatif : rouge ({bancs_negatif}) — au moins un banc lit la copie ;")
-            print("    cela ne prouve pas que les bancs qui tueraient ce mutant l'exercent")
-        if sans_temoin:
-            print("  temoin saute (--sans-temoin) : un rouge preexistant passerait pour TUÉ,")
-            print("    et les selections du temoin et du mutant ne sont pas comparees")
-        return resultat
+            if stop is not None:
+                return stop
+        result = conclude_mutant(code, verdict, mutant_timeout)
+        if survives and no_negative:
+            print("  negative control skipped (--no-negative-control): SURVIVED unconfirmed,")
+            print("    the suite may read another file than the one in the copy")
+        elif survives:
+            print(f"  negative control: red ({negative_tests}) — at least one test reads the copy;")
+            print("    this does not prove that the tests that would kill this mutant exercise it")
+        if no_control:
+            print("  control skipped (--no-control): a pre-existing failure would pass for KILLED,")
+            print("    and the selections of control and mutant are not compared")
+        return result
     finally:
-        # Un second signal pendant la suppression la laisserait a moitie faite :
-        # bloque ici, il est rendu par `main` une fois la copie supprimee.
-        signal.pthread_sigmask(signal.SIG_BLOCK, SIGNAUX)
-        if not supprimer(travail):
-            print(f"mutant-ponctuel: copie temporaire non supprimee : {travail}", file=sys.stderr)
+        # A second signal during the removal would leave it half done: blocked
+        # here, it is delivered by `main` once the copy is removed.
+        signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+        if not remove(work):
+            print(f"spot-mutant: temporary copy not removed: {work}", file=sys.stderr)
 
 
 def main(argv):
     try:
-        arguments = lire_arguments(argv)
-    except Refus as e:
-        print(f"mutant-ponctuel: {e}", file=sys.stderr)
+        arguments = read_arguments(argv)
+    except Refusal as e:
+        print(f"spot-mutant: {e}", file=sys.stderr)
         return 2
     try:
-        racine = git("rev-parse", "--show-toplevel")
-        dossier_git = git("rev-parse", "--absolute-git-dir")
-        dossier = os.path.join(dossier_git, "atelier")
-        os.makedirs(dossier, exist_ok=True)
-    except Refus as e:
-        print(f"mutant-ponctuel: pas dans un depot git exploitable — {e}", file=sys.stderr)
+        root = git("rev-parse", "--show-toplevel")
+        git_dir = git("rev-parse", "--absolute-git-dir")
+        directory = os.path.join(git_dir, "atelier")
+        os.makedirs(directory, exist_ok=True)
+    except Refusal as e:
+        print(f"spot-mutant: not in a usable git repository — {e}", file=sys.stderr)
         return 2
     except OSError as e:
-        print(f"mutant-ponctuel: erreur interne : {type(e).__name__}: {e}", file=sys.stderr)
+        print(f"spot-mutant: internal error: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
-    # Un journal par lancement : le pid est unique parmi les lancements vivants
-    # en meme temps (le cas du lancement en arriere-plan). Reutilise apres la
-    # fin d'un ancien, le pid ecrase son journal : acceptable, non purge.
-    journal = os.path.join(dossier, f"mutant-ponctuel.{os.getpid()}.log")
+    # One log per run: the pid is unique among the runs alive at the same time
+    # (the background-run case). Reused after an old one ended, the pid
+    # overwrites its log: acceptable, not purged.
+    log = os.path.join(directory, f"spot-mutant.{os.getpid()}.log")
 
-    anciens = {s: signal.getsignal(s) for s in SIGNAUX}
-    for s in SIGNAUX:
-        signal.signal(s, interrompre)
+    previous = {s: signal.getsignal(s) for s in SIGNALS}
+    for s in SIGNALS:
+        signal.signal(s, interrupt)
     try:
-        code = executer_mutant(racine, journal, arguments)
-    except Refus as e:
-        print(f"mutant-ponctuel: {e}", file=sys.stderr)
+        code = run_mutant(root, log, arguments)
+    except Refusal as e:
+        print(f"spot-mutant: {e}", file=sys.stderr)
         return 2
     except Interruption as e:
-        print(f"mutant-ponctuel: interrompu (signal {e.numero})", file=sys.stderr)
-        return 128 + e.numero
-    except Exception as e:  # noqa: BLE001 — dernier filet, exit 2 et message
-        # Sans cela, une exception non prevue sortirait en exit 1 : le code de
-        # SURVIT, sans verdict (constat S1 du registre).
-        print(f"mutant-ponctuel: erreur interne : {type(e).__name__}: {e}", file=sys.stderr)
+        print(f"spot-mutant: interrupted (signal {e.number})", file=sys.stderr)
+        return 128 + e.number
+    except Exception as e:  # noqa: BLE001 — last safety net, exit 2 and a message
+        # Without it, an unforeseen exception would exit with 1: the SURVIVED
+        # code, without a verdict (finding S1 of the register).
+        print(f"spot-mutant: internal error: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
     finally:
-        # Gestionnaires d'origine d'abord : un signal resté en attente pendant
-        # le nettoyage leur est rendu au deblocage, pas a `interrompre`.
-        for s, ancien in anciens.items():
-            signal.signal(s, ancien)
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNAUX)
-    print(f"  journal   : {journal}")
+        # Original handlers first: a signal left pending during the cleanup is
+        # delivered to them on unblocking, not to `interrupt`.
+        for s, handler in previous.items():
+            signal.signal(s, handler)
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+    print(f"  log: {log}")
     if os.environ.get("CI"):
-        # En CI, personne ne paie le contexte, et le journal meurt avec la
-        # machine : on le deverse (meme regle qu'atelier-tests).
-        print("---- journal complet ----")
+        # In CI, nobody pays for the context, and the log dies with the
+        # machine: dump it (same rule as atelier-tests).
+        print("---- full log ----")
         try:
-            print(lire_fichier(journal))
-        except Refus as e:
-            print(f"mutant-ponctuel: {e}", file=sys.stderr)
+            print(read_file(log))
+        except Refusal as e:
+            print(f"spot-mutant: {e}", file=sys.stderr)
     return code
 
 

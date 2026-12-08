@@ -11,17 +11,25 @@
 
 ## En cours
 
-Aucun chantier en cours.
-
-## À faire
-
 - **Code en anglais, et cadrage obligatoire** (2026-12-08, demande de
-  l'utilisateur). **Cadrage validé le 2026-12-08** :
+  l'utilisateur). **État : lot 1a-1 fait et relu, portes vertes, PAS fusionné ;
+  1a-2, 1b et 2 pas commencés.** Cadrage validé le 2026-12-08 :
   `~/projets/registres/atelier-claude-cadrage-anglais-scope.md` (le détail y
-  vit ; il deviendra `docs/scoping/english-and-scope.md`). Rien n'est encore
-  livré. Trois lots à faire, dans l'ordre, une session chacun :
-  - **Lot 1a — migration du code en anglais** : outils, hooks, gabarits, tests,
-    clés du manifeste (avec lecture des anciennes clés) ;
+  vit ; il deviendra `docs/scoping/english-and-scope.md`). Lots, dans l'ordre,
+  une session chacun :
+  - **Lot 1a — migration du code en anglais**, scindé en deux par
+    l'orchestrateur :
+    - **1a-1 — `tools/` et `hooks/`** (en cours de clôture ; registre
+      `atelier-claude-lot1a1-english-tools.md`) : fait, relu, portes vertes ;
+      branche `lot1a1-english-tools-hooks`, **non fusionné** (sera une PR
+      empilée sur `suivi-cadrage-anglais-scope`, elle-même pas encore fusionnée) ;
+    - **1a-2 — `templates/` (gabarits), clés du manifeste, sortie d'`atelier-tests.py`
+      en anglais** (avec lecture des anciennes clés) : à faire, registre à venir.
+      Doit aussi : migrer la skill (`skills/atelier/SKILL.md:419-431` nomme
+      encore les signaux en français), fixer la forme de `--list`
+      (`command  [<suite>]: <cmd>`, `command: <cmd>`, `selection: <desc>`, en
+      colonne 0 ; `(rien)` → `(nothing)`) et exiger un banc de bout en bout de
+      `spot-mutant.py` contre le vrai `templates/atelier-tests.py` anglais ;
   - **Lot 1b — agents et commandes** : renommage (`implementer`, `tester`,
     `hostile-reviewer`, `domain-expert`, `/atelier-batch`, `/atelier-gates`),
     prompts réécrits en anglais sans déplacer leur sens, règle « code en
@@ -31,6 +39,23 @@ Aucun chantier en cours.
     motivée).
   - Origine : sound-design-assistant amorcé sans cadrage (ni autres DAW ou
     sorties audio, ni interface de réglage discutés).
+
+- **Restes du lot 1a-1** (ouverts, laissés par le lot, non fusionné ; registre
+  `atelier-claude-lot1a1-english-tools.md`) :
+  - `risk-triage.py` : `tests` non objet (`null`, liste) ou zone non objet →
+    trace Python, exit 1 (la docstring promet 2) ;
+  - `spot-mutant.py` : `tests` vrai mais non objet → `internal error:
+    AttributeError` au lieu d'un message sur le manifeste ;
+  - `mutant-dossier.py` : un banc écrit sur une ligne n'est jamais trouvé comme
+    appelant ; `\blog\w*\b` classe « probable equivalent » toute description
+    contenant `login`, `logique`, `logger` ;
+  - `docs/analyse-economies-tests.md` cite encore les anciens chemins : rapport
+    daté, laissé tel quel (à trancher) ;
+  - `bash_guard.py` ne reconnaît que l'agent `testeur` : ajouter `tester` au lot 1b ;
+  - alias d'options : forme exacte seulement, pas de `--opt=valeur`
+    (préexistant).
+
+## À faire
 
 - **Manifestes : `--durations`** dans la commande de test, pour que les durées
   (R3, livrées par le lot 1a) rendent quelque chose. Ce dépôt est couvert (lot
@@ -68,7 +93,7 @@ Aucun chantier en cours.
     `xargs`, exécution indirecte (Makefile, tox.ini, conftest.py) ;
   - A5 (course entre `copier` et la relecture de la cible) sans banc : il
     faudrait un point d'injection entre les deux ;
-  - journaux `mutant-ponctuel.<pid>.log` jamais purgés (`<git-dir>/atelier/`) ;
+  - journaux `spot-mutant.<pid>.log` jamais purgés (`<git-dir>/atelier/`) ;
   - dépôt imbriqué non suivi dans l'origine → `FileExistsError` dans `copier`
     → exit 2 « erreur interne » (préexistant, côté sûr) ;
   - messages de sortie sans accents (`temoin negatif : rouge`…), alors que la
@@ -104,7 +129,7 @@ Aucun chantier en cours.
     - dépôt voisin visé par `rm -rf` ;
     - réaction de Claude Code à l'expiration d'un hook : non mesurée.
   - **Dette** : seuls 4 mutants ponctuels ont été lancés sur les correctifs
-    PA2 ; pas de passe de mutation complète sur `garde_bash.py`.
+    PA2 ; pas de passe de mutation complète sur `bash_guard.py`.
 - **Laissés hors du lot 1a** (registre `atelier-claude-lot1a.md` ; reste de
   l'ancien « Lot 4 — défauts révélés par la caractérisation du lot 0 », dont
   le reste est parti avec le lot Faux verts, fusionné (PR #12)). Hors lot, ouverts :
@@ -126,13 +151,13 @@ Aucun chantier en cours.
     écartée ;
   - `Fatal Python error` dans le lecteur de la porte : non observé (1 500
     essais), non toléré par le banc ;
-  - PA1-4 : une zone de `triage-risque.py` ne s'allume que sur des lignes de
+  - PA1-4 : une zone de `risk-triage.py` ne s'allume que sur des lignes de
     code ajoutées (`hooks/hooks.json`, lignes retirées, fichier supprimé →
     niveau 0). À trancher avec « Triage — faux positifs » ;
   - triage : un bump de sous-module dans une zone reste niveau 0 (chemin sans
     extension de code) ;
   - PA1-7 (C6) : `diff.interHunkContext` fausse `fichier:ligne` ;
-  - `triage-risque.py` lancé d'un sous-dossier rend niveau 0 (antérieur au
+  - `risk-triage.py` lancé d'un sous-dossier rend niveau 0 (antérieur au
     lot) ;
   - gabarits : codes `A13` (`modeles/atelier-gate.sh`), `adv1/corpus`,
     `registre #15` à `#22` (`modeles/atelier-tests.py`) encore dans les
@@ -141,7 +166,7 @@ Aucun chantier en cours.
     S6, S9 ;
   - G4 : un projet sur `master` sans `tests.branche_principale` paie la suite
     complète à chaque delta ;
-  - banc `mutant-ponctuel` : le refus ne nomme pas le manifeste ; journal
+  - banc `spot-mutant` : le refus ne nomme pas le manifeste ; journal
     peut-être illisible après retrait de la copie ;
   - dette : bancs de signaux par copie dépendants des ancres du gabarit ; pas
     de passe de mutation complète.
@@ -164,9 +189,9 @@ Aucun chantier en cours.
 - **Triage — faux positifs** (justification : moins coûteux). Sur le lot 0, une
   zone de risque touchée par du seul format/lint est montée au niveau 2
   (2 passes adverses opus xhigh), abaissé à 1 par la personne. Piste :
-  `triage-risque.py` ignore les lignes dont seul le formatage change (ou les
+  `risk-triage.py` ignore les lignes dont seul le formatage change (ou les
   compare à leur forme normalisée). Aussi : le mot `unsafe` dans une regex de
-  `outils/dossier-mutants.py` (l. 34) déclenche le signal `memoire` (faux
+  `tools/mutant-dossier.py` (`DEF_FN`) déclenche le signal `memory` (faux
   positif lexical). Contre-exemple utile au calibrage : sur le lot 1a, le
   niveau 2 prédit était juste (la passe adverse 1 a trouvé un C0).
   Voir aussi PA1-4 dans « Restes du lot Faux verts » (zone non allumée sur
@@ -183,8 +208,8 @@ Aucun chantier en cours.
   bancs d'alarme attendent `DELAI = 4` s chacun. Piste : rendre le délai
   réglable (variable d'environnement lue par le hook) pour que ces bancs
   l'abaissent.
-- **`hooks/garde_bash.py` devenu un analyseur de shell** (justification :
-  épurer). Le fichier est passé de 116 à 573 lignes ; les classes de défauts
+- **`hooks/bash_guard.py` devenu un analyseur de shell** (justification :
+  épurer). Le fichier est passé de 116 à 577 lignes ; les classes de défauts
   n'ont pas décliné sur 3 relectures (C3 → C3 → C3). À réévaluer si un nouveau
   lot y rouvre des refus à tort : choisir alors entre simplifier (refuser
   moins, assumer le garde-fou de dissuasion) et continuer d'étendre.

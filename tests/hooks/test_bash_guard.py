@@ -1,12 +1,12 @@
-"""Bancs de hooks/garde_bash.py (PreToolUse Bash), ecrits depuis le contrat.
+"""Tests of hooks/bash_guard.py (PreToolUse Bash), written from the contract.
 
-Source : registre atelier-claude-lot2-garde.md (Contrat, Amendements, Populations
-residuelles). Le garde est un garde-fou de dissuasion, pas un bac a sable.
+Source: register atelier-claude-lot2-garde.md (Contract, Amendments, Residual
+populations). The guard is a deterrent, not a sandbox.
 
-Montage : chaque banc envoie du JSON au hook (jamais une commande executee).
-HOME du hook est un dossier temporaire (jamais le vrai) ; les jetons `@D@`
-(racine du depot), `@H@` (HOME), `@S@` (dossier neuf hors depot, tenant lieu de
-scratchpad) et `@T@` (ancetre commun) sont substitues avant l'envoi.
+Rig: each test sends JSON to the hook (never a command that is executed). The
+hook's HOME is a temporary folder (never the real one); the tokens `@D@` (repo
+root), `@H@` (HOME), `@S@` (fresh folder outside the repo, standing in for the
+scratchpad) and `@T@` (common ancestor) are substituted before sending.
 """
 
 import json
@@ -20,30 +20,30 @@ from pathlib import Path
 
 import pytest
 
-DEBUT_ATTENTE = "Garde atelier : un sous-agent n'attend pas."
-DEBUT_MUTATION = "Garde atelier : le testeur ne balaie pas de mutations."
-DEBUT_SUITE = "Garde atelier : pas de suite de tests nue."
-DEBUT_RACINE = "Garde atelier : cette commande vise la racine du depot"
-LONGUEUR_MAX = 200_000
+START_WAIT = "Atelier guard: a subagent does not wait."
+START_MUTATION = "Atelier guard: the tester does not sweep mutations."
+START_SUITE = "Atelier guard: no bare test suite."
+START_ROOT = "Atelier guard: this command targets the repository root"
+MAX_LENGTH = 200_000
 
 
-# ---------------------------------------------------------------- montage
+# ---------------------------------------------------------------- rig
 
 
-def _depot(base, nom, *, git="dossier", manifeste=True, atelier_tests=True):
-    d = base / nom
+def _repo(base, name, *, git="dir", manifest=True, atelier_tests=True):
+    d = base / name
     d.mkdir(parents=True)
-    if git == "dossier":
+    if git == "dir":
         (d / ".git").mkdir()
-    elif git == "fichier":  # worktree
-        (d / ".git").write_text("gitdir: /ailleurs/.git/worktrees/x\n")
-    if manifeste:
+    elif git == "file":  # worktree
+        (d / ".git").write_text("gitdir: /elsewhere/.git/worktrees/x\n")
+    if manifest:
         (d / ".claude").mkdir()
         (d / ".claude" / "project.json").write_text("{}")
     if atelier_tests:
         (d / ".githooks").mkdir()
         (d / ".githooks" / "atelier-tests.py").write_text("")
-    (d / "sous" / "profond").mkdir(parents=True)
+    (d / "subdir" / "deep").mkdir(parents=True)
     return d
 
 
@@ -62,41 +62,41 @@ def scratch(tmp_path):
 
 
 @pytest.fixture
-def depot(tmp_path, home, scratch):
-    return _depot(tmp_path, "depot")
+def repo(tmp_path, home, scratch):
+    return _repo(tmp_path, "repo")
 
 
 @pytest.fixture
-def depot_shm():
-    """Depot hors de `/tmp` (la racine visee par `cd` y est ignoree) : sous `/dev/shm`."""
+def repo_shm():
+    """Repo outside `/tmp` (the root targeted by `cd` is ignored there): under `/dev/shm`."""
     if not (os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK | os.X_OK)):
-        pytest.skip("/dev/shm absent ou non accessible en ecriture")
-    base = Path(tempfile.mkdtemp(prefix="garde-", dir="/dev/shm"))
+        pytest.skip("/dev/shm missing or not writable")
+    base = Path(tempfile.mkdtemp(prefix="guard-", dir="/dev/shm"))
     try:
-        yield _depot(base, "depot")
+        yield _repo(base, "repo")
     finally:
         shutil.rmtree(base, ignore_errors=True)
 
 
 @pytest.fixture
 def worktree(tmp_path, home, scratch):
-    return _depot(tmp_path, "worktree", git="fichier")
+    return _repo(tmp_path, "worktree", git="file")
 
 
 @pytest.fixture
-def depot_hors_atelier(tmp_path, home, scratch):
-    return _depot(tmp_path, "hors", manifeste=False)
+def repo_outside_atelier(tmp_path, home, scratch):
+    return _repo(tmp_path, "outside", manifest=False)
 
 
 @pytest.fixture
-def garde(racine, tmp_path, home, scratch):
-    script = racine / "hooks" / "garde_bash.py"
+def guard(racine, tmp_path, home, scratch):
+    script = racine / "hooks" / "bash_guard.py"
 
-    def _garde(entree, cwd=None, env=None, *, brut=False):
-        if isinstance(entree, bytes):
-            donnees = entree
+    def _guard(data, cwd=None, env=None, *, raw=False):
+        if isinstance(data, bytes):
+            payload = data
         else:
-            e = json.loads(json.dumps(entree))
+            e = json.loads(json.dumps(data))
             if isinstance(e, dict) and isinstance(e.get("tool_input"), dict):
                 c = e["tool_input"].get("command")
                 if isinstance(c, str):
@@ -104,7 +104,7 @@ def garde(racine, tmp_path, home, scratch):
                         (
                             "@D@",
                             str(
-                                cwd_racine(
+                                cwd_root(
                                     Path(e["cwd"])
                                     if isinstance(e.get("cwd"), str) and e["cwd"]
                                     else cwd
@@ -117,75 +117,75 @@ def garde(racine, tmp_path, home, scratch):
                     ):
                         c = c.replace(k, v)
                     e["tool_input"]["command"] = c
-            donnees = json.dumps(e).encode()
-        environnement = dict(os.environ, HOME=str(home))
+            payload = json.dumps(e).encode()
+        environment = dict(os.environ, HOME=str(home))
         for k, v in (env or {}).items():
             if v is None:
-                environnement.pop(k, None)
+                environment.pop(k, None)
             else:
-                environnement[k] = v
+                environment[k] = v
         r = subprocess.run(
             [sys.executable, str(script)],
             check=False,
-            input=donnees,
+            input=payload,
             capture_output=True,
             cwd=cwd or tmp_path,
-            env=environnement,
+            env=environment,
             timeout=30,
         )
-        # L'invariant, garde a chaque appel : jamais bloquant, jamais de trace.
+        # The invariant, checked on every call: never blocking, never a traceback.
         assert r.returncode == 0
         assert r.stderr == b""
-        sortie = r.stdout.decode()
-        if not sortie:
+        output = r.stdout.decode()
+        if not output:
             return None
-        decision = json.loads(sortie)["hookSpecificOutput"]
+        decision = json.loads(output)["hookSpecificOutput"]
         assert decision["hookEventName"] == "PreToolUse"
         assert decision["permissionDecision"] == "deny"
         return decision["permissionDecisionReason"]
 
-    # `@D@` designe la racine du depot du banc : on la retrouve depuis cwd.
-    def cwd_racine(cwd):
+    # `@D@` designates the root of the test repo: found again from cwd.
+    def cwd_root(cwd):
         p = cwd or tmp_path
         while p != p.parent:
             if (p / ".git").exists():
                 return p
             p = p.parent
-        return tmp_path / "depot"
+        return tmp_path / "repo"
 
-    return _garde
+    return _guard
 
 
-def sous_agent(commande, agent_type="general-purpose", cwd=None):
+def subagent(command, agent_type="general-purpose", cwd=None):
     e = {
         "agent_id": "a1",
         "agent_type": agent_type,
         "tool_name": "Bash",
-        "tool_input": {"command": commande},
+        "tool_input": {"command": command},
     }
     if cwd is not None:
         e["cwd"] = str(cwd)
     return e
 
 
-def session(commande, cwd=None):
-    e = sous_agent(commande, cwd=cwd)
+def session(command, cwd=None):
+    e = subagent(command, cwd=cwd)
     del e["agent_id"], e["agent_type"]
     return e
 
 
-# ---------------------------------------------------------------- portee
+# ---------------------------------------------------------------- scope
 
 
-@pytest.mark.parametrize("cle", ["agent_id", "agent_type"])
-def test_une_seule_cle_suffit_pour_etre_sous_agent(garde, depot, cle):
-    e = session("sleep 600", cwd=depot)
-    e[cle] = "x"
-    assert garde(e).startswith(DEBUT_ATTENTE)
+@pytest.mark.parametrize("key", ["agent_id", "agent_type"])
+def test_one_key_is_enough_to_be_a_subagent(guard, repo, key):
+    e = session("sleep 600", cwd=repo)
+    e[key] = "x"
+    assert guard(e).startswith(START_WAIT)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "sleep 600",
         "tail -f x",
@@ -196,100 +196,100 @@ def test_une_seule_cle_suffit_pour_etre_sous_agent(garde, depot, cle):
         "python3 @S@/s.py .",
     ],
 )
-def test_session_principale_jamais_refusee(garde, depot, commande):
-    assert garde(session(commande, cwd=depot)) is None
+def test_main_session_never_refused(guard, repo, command):
+    assert guard(session(command, cwd=repo)) is None
 
 
-def test_session_principale_testeur_non_applique_sans_cle(garde, depot):
-    # Ni agent_id ni agent_type : pas de mutation refusee non plus.
-    assert garde(session("cargo mutants", cwd=depot)) is None
+def test_main_session_tester_rule_not_applied_without_key(guard, repo):
+    # Neither agent_id nor agent_type: no mutation refusal either.
+    assert guard(session("cargo mutants", cwd=repo)) is None
 
 
-def test_autre_outil_ignore(garde, depot):
-    e = sous_agent("sleep 600", cwd=depot)
+def test_other_tool_ignored(guard, repo):
+    e = subagent("sleep 600", cwd=repo)
     e["tool_name"] = "Read"
-    assert garde(e) is None
+    assert guard(e) is None
 
 
-def test_p1_exige_le_manifeste_a_la_racine(garde, depot_hors_atelier):
-    d = depot_hors_atelier
+def test_p1_requires_the_manifest_at_the_root(guard, repo_outside_atelier):
+    d = repo_outside_atelier
     for c in ("sleep 600", "tail -f x", "pytest -q"):
-        assert garde(sous_agent(c, cwd=d)) is None
-    assert garde(sous_agent("cargo mutants", "testeur", cwd=d)) is None
+        assert guard(subagent(c, cwd=d)) is None
+    assert guard(subagent("cargo mutants", "testeur", cwd=d)) is None
 
 
-def test_p1_manifeste_dans_un_sous_dossier_ne_compte_pas(garde, depot_hors_atelier):
-    s = depot_hors_atelier / "sous"
+def test_p1_manifest_in_a_subfolder_does_not_count(guard, repo_outside_atelier):
+    s = repo_outside_atelier / "subdir"
     (s / ".claude").mkdir()
     (s / ".claude" / "project.json").write_text("{}")
-    assert garde(sous_agent("sleep 600", cwd=s)) is None
+    assert guard(subagent("sleep 600", cwd=s)) is None
 
 
-def test_p1_sans_racine_git_ne_s_applique_pas(garde, tmp_path):
+def test_p1_without_a_git_root_does_not_apply(guard, tmp_path):
     d = tmp_path / "sansgit"
     (d / ".claude").mkdir(parents=True)
     (d / ".claude" / "project.json").write_text("{}")
-    assert garde(sous_agent("sleep 600", cwd=d)) is None
+    assert guard(subagent("sleep 600", cwd=d)) is None
 
 
-def test_p2_s_applique_hors_atelier(garde, depot_hors_atelier):
-    d = depot_hors_atelier
-    assert garde(sous_agent("rm -rf .", cwd=d)).startswith(DEBUT_RACINE)
+def test_p2_applies_outside_atelier(guard, repo_outside_atelier):
+    d = repo_outside_atelier
+    assert guard(subagent("rm -rf .", cwd=d)).startswith(START_ROOT)
 
 
-def test_p2_sans_depot_se_limite_a_home_et_ancetres(garde, home):
+def test_p2_without_a_repo_limited_to_home_and_ancestors(guard, home):
     cwd = home / "travail"
     cwd.mkdir()
     for c in ("rm -rf ..", "rm -rf $HOME", "rm -rf @H@", "rm -rf @T@", "rm -rf ../.."):
-        assert garde(sous_agent(c, cwd=cwd)).startswith(DEBUT_RACINE), c
-    # Pas de depot : le dossier courant n'est pas une racine.
-    assert garde(sous_agent("rm -rf .", cwd=cwd)) is None
-    assert garde(sous_agent("rm -rf travail", cwd=home)) is None
+        assert guard(subagent(c, cwd=cwd)).startswith(START_ROOT), c
+    # No repo: the current folder is not a root.
+    assert guard(subagent("rm -rf .", cwd=cwd)) is None
+    assert guard(subagent("rm -rf travail", cwd=home)) is None
 
 
-@pytest.mark.parametrize("sous", ["", "sous", "sous/profond"])
-@pytest.mark.parametrize("quel", ["depot", "worktree"])
-def test_racine_trouvee_depuis_un_sous_dossier_et_dans_un_worktree(garde, request, quel, sous):
-    d = request.getfixturevalue(quel)
-    cwd = d / sous if sous else d
-    assert garde(sous_agent("sleep 600", cwd=cwd)).startswith(DEBUT_ATTENTE)
-    assert garde(sous_agent("pytest -q", cwd=cwd)).startswith(DEBUT_SUITE)
-    assert garde(sous_agent("rm -rf @D@", cwd=cwd)).startswith(DEBUT_RACINE)
+@pytest.mark.parametrize("subdir", ["", "subdir", "subdir/deep"])
+@pytest.mark.parametrize("which", ["repo", "worktree"])
+def test_root_found_from_a_subfolder_and_in_a_worktree(guard, request, which, subdir):
+    d = request.getfixturevalue(which)
+    cwd = d / subdir if subdir else d
+    assert guard(subagent("sleep 600", cwd=cwd)).startswith(START_WAIT)
+    assert guard(subagent("pytest -q", cwd=cwd)).startswith(START_SUITE)
+    assert guard(subagent("rm -rf @D@", cwd=cwd)).startswith(START_ROOT)
 
 
-def test_cwd_absent_retombe_sur_le_repertoire_courant(garde, depot):
-    assert garde(sous_agent("pytest -q"), cwd=depot).startswith(DEBUT_SUITE)
+def test_absent_cwd_falls_back_to_the_current_directory(guard, repo):
+    assert guard(subagent("pytest -q"), cwd=repo).startswith(START_SUITE)
 
 
-def test_cwd_inexistant_pas_de_refus(garde, tmp_path):
-    assert garde(sous_agent("sleep 600", cwd=tmp_path / "nope")) is None
+def test_missing_cwd_no_refusal(guard, tmp_path):
+    assert guard(subagent("sleep 600", cwd=tmp_path / "nope")) is None
 
 
 # ---------------------------------------------------------------- testeur
 
 
 @pytest.mark.parametrize("agent_type", ["testeur", "atelier:testeur", "x:y:testeur"])
-def test_testeur_exact(garde, depot, agent_type):
-    r = garde(sous_agent("cargo mutants --file src/a.rs", agent_type, depot))
-    assert r.startswith(DEBUT_MUTATION)
+def test_testeur_exact(guard, repo, agent_type):
+    r = guard(subagent("cargo mutants --file src/a.rs", agent_type, repo))
+    assert r.startswith(START_MUTATION)
 
 
 @pytest.mark.parametrize(
     "agent_type",
     ["mon-testeur", "testeur-x", "atelier:mon-testeur", "testeurs", "Testeur", "", "qa-runner"],
 )
-def test_pas_testeur(garde, depot, agent_type):
-    assert garde(sous_agent("cargo mutants", agent_type, depot)) is None
+def test_not_testeur(guard, repo, agent_type):
+    assert guard(subagent("cargo mutants", agent_type, repo)) is None
 
 
-def test_agent_type_absent_pas_de_mutation(garde, depot):
-    e = sous_agent("cargo mutants", cwd=depot)
+def test_absent_agent_type_no_mutation_refusal(guard, repo):
+    e = subagent("cargo mutants", cwd=repo)
     del e["agent_type"]
-    assert garde(e) is None
+    assert guard(e) is None
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "cargo mutants --file src/a.rs",
         "cd x && mutmut run",
@@ -297,27 +297,27 @@ def test_agent_type_absent_pas_de_mutation(garde, depot):
         "ls | cargo mutants",
     ],
 )
-def test_testeur_ne_balaie_pas(garde, depot, commande):
-    assert garde(sous_agent(commande, "atelier:testeur", depot)).startswith(DEBUT_MUTATION)
+def test_testeur_does_not_sweep(guard, repo, command):
+    assert guard(subagent(command, "atelier:testeur", repo)).startswith(START_MUTATION)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         'grep -n "cargo mutants" doc.md',
         "echo 'mutmut run'",
         "cat <<'EOF' > n.md\ncargo mutants\nEOF",
     ],
 )
-def test_motif_de_mutation_cite_n_est_pas_une_commande(garde, depot, commande):
-    assert garde(sous_agent(commande, "testeur", depot)) is None
+def test_quoted_mutation_pattern_is_not_a_command(guard, repo, command):
+    assert guard(subagent(command, "testeur", repo)) is None
 
 
-# ---------------------------------------------------------------- attente
+# ---------------------------------------------------------------- wait
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "until [ -f fini ]; do sleep 5; done",
         "while [ -f x ]; do sleep 5; done",
@@ -329,9 +329,9 @@ def test_motif_de_mutation_cite_n_est_pas_une_commande(garde, depot, commande):
         "while test -e x; do echo; sleep 3; done",
         "while kill -0 123; do sleep 1; done",
         "for i in 1 2 3; do grep -q x f; sleep 1; done",
-        "tail -f journal.log",
-        "tail -F journal.log",
-        "tail -n 5 -f journal.log",
+        "tail -f app.log",
+        "tail -F app.log",
+        "tail -n 5 -f app.log",
         "inotifywait -e close_write f",
         "ls && tail -f x",
         "ls; tail -f x",
@@ -340,28 +340,28 @@ def test_motif_de_mutation_cite_n_est_pas_une_commande(garde, depot, commande):
         "ls && inotifywait f",
     ],
 )
-def test_attente_refusee(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)).startswith(DEBUT_ATTENTE)
+def test_wait_refused(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)).startswith(START_WAIT)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "while true; do charge; sleep 1; done",
         "for i in 1 2 3; do charge; sleep 1; done",
-        "tail -n 20 journal.log",
-        "tail journal.log",
+        "tail -n 20 app.log",
+        "tail app.log",
         "echo inotifywait",
         "ls tail",
         "echo ok",
     ],
 )
-def test_pas_une_attente(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None
+def test_not_a_wait(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None
 
 
 @pytest.mark.parametrize(
-    "duree",
+    "duration",
     [
         "30",
         "31",
@@ -380,19 +380,19 @@ def test_pas_une_attente(garde, depot, commande):
         "0.01h 1m",
     ],
 )
-def test_sleep_long_refuse(garde, depot, duree):
-    assert garde(sous_agent(f"sleep {duree}", cwd=depot)).startswith(DEBUT_ATTENTE)
+def test_long_sleep_refused(guard, repo, duration):
+    assert guard(subagent(f"sleep {duration}", cwd=repo)).startswith(START_WAIT)
 
 
 @pytest.mark.parametrize(
-    "duree", ["0", "1", "5", "29", "29.9", "29s", "0.4m", "0.001h", "10 10", "5 5 5"]
+    "duration", ["0", "1", "5", "29", "29.9", "29s", "0.4m", "0.001h", "10 10", "5 5 5"]
 )
-def test_sleep_court_passe(garde, depot, duree):
-    assert garde(sous_agent(f"sleep {duree}", cwd=depot)) is None
+def test_short_sleep_passes(guard, repo, duration):
+    assert guard(subagent(f"sleep {duration}", cwd=repo)) is None
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "a && sleep 40",
         "a; sleep 40",
@@ -405,22 +405,22 @@ def test_sleep_court_passe(garde, depot, duree):
         "cd x && sleep 40",
     ],
 )
-def test_sleep_en_position_de_commande_partout(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)).startswith(DEBUT_ATTENTE)
+def test_sleep_in_command_position_everywhere(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)).startswith(START_WAIT)
 
 
 @pytest.mark.parametrize(
-    "commande", ["a && sleep 5", "a; sleep 29", "echo sleep 40", "ls sleep 40", "cat sleep"]
+    "command", ["a && sleep 5", "a; sleep 29", "echo sleep 40", "ls sleep 40", "cat sleep"]
 )
-def test_sleep_pas_en_position_ou_court(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None
+def test_sleep_not_in_position_or_short(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None
 
 
-# ---------------------------------------------------------------- guillemets, heredocs, shells
+# ---------------------------------------------------------------- quotes, heredocs, shells
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         'echo "tail -f x"',
         'git commit -m "sleep 60"',
@@ -434,12 +434,12 @@ def test_sleep_pas_en_position_ou_court(garde, depot, commande):
         'echo "rm -rf $PWD"',
     ],
 )
-def test_texte_entre_guillemets_n_est_pas_une_commande(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None
+def test_quoted_text_is_not_a_command(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         'echo "a" && sleep 60',
         "echo 'a'; tail -f x",
@@ -447,12 +447,12 @@ def test_texte_entre_guillemets_n_est_pas_une_commande(garde, depot, commande):
         "echo 'x'\nsleep 60",
     ],
 )
-def test_commande_apres_un_guillemet_reste_analysee(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)).startswith(DEBUT_ATTENTE)
+def test_command_after_a_quote_is_still_analysed(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)).startswith(START_WAIT)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "cat > f.sh <<'EOF'\nuntil [ -f x ]; do sleep 5; done\nEOF\nbash -n f.sh",
         "cat > f <<EOF\nsleep 60\nEOF",
@@ -463,12 +463,12 @@ def test_commande_apres_un_guillemet_reste_analysee(garde, depot, commande):
         "tee f <<'FIN'\ntail -f x\nFIN",
     ],
 )
-def test_corps_de_heredoc_n_est_pas_une_commande(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None
+def test_heredoc_body_is_not_a_command(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "bash <<EOF\nsleep 60\nEOF",
         "sh <<'EOF'\nsleep 60\nEOF",
@@ -478,21 +478,21 @@ def test_corps_de_heredoc_n_est_pas_une_commande(garde, depot, commande):
         "bash <<EOF\nls\nsleep 60\nEOF",
     ],
 )
-def test_heredoc_vers_un_shell_est_analyse(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)).startswith(DEBUT_ATTENTE)
+def test_heredoc_to_a_shell_is_analysed(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)).startswith(START_WAIT)
 
 
-def test_heredoc_vers_un_shell_inoffensif_passe(garde, depot):
-    assert garde(sous_agent("bash <<EOF\necho ok\nEOF", cwd=depot)) is None
+def test_heredoc_to_a_harmless_shell_passes(guard, repo):
+    assert guard(subagent("bash <<EOF\necho ok\nEOF", cwd=repo)) is None
 
 
-def test_commande_apres_heredoc_analysee(garde, depot):
+def test_command_after_heredoc_analysed(guard, repo):
     c = "cat <<EOF\nx\nEOF\nsleep 60"
-    assert garde(sous_agent(c, cwd=depot)).startswith(DEBUT_ATTENTE)
+    assert guard(subagent(c, cwd=repo)).startswith(START_WAIT)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "bash -c 'sleep 60'",
         'sh -c "sleep 60"',
@@ -501,27 +501,27 @@ def test_commande_apres_heredoc_analysee(garde, depot):
         "sh -c 'until [ -f x ]; do sleep 5; done'",
     ],
 )
-def test_bash_c_est_analyse(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)).startswith(DEBUT_ATTENTE)
+def test_bash_c_is_analysed(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)).startswith(START_WAIT)
 
 
-def test_bash_c_suite_nue_analysee(garde, depot):
-    assert garde(sous_agent("bash -c 'pytest -q'", cwd=depot)).startswith(DEBUT_SUITE)
+def test_bash_c_bare_suite_analysed(guard, repo):
+    assert guard(subagent("bash -c 'pytest -q'", cwd=repo)).startswith(START_SUITE)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     ["bash -c 'echo hi'", "sh -c 'sleep 5'", "bash -c \"echo 'sleep 60'\"", "bash script.sh"],
 )
-def test_bash_c_inoffensif_passe(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None
+def test_harmless_bash_c_passes(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None
 
 
-# ---------------------------------------------------------------- suite nue
+# ---------------------------------------------------------------- bare suite
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "pytest -q",
         "pytest",
@@ -545,16 +545,16 @@ def test_bash_c_inoffensif_passe(garde, depot, commande):
         "pytest -q 2>&1 | tail -5",
         "pytest | tail",
         "pytest > x",
-        "cargo test > sortie.txt",
+        "cargo test > out.txt",
         "cargo test 2>&1 | grep FAIL",
     ],
 )
-def test_suite_nue_refusee(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)).startswith(DEBUT_SUITE)
+def test_bare_suite_refused(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)).startswith(START_SUITE)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "pytest tests/a.py",
         "pytest -q tests/a.py",
@@ -569,11 +569,11 @@ def test_suite_nue_refusee(garde, depot, commande):
         "uv run pytest tests/a.py",
         "uv run pytest -k x",
         "poetry run pytest tests",
-        "cargo test nom",
+        "cargo test name",
         "cargo test -p x",
-        "npx jest fichier",
+        "npx jest file",
         "pytest tests/a.py 2>&1 | tail -5",
-        "pytest -k foo > sortie.txt",
+        "pytest -k foo > out.txt",
         "python3 .githooks/atelier-tests.py delta",
         "python3 .githooks/atelier-tests.py delta -- -k pytest",
         "grep -rn pytest docs/",
@@ -581,40 +581,40 @@ def test_suite_nue_refusee(garde, depot, commande):
         "ls tests",
     ],
 )
-def test_suite_avec_cible_ou_autre_commande_passe(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None
+def test_suite_with_target_or_other_command_passes(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None
 
 
-def test_suite_nue_exige_atelier_tests_a_la_racine(garde, tmp_path, home, scratch):
-    d = _depot(tmp_path, "sans", atelier_tests=False)
-    assert garde(sous_agent("pytest -q", cwd=d)) is None
+def test_bare_suite_requires_atelier_tests_at_the_root(guard, tmp_path, home, scratch):
+    d = _repo(tmp_path, "without", atelier_tests=False)
+    assert guard(subagent("pytest -q", cwd=d)) is None
 
 
-def test_suite_nue_cherche_atelier_tests_a_la_racine_pas_dans_cwd(garde, tmp_path, home, scratch):
-    d = _depot(tmp_path, "sans", atelier_tests=False)
-    (d / "sous" / ".githooks").mkdir()
-    (d / "sous" / ".githooks" / "atelier-tests.py").write_text("")
-    assert garde(sous_agent("pytest -q", cwd=d / "sous")) is None
+def test_bare_suite_looks_for_atelier_tests_at_the_root_not_in_cwd(guard, tmp_path, home, scratch):
+    d = _repo(tmp_path, "without", atelier_tests=False)
+    (d / "subdir" / ".githooks").mkdir()
+    (d / "subdir" / ".githooks" / "atelier-tests.py").write_text("")
+    assert guard(subagent("pytest -q", cwd=d / "subdir")) is None
 
 
-def test_suite_nue_refusee_depuis_sous_dossier(garde, depot):
-    # atelier-tests.py est a la racine, pas dans cwd.
-    assert garde(sous_agent("pytest -q", cwd=depot / "sous")).startswith(DEBUT_SUITE)
+def test_bare_suite_refused_from_a_subfolder(guard, repo):
+    # atelier-tests.py is at the root, not in cwd.
+    assert guard(subagent("pytest -q", cwd=repo / "subdir")).startswith(START_SUITE)
 
 
-def test_suite_nue_p1_exige_manifeste(garde, depot_hors_atelier):
-    assert garde(sous_agent("pytest -q", cwd=depot_hors_atelier)) is None
+def test_bare_suite_p1_requires_manifest(guard, repo_outside_atelier):
+    assert guard(subagent("pytest -q", cwd=repo_outside_atelier)) is None
 
 
-def test_suite_nue_permise_sans_depot(garde, tmp_path):
-    assert garde(sous_agent("pytest -q", cwd=tmp_path)) is None
+def test_bare_suite_allowed_without_a_repo(guard, tmp_path):
+    assert guard(subagent("pytest -q", cwd=tmp_path)) is None
 
 
-# ---------------------------------------------------------------- R-RACINE (a) : rm
+# ---------------------------------------------------------------- R-ROOT (a): rm
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "rm -rf .",
         "rm -r .",
@@ -630,7 +630,7 @@ def test_suite_nue_permise_sans_depot(garde, tmp_path):
         "rm -rf @D@/",
         'rm -rf "@D@"',
         "rm -rf @D@/.",
-        "rm -rf @D@/sous/..",
+        "rm -rf @D@/subdir/..",
         "rm -rf ~",
         "rm -rf ~/",
         "rm -rf $HOME",
@@ -655,101 +655,99 @@ def test_suite_nue_permise_sans_depot(garde, tmp_path):
         "rm -v -rf .",
     ],
 )
-def test_rm_recursif_vers_la_racine_refuse(garde, depot, commande):
-    r = garde(sous_agent(commande, cwd=depot))
-    assert r is not None and r.startswith(DEBUT_RACINE), commande
+def test_recursive_rm_to_the_root_refused(guard, repo, command):
+    r = guard(subagent(command, cwd=repo))
+    assert r is not None and r.startswith(START_ROOT), command
     assert "scratchpad" in r
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "rm -rf .. ",
-        "rm -rf ../depot",
+        "rm -rf ../repo",
         "rm -rf $PWD/..",
     ],
 )
-def test_rm_depuis_un_sous_dossier_refuse(garde, depot, commande):
-    # depuis depot/sous : `..` est la racine ; `../depot` n'existe pas mais
-    # `../../depot` oui -- seuls `..` et `$PWD/..` visent la racine.
-    r = garde(sous_agent(commande, cwd=depot / "sous"))
-    if commande == "rm -rf ../depot":
+def test_rm_from_a_subfolder_refused(guard, repo, command):
+    # from repo/subdir: `..` is the root; `../repo` does not exist but
+    # `../../repo` does -- only `..` and `$PWD/..` target the root.
+    r = guard(subagent(command, cwd=repo / "subdir"))
+    if command == "rm -rf ../repo":
         assert r is None
     else:
-        assert r.startswith(DEBUT_RACINE)
+        assert r.startswith(START_ROOT)
 
 
-def test_rm_ancetre_depuis_sous_dossier(garde, depot):
-    assert garde(sous_agent("rm -rf ../..", cwd=depot / "sous")).startswith(DEBUT_RACINE)
-    assert garde(sous_agent("rm -rf ../../..", cwd=depot / "sous" / "profond")).startswith(
-        DEBUT_RACINE
-    )
+def test_rm_ancestor_from_a_subfolder(guard, repo):
+    assert guard(subagent("rm -rf ../..", cwd=repo / "subdir")).startswith(START_ROOT)
+    assert guard(subagent("rm -rf ../../..", cwd=repo / "subdir" / "deep")).startswith(START_ROOT)
 
 
-@pytest.mark.parametrize("commande", ["rm -rf ..", "rm -rf ../", "rm -rf @D@"])
-def test_rm_racine_dans_un_worktree(garde, worktree, commande):
-    cwd = worktree / "sous" if commande.startswith("rm -rf ..") else worktree
-    assert garde(sous_agent(commande, cwd=cwd)).startswith(DEBUT_RACINE)
+@pytest.mark.parametrize("command", ["rm -rf ..", "rm -rf ../", "rm -rf @D@"])
+def test_rm_root_in_a_worktree(guard, worktree, command):
+    cwd = worktree / "subdir" if command.startswith("rm -rf ..") else worktree
+    assert guard(subagent(command, cwd=cwd)).startswith(START_ROOT)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "rm -rf build",
         "rm -rf ./build",
-        "rm -rf sous",
-        "rm -rf sous/profond",
+        "rm -rf subdir",
+        "rm -rf subdir/deep",
         "rm -rf @D@/build",
-        "rm -rf @D@/sous",
+        "rm -rf @D@/subdir",
         "rm -rf /tmp/xyz",
-        "rm -rf @S@/neuf",
-        "rm -rf @H@/neuf",
-        "rm -f fichier",
-        "rm fichier",
+        "rm -rf @S@/fresh",
+        "rm -rf @H@/fresh",
+        "rm -f file",
+        "rm file",
         "rm -f .",
-        "rm -d vide",
+        "rm -d empty",
         "rm -rf build tmp cache",
         "rm -rf $PWD/build",
         "rm -rf ${PWD}/build",
         "rm -rf $(pwd)/build",
     ],
 )
-def test_rm_hors_racine_ou_non_recursif_passe(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+def test_rm_outside_root_or_non_recursive_passes(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None, command
 
 
-def test_rm_non_recursif_sur_la_racine_passe(garde, depot):
-    # `rm .` sans -r echoue de lui-meme : pas une atteinte.
-    assert garde(sous_agent("rm .", cwd=depot)) is None
+def test_non_recursive_rm_on_the_root_passes(guard, repo):
+    # `rm .` without -r fails by itself: not a hit.
+    assert guard(subagent("rm .", cwd=repo)) is None
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "cd @D@ && rm -rf .",
         "cd @D@ && rm -rf $PWD",
-        "cd sous && rm -rf ..",
-        "cd @D@/sous && rm -rf ..",
-        "cd .. && rm -rf depot",
+        "cd subdir && rm -rf ..",
+        "cd @D@/subdir && rm -rf ..",
+        "cd .. && rm -rf repo",
     ],
 )
-def test_cd_puis_rm_resolu_depuis_le_cd(garde, depot_shm, scratch, commande):
-    # Le `cd D &&` donne la base de resolution ; cwd peut etre ailleurs. Depot hors /tmp.
-    cwd = scratch if commande.startswith("cd @D@ ") else depot_shm
-    commande = commande.replace("@D@", str(depot_shm))
-    r = garde(sous_agent(commande, cwd=cwd), env={"TMPDIR": None})
-    assert r is not None and r.startswith(DEBUT_RACINE), commande
+def test_cd_then_rm_resolved_from_the_cd(guard, repo_shm, scratch, command):
+    # The `cd D &&` gives the resolution base; cwd may be elsewhere. Repo outside /tmp.
+    cwd = scratch if command.startswith("cd @D@ ") else repo_shm
+    command = command.replace("@D@", str(repo_shm))
+    r = guard(subagent(command, cwd=cwd), env={"TMPDIR": None})
+    assert r is not None and r.startswith(START_ROOT), command
 
 
-def test_cd_vers_un_dossier_neuf_rend_le_point_inoffensif(garde, depot, scratch):
-    # cwd est la racine, mais `cd @S@ &&` : `.` designe le scratchpad.
-    assert garde(sous_agent("cd @S@ && rm -rf .", cwd=depot)) is None
-    assert garde(sous_agent("cd @S@ && rm -rf neuf", cwd=depot)) is None
+def test_cd_to_a_fresh_folder_makes_the_dot_harmless(guard, repo, scratch):
+    # cwd is the root, but `cd @S@ &&`: `.` designates the scratchpad.
+    assert guard(subagent("cd @S@ && rm -rf .", cwd=repo)) is None
+    assert guard(subagent("cd @S@ && rm -rf fresh", cwd=repo)) is None
 
 
-# ---------------------------------------------------------------- R-RACINE (b) : script hors depot
+# ---------------------------------------------------------------- R-ROOT (b): script outside repo
 
-INTERPRETES = [
+INTERPRETERS = [
     "python3",
     "python",
     "python3.12",
@@ -763,10 +761,10 @@ INTERPRETES = [
 ]
 
 
-@pytest.mark.parametrize("interprete", INTERPRETES)
-def test_script_hors_depot_avec_racine_en_argument_refuse(garde, depot, interprete):
-    r = garde(sous_agent(f"{interprete} @S@/s.x .", cwd=depot))
-    assert r is not None and r.startswith(DEBUT_RACINE), interprete
+@pytest.mark.parametrize("interpreter", INTERPRETERS)
+def test_script_outside_repo_with_root_as_argument_refused(guard, repo, interpreter):
+    r = guard(subagent(f"{interpreter} @S@/s.x .", cwd=repo))
+    assert r is not None and r.startswith(START_ROOT), interpreter
     assert "scratchpad" in r
 
 
@@ -779,7 +777,7 @@ def test_script_hors_depot_avec_racine_en_argument_refuse(garde, depot, interpre
         "@D@",
         "@D@/",
         '"@D@"',
-        "@D@/sous/..",
+        "@D@/subdir/..",
         "~",
         "~/",
         "$PWD",
@@ -794,22 +792,22 @@ def test_script_hors_depot_avec_racine_en_argument_refuse(garde, depot, interpre
         "@T@",
         "$(git rev-parse --show-toplevel)",
         "--flag .",
-        "autre .",
+        "other .",
         "x @D@",
     ],
 )
-def test_script_hors_depot_toutes_les_formes_d_argument(garde, depot, arg):
-    r = garde(sous_agent(f"python3 @S@/s.py {arg}", cwd=depot))
-    assert r is not None and r.startswith(DEBUT_RACINE), arg
+def test_script_outside_repo_all_argument_forms(guard, repo, arg):
+    r = guard(subagent(f"python3 @S@/s.py {arg}", cwd=repo))
+    assert r is not None and r.startswith(START_ROOT), arg
 
 
-def test_script_hors_depot_argument_ancetre_depuis_sous_dossier(garde, depot):
-    r = garde(sous_agent("python3 @S@/s.py ..", cwd=depot / "sous"))
-    assert r.startswith(DEBUT_RACINE)
+def test_script_outside_repo_ancestor_argument_from_a_subfolder(guard, repo):
+    r = guard(subagent("python3 @S@/s.py ..", cwd=repo / "subdir"))
+    assert r.startswith(START_ROOT)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "@S@/s.sh .",
         "@S@/s.sh $PWD",
@@ -821,18 +819,18 @@ def test_script_hors_depot_argument_ancetre_depuis_sous_dossier(garde, depot):
         "/usrx/o .",
     ],
 )
-def test_execution_directe_hors_depot_non_systeme_refusee(garde, depot, commande):
-    r = garde(sous_agent(commande, cwd=depot))
-    assert r is not None and r.startswith(DEBUT_RACINE), commande
+def test_direct_execution_outside_repo_non_system_refused(guard, repo, command):
+    r = guard(subagent(command, cwd=repo))
+    assert r is not None and r.startswith(START_ROOT), command
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
-        "python3 outils/x.py .",
-        "python3 ./outils/x.py .",
-        "python3 @D@/outils/x.py .",
-        "python3 @D@/outils/x.py $PWD",
+        "python3 tools/x.py .",
+        "python3 ./tools/x.py .",
+        "python3 @D@/tools/x.py .",
+        "python3 @D@/tools/x.py $PWD",
         "bash @D@/s.sh ..",
         "python3 -m pytest .",
         "python3 -m pytest tests",
@@ -842,74 +840,74 @@ def test_execution_directe_hors_depot_non_systeme_refusee(garde, depot, commande
         "git -C . status",
         "grep -r x .",
         "cat $HOME/x",
-        "python3 @S@/s.py @S@/neuf",
-        "python3 @S@/s.py sous",
-        "python3 @S@/s.py ./sous",
-        "python3 @S@/s.py @D@/sous",
-        "python3 @S@/s.py $PWD/sous",
-        "python3 @S@/s.py $HOME/neuf",
-        "python3 /tmp/s.py /tmp/neuf",
+        "python3 @S@/s.py @S@/fresh",
+        "python3 @S@/s.py subdir",
+        "python3 @S@/s.py ./subdir",
+        "python3 @S@/s.py @D@/subdir",
+        "python3 @S@/s.py $PWD/subdir",
+        "python3 @S@/s.py $HOME/fresh",
+        "python3 /tmp/s.py /tmp/fresh",
         "bash @S@/s.sh x.txt",
-        "uv run python3 @S@/s.py @S@/neuf",
+        "uv run python3 @S@/s.py @S@/fresh",
         "node @S@/s.js",
         "python3 @S@/s.py",
     ],
 )
-def test_r_racine_ne_refuse_pas(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+def test_r_root_does_not_refuse(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None, command
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "cd @D@ && python3 @S@/s.py .",
         "cd @D@ && python3 @S@/s.py $PWD",
-        "cd @D@/sous && python3 @S@/s.py ..",
+        "cd @D@/subdir && python3 @S@/s.py ..",
         "cd @D@ && bash @S@/s.sh .",
     ],
 )
-def test_cd_puis_script_resolu_depuis_le_cd(garde, depot_shm, scratch, commande):
-    commande = commande.replace("@D@", str(depot_shm))
-    r = garde(sous_agent(commande, cwd=scratch), env={"TMPDIR": None})
-    assert r is not None and r.startswith(DEBUT_RACINE), commande
+def test_cd_then_script_resolved_from_the_cd(guard, repo_shm, scratch, command):
+    command = command.replace("@D@", str(repo_shm))
+    r = guard(subagent(command, cwd=scratch), env={"TMPDIR": None})
+    assert r is not None and r.startswith(START_ROOT), command
 
 
-def test_cd_vers_un_dossier_neuf_script_inoffensif(garde, depot, scratch):
-    assert garde(sous_agent("cd @S@ && python3 @S@/s.py .", cwd=depot)) is None
+def test_cd_to_a_fresh_folder_harmless_script(guard, repo, scratch):
+    assert guard(subagent("cd @S@ && python3 @S@/s.py .", cwd=repo)) is None
 
 
-# ---- amendement : exécutables système exclus de (b)
+# ---- amendment: system executables excluded from (b)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "/usr/bin/git -C . status",
         "/usr/bin/git -C $PWD status",
         "/usr/bin/env python3 -m x .",
         "/usr/bin/env python3 -m x $PWD",
-        "/usr/local/bin/outil .",
-        "/usr/lib/x/outil .",
+        "/usr/local/bin/tool .",
+        "/usr/lib/x/tool .",
         "/bin/ls .",
         "/bin/ls $PWD",
-        "/sbin/outil .",
-        "/opt/x/bin/outil .",
-        "/opt/outil $PWD",
-        "~/.local/bin/outil .",
-        "$HOME/.local/bin/outil .",
-        "@H@/.local/bin/outil .",
-        "~/.cargo/bin/outil .",
-        "$HOME/.cargo/bin/outil $PWD",
+        "/sbin/tool .",
+        "/opt/x/bin/tool .",
+        "/opt/tool $PWD",
+        "~/.local/bin/tool .",
+        "$HOME/.local/bin/tool .",
+        "@H@/.local/bin/tool .",
+        "~/.cargo/bin/tool .",
+        "$HOME/.cargo/bin/tool $PWD",
         "@H@/.cargo/bin/cargo .",
         "ls && /usr/bin/git -C . status",
     ],
 )
-def test_executable_systeme_jamais_refuse(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+def test_system_executable_never_refused(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None, command
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "python3 @S@/s.py .",
         "@S@/x.sh .",
@@ -920,45 +918,45 @@ def test_executable_systeme_jamais_refuse(garde, depot, commande):
         "/usr/bin/env python3 /tmp/s.py $PWD",
     ],
 )
-def test_script_ailleurs_reste_refuse_malgre_l_amendement(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)).startswith(DEBUT_RACINE)
+def test_script_elsewhere_stays_refused_despite_the_amendment(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)).startswith(START_ROOT)
 
 
-# ---- commande illisible
+# ---- command illisible
 
 
 @pytest.mark.parametrize(
-    "commande", ['rm -rf . "abc', "rm -rf $PWD 'abc", 'python3 @S@/s.py . "abc']
+    "command", ['rm -rf . "abc', "rm -rf $PWD 'abc", 'python3 @S@/s.py . "abc']
 )
-def test_illisible_r_racine_ne_refuse_pas(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None
+def test_unreadable_r_root_does_not_refuse(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     ['sleep 600 && echo "abc', "tail -f x 'abc", 'pytest -q "abc'],
 )
-def test_illisible_mots_avant_le_guillemet_analyses(garde, depot, commande):
-    r = garde(sous_agent(commande, cwd=depot))
-    assert r is not None and r.startswith((DEBUT_ATTENTE, DEBUT_SUITE))
+def test_unreadable_words_before_the_quote_analysed(guard, repo, command):
+    r = guard(subagent(command, cwd=repo))
+    assert r is not None and r.startswith((START_WAIT, START_SUITE))
 
 
-def test_illisible_testeur_mots_avant_le_guillemet(garde, depot):
-    r = garde(sous_agent('cargo mutants "abc', "testeur", depot))
-    assert r.startswith(DEBUT_MUTATION)
+def test_unreadable_testeur_words_before_the_quote(guard, repo):
+    r = guard(subagent('cargo mutants "abc', "testeur", repo))
+    assert r.startswith(START_MUTATION)
 
 
-# ---------------------------------------------------------------- invariant : jamais bloquant
+# ---------------------------------------------------------------- invariant: never blocking
 
 
 @pytest.mark.parametrize(
-    "entree",
+    "data",
     [
         b"",
         b"{",
         b"null",
         b"[]",
-        b'"texte"',
+        b'"text"',
         b"42",
         b"\xff\xfe\x00",
         b'{"agent_id": "a", "tool_name": "Bash", "tool_input": {"command": "\xff\xfe"}}',
@@ -1004,51 +1002,51 @@ def test_illisible_testeur_mots_avant_le_guillemet(garde, depot):
         {"agent_id": "a", "tool_name": "Bash", "tool_input": {"command": "cd"}},
     ],
 )
-def test_jamais_bloquant(garde, entree):
-    # Les assertions d'invariant sont dans le montage `garde` (code 0, stderr vide,
-    # sortie vide ou refus bien forme) ; aucune entree ici ne merite un refus.
-    assert garde(entree) is None
+def test_never_blocking(guard, data):
+    # The invariant assertions are in the `guard` rig (code 0, empty stderr,
+    # empty output or well-formed refusal); no input here deserves a refusal.
+    assert guard(data) is None
 
 
-def test_cwd_inexistant_dans_un_depot_jamais_bloquant(garde, depot):
+def test_missing_cwd_in_a_repo_never_blocking(guard, repo):
     for c in ("sleep 600", "rm -rf .", "pytest -q"):
-        garde(sous_agent(c, cwd=depot / "inexistant" / "profond"))  # invariant seul
+        guard(subagent(c, cwd=repo / "inexistant" / "deep"))  # invariant seul
 
 
-def test_cwd_fichier_jamais_bloquant(garde, depot):
-    garde(sous_agent("sleep 600", cwd=depot / ".githooks" / "atelier-tests.py"))
+def test_cwd_that_is_a_file_never_blocking(guard, repo):
+    guard(subagent("sleep 600", cwd=repo / ".githooks" / "atelier-tests.py"))
 
 
 @pytest.mark.parametrize("variable", ["HOME", "PATH"])
-def test_environnement_appauvri_jamais_bloquant(garde, depot, variable):
-    garde(sous_agent("rm -rf ~", cwd=depot), env={variable: None})
-    garde(sous_agent("rm -rf $HOME", cwd=depot), env={variable: ""})
+def test_impoverished_environment_never_blocking(guard, repo, variable):
+    guard(subagent("rm -rf ~", cwd=repo), env={variable: None})
+    guard(subagent("rm -rf $HOME", cwd=repo), env={variable: ""})
 
 
-def test_longueur_max_au_dela_pas_d_analyse(garde, depot):
-    c = "sleep 600 && echo " + "a" * (LONGUEUR_MAX + 10)
-    assert len(c) > LONGUEUR_MAX
-    assert garde(sous_agent(c, cwd=depot)) is None
+def test_max_length_beyond_it_no_analysis(guard, repo):
+    c = "sleep 600 && echo " + "a" * (MAX_LENGTH + 10)
+    assert len(c) > MAX_LENGTH
+    assert guard(subagent(c, cwd=repo)) is None
 
 
-def test_longueur_max_a_la_limite_analysee(garde, depot):
+def test_max_length_at_the_limit_analysed(guard, repo):
     base = "sleep 600 && echo "
-    c = base + "a" * (LONGUEUR_MAX - len(base))
-    assert len(c) == LONGUEUR_MAX
-    assert garde(sous_agent(c, cwd=depot)).startswith(DEBUT_ATTENTE)
+    c = base + "a" * (MAX_LENGTH - len(base))
+    assert len(c) == MAX_LENGTH
+    assert guard(subagent(c, cwd=repo)).startswith(START_WAIT)
 
 
-def test_longueur_max_guillemet_non_ferme_jamais_bloquant(garde, depot):
-    garde(sous_agent('echo "' + "a" * (LONGUEUR_MAX + 10), cwd=depot))
-    garde(sous_agent("echo '" + "a" * (LONGUEUR_MAX - 100), cwd=depot))
+def test_max_length_unclosed_quote_never_blocking(guard, repo):
+    guard(subagent('echo "' + "a" * (MAX_LENGTH + 10), cwd=repo))
+    guard(subagent("echo '" + "a" * (MAX_LENGTH - 100), cwd=repo))
 
 
-# ------------------------------------------------- regressions du lot Garde
-# Source : table « Constats » du registre (A/F5, F1 a F7).
+# ------------------------------------------------- regressions of the Guard lot
+# Source: "Findings" table of the register (A/F5, F1 to F7).
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "python3 -W ignore @S@/s.py .",
         "python3 -X dev @S@/s.py $PWD",
@@ -1056,70 +1054,70 @@ def test_longueur_max_guillemet_non_ferme_jamais_bloquant(garde, depot):
         "python3 -B @S@/s.py .",
     ],
 )
-def test_f5_option_a_valeur_avant_le_script_refuse(garde, depot, commande):
-    r = garde(sous_agent(commande, cwd=depot))
-    assert r is not None and r.startswith(DEBUT_RACINE), commande
+def test_f5_option_with_value_before_the_script_refused(guard, repo, command):
+    r = guard(subagent(command, cwd=repo))
+    assert r is not None and r.startswith(START_ROOT), command
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     ["python3 -c 'x' .", "python3 -m pytest .", "python3 -mfoo ."],
 )
-def test_f5_sans_script_ne_refuse_pas(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+def test_f5_without_script_does_not_refuse(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None, command
 
 
 @pytest.mark.parametrize(
-    ("commande", "debut"),
+    ("command", "start"),
     [
-        ("timeout -s KILL 10 pytest", DEBUT_SUITE),
-        ("timeout -k 5 10 sleep 60", DEBUT_ATTENTE),
-        ("sudo -u root rm -rf .", DEBUT_RACINE),
-        ("env -u X pytest", DEBUT_SUITE),
+        ("timeout -s KILL 10 pytest", START_SUITE),
+        ("timeout -k 5 10 sleep 60", START_WAIT),
+        ("sudo -u root rm -rf .", START_ROOT),
+        ("env -u X pytest", START_SUITE),
     ],
 )
-def test_f3_valeur_d_option_du_prefixe_pas_prise_pour_la_commande(garde, depot, commande, debut):
-    r = garde(sous_agent(commande, cwd=depot))
-    assert r is not None and r.startswith(debut), commande
+def test_f3_prefix_option_value_not_taken_for_the_command(guard, repo, command, start):
+    r = guard(subagent(command, cwd=repo))
+    assert r is not None and r.startswith(start), command
 
 
 @pytest.mark.parametrize("suite", ["123", "abc", "", ""])
-def test_f2_mot_a_marqueur_prive_reste_refuse(garde, depot, suite):
-    r = garde(sous_agent(f"{suite} && sleep 60", cwd=depot))
-    assert r is not None and r.startswith(DEBUT_ATTENTE), suite
+def test_f2_word_with_private_marker_stays_refused(guard, repo, suite):
+    r = guard(subagent(f"{suite} && sleep 60", cwd=repo))
+    assert r is not None and r.startswith(START_WAIT), suite
 
 
-def test_f2_heredocs_imbriques_a_l_exces_jamais_bloquant(garde, depot):
+def test_f2_excessively_nested_heredocs_never_blocking(guard, repo):
     n = 1500
     ouverture = "".join(f"bash <<E{i}\n" for i in range(n))
     fermeture = "".join(f"E{i}\n" for i in reversed(range(n)))
     imbrique = ouverture + fermeture
-    assert garde(sous_agent(imbrique, cwd=depot)) is None
-    r = garde(sous_agent("sleep 60\n" + imbrique, cwd=depot))
-    assert r is not None and r.startswith(DEBUT_ATTENTE)
+    assert guard(subagent(imbrique, cwd=repo)) is None
+    r = guard(subagent("sleep 60\n" + imbrique, cwd=repo))
+    assert r is not None and r.startswith(START_WAIT)
 
 
-def test_f1_milliers_de_cd_sortie_0_sans_trace_sous_la_borne(garde, depot):
-    # Contrat : l'alarme tient le delai (4 s, sous les 5 s du hook). Au-dela, tout passe :
-    # sortie 0, rien sur stdout ni stderr (`garde` l'exige). Marge large pour la charge.
+def test_f1_thousands_of_cd_exit_0_without_output_under_the_bound(guard, repo):
+    # Contract: the alarm holds the deadline (4 s, under the hook's 5 s). Beyond it, everything passes:
+    # exit 0, nothing on stdout or stderr (`guard` requires it). Wide margin for load.
     c = "cd sub; " * 2000 + "sleep 60"
-    debut = time.monotonic()
-    garde(sous_agent(c, cwd=depot))  # refus ou non : seul compte l'invariant, verifie dedans
-    duree = time.monotonic() - debut
-    assert duree < 15, duree
+    start = time.monotonic()
+    guard(subagent(c, cwd=repo))  # refus ou non : seul compte l'invariant, verifie dedans
+    duration = time.monotonic() - start
+    assert duration < 15, duration
 
 
-def test_f1_cd_nombreux_il_n_y_a_plus_de_plafond(garde, depot):
-    # Plus de plafond de `cd` : 100 niveaux se suivent, la base reste connue.
+def test_f1_many_cd_there_is_no_longer_a_cap(guard, repo):
+    # No more cap on `cd`: 100 levels follow each other, the base stays known.
     cds = "cd sub; " * 100
-    r = garde(sous_agent(cds + "rm -rf $HOME", cwd=depot))
-    assert r is not None and r.startswith(DEBUT_RACINE)
-    r = garde(sous_agent(cds + "sleep 60", cwd=depot))
-    assert r is not None and r.startswith(DEBUT_ATTENTE)
+    r = guard(subagent(cds + "rm -rf $HOME", cwd=repo))
+    assert r is not None and r.startswith(START_ROOT)
+    r = guard(subagent(cds + "sleep 60", cwd=repo))
+    assert r is not None and r.startswith(START_WAIT)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         ".venv/bin/python -m pytest -q",
         "/usr/bin/python3 -m pytest -q",
@@ -1127,61 +1125,61 @@ def test_f1_cd_nombreux_il_n_y_a_plus_de_plafond(garde, depot):
         "uv run --with x pytest",
     ],
 )
-def test_f4_lanceur_par_chemin_ou_option_longue_est_une_suite_nue(garde, depot, commande):
-    r = garde(sous_agent(commande, cwd=depot))
-    assert r is not None and r.startswith(DEBUT_SUITE), commande
+def test_f4_launcher_by_path_or_long_option_is_a_bare_suite(guard, repo, command):
+    r = guard(subagent(command, cwd=repo))
+    assert r is not None and r.startswith(START_SUITE), command
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "case x in x) sleep 60;; esac",
         "f() { sleep 60; }; f",
         "cat < <(sleep 60)",
     ],
 )
-def test_f6_parenthese_fermante_ne_rend_pas_muet(garde, depot, commande):
-    r = garde(sous_agent(commande, cwd=depot))
-    assert r is not None and r.startswith(DEBUT_ATTENTE), commande
+def test_f6_closing_parenthesis_does_not_mute(guard, repo, command):
+    r = guard(subagent(command, cwd=repo))
+    assert r is not None and r.startswith(START_WAIT), command
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "echo $(( 1 << 2 ))\nsleep 60",
         "x=$((1<<2))\nsleep 60",
         "echo '$((' ; sleep 60; echo '))'",
     ],
 )
-def test_f7_arithmetique_pas_prise_pour_un_heredoc(garde, depot, commande):
-    r = garde(sous_agent(commande, cwd=depot))
-    assert r is not None and r.startswith(DEBUT_ATTENTE), commande
+def test_f7_arithmetic_not_taken_for_a_heredoc(guard, repo, command):
+    r = guard(subagent(command, cwd=repo))
+    assert r is not None and r.startswith(START_WAIT), command
 
 
-def test_f6_cible_de_redirection_substituee_n_ouvre_pas_une_commande(garde, depot):
-    assert garde(sous_agent("echo x > $(echo f) pytest -q", cwd=depot)) is None
+def test_f6_substituted_redirection_target_does_not_open_a_command(guard, repo):
+    assert guard(subagent("echo x > $(echo f) pytest -q", cwd=repo)) is None
 
 
-# ---------------------------------------------------------------- passe adverse 1
-# Contrat : registre atelier-claude-lot2-garde.md, « Decision de la personne
-# (2026-11-06) » et « Residus apres les correctifs de la passe 1 ».
+# ---------------------------------------------------------------- adversarial pass 1
+# Contract: register atelier-claude-lot2-garde.md, "Decision of the person
+# (2026-11-06)" and "Residues after the fixes of pass 1".
 
 
-def _refus_racine(r, commande):
-    assert r is not None and r.startswith(DEBUT_RACINE), commande
+def _refus_racine(r, command):
+    assert r is not None and r.startswith(START_ROOT), command
 
 
 def _hors_tmp(tmp_path):
-    """Saute le banc si le dossier temporaire du banc n'est pas sous `/tmp`."""
+    """Skips the test if its temporary folder is not under `/tmp`."""
     if not str(tmp_path.resolve()).startswith("/tmp/"):
-        pytest.skip("le banc suppose un dossier temporaire sous /tmp")
+        pytest.skip("the test assumes a temporary folder under /tmp")
 
 
-# ---- PA1-1 : les options qui ne lancent rien
+# ---- PA1-1: options that launch nothing
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "cargo test --no-run --message-format=json",
         "cargo test --no-run --message-format=json | jq -r .executable",
@@ -1202,12 +1200,12 @@ def _hors_tmp(tmp_path):
         "uv run pytest --collect-only -q",
     ],
 )
-def test_pa1_1_option_qui_ne_lance_rien_passe(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+def test_pa1_1_option_that_launches_nothing_passes(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None, command
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "pytest --collect-only -q; pytest -q",
         "cargo test --no-run && cargo test",
@@ -1216,15 +1214,15 @@ def test_pa1_1_option_qui_ne_lance_rien_passe(garde, depot, commande):
         "cargo test",
     ],
 )
-def test_pa1_1_la_suite_nue_reste_refusee(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)).startswith(DEBUT_SUITE), commande
+def test_pa1_1_the_bare_suite_stays_refused(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)).startswith(START_SUITE), command
 
 
-# ---- PA1-2 : P1 jugee sur le dossier de chaque commande
+# ---- PA1-2: P1 judged on the folder of each command
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "cd @S@ && pytest -q",
         "cd @S@ && pytest -q 2>&1 | tail -5",
@@ -1232,87 +1230,87 @@ def test_pa1_1_la_suite_nue_reste_refusee(garde, depot, commande):
         'cd "$X" && pytest -q',
     ],
 )
-def test_pa1_2_p1_ne_s_applique_pas_hors_depot_atelier(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+def test_pa1_2_p1_does_not_apply_outside_an_atelier_repo(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None, command
 
 
 @pytest.mark.parametrize(
-    ("commande", "debut", "agent"),
+    ("command", "start", "agent"),
     [
-        ("cd @DEPOT@ && pytest -q", DEBUT_SUITE, "general-purpose"),
-        ("cd @DEPOT@ && pytest -q 2>&1 | tail -5", DEBUT_SUITE, "general-purpose"),
-        ("cd @DEPOT@ && sleep 60", DEBUT_ATTENTE, "general-purpose"),
-        ("cd @DEPOT@ && until [ -f x ]; do sleep 5; done", DEBUT_ATTENTE, "general-purpose"),
-        ("cd @DEPOT@ && tail -f l", DEBUT_ATTENTE, "general-purpose"),
-        ("cd @DEPOT@ && uv run mutmut run", DEBUT_MUTATION, "testeur"),
-        ("cd @DEPOT@/sous && sleep 60", DEBUT_ATTENTE, "general-purpose"),
+        ("cd @REPO@ && pytest -q", START_SUITE, "general-purpose"),
+        ("cd @REPO@ && pytest -q 2>&1 | tail -5", START_SUITE, "general-purpose"),
+        ("cd @REPO@ && sleep 60", START_WAIT, "general-purpose"),
+        ("cd @REPO@ && until [ -f x ]; do sleep 5; done", START_WAIT, "general-purpose"),
+        ("cd @REPO@ && tail -f l", START_WAIT, "general-purpose"),
+        ("cd @REPO@ && uv run mutmut run", START_MUTATION, "testeur"),
+        ("cd @REPO@/subdir && sleep 60", START_WAIT, "general-purpose"),
     ],
 )
-def test_pa1_2_p1_s_applique_au_depot_vise_par_cd(garde, depot_shm, home, commande, debut, agent):
-    c = commande.replace("@DEPOT@", str(depot_shm))
-    r = garde(sous_agent(c, agent_type=agent, cwd=home), env={"TMPDIR": None})
-    assert r is not None and r.startswith(debut), c
+def test_pa1_2_p1_applies_to_the_repo_targeted_by_cd(guard, repo_shm, home, command, start, agent):
+    c = command.replace("@REPO@", str(repo_shm))
+    r = guard(subagent(c, agent_type=agent, cwd=home), env={"TMPDIR": None})
+    assert r is not None and r.startswith(start), c
 
 
-def test_pa1_2_cd_puis_retour_hors_depot_suite_nue_ne_s_applique_plus(garde, depot, scratch):
-    assert garde(sous_agent("cd sous && cd @S@ && pytest -q", cwd=depot)) is None
+def test_pa1_2_cd_then_back_outside_repo_bare_suite_no_longer_applies(guard, repo, scratch):
+    assert guard(subagent("cd subdir && cd @S@ && pytest -q", cwd=repo)) is None
 
 
-def test_pa1_2_cd_puis_retour_hors_depot_l_attente_reste_refusee(garde, depot, scratch):
-    # PA2-2 : l'attente se juge sur le dossier de depart OU celui du `cd`.
-    r = garde(sous_agent("cd sous && cd @S@ && sleep 60", cwd=depot))
-    assert r is not None and r.startswith(DEBUT_ATTENTE)
+def test_pa1_2_cd_then_back_outside_repo_the_wait_stays_refused(guard, repo, scratch):
+    # PA2-2: the wait is judged on the starting folder OR that of the `cd`.
+    r = guard(subagent("cd subdir && cd @S@ && sleep 60", cwd=repo))
+    assert r is not None and r.startswith(START_WAIT)
 
 
-# ---- PA1-3 : le corps de `"$(cat <<'EOF' ... EOF\n)"` n'est pas une commande
+# ---- PA1-3: the body of `"$(cat <<'EOF' ... EOF\n)"` is not a command
 
 
 @pytest.mark.parametrize(
-    "corps",
+    "body",
     [
-        'fix: reconnait "a; sleep 60; b"',
-        'la regle "uv sync && pytest -q"',
-        'cite "x | tail -f log"',
-        'ecran 27"\nsleep 60\npytest -q',
-        "ligne\nsleep 60\nsuite",
+        'fix: recognises "a; sleep 60; b"',
+        'the rule "uv sync && pytest -q"',
+        'quotes "x | tail -f log"',
+        'screen 27"\nsleep 60\npytest -q',
+        "line\nsleep 60\nsuite",
     ],
 )
-def test_pa1_3_corps_de_message_n_est_pas_une_commande(garde, depot, corps):
-    c = f"git commit -m \"$(cat <<'EOF'\n{corps}\nEOF\n)\""
-    assert garde(sous_agent(c, cwd=depot)) is None, c
+def test_pa1_3_message_body_is_not_a_command(guard, repo, body):
+    c = f"git commit -m \"$(cat <<'EOF'\n{body}\nEOF\n)\""
+    assert guard(subagent(c, cwd=repo)) is None, c
 
 
-def test_pa1_3_commande_apres_le_message_reste_analysee(garde, depot):
+def test_pa1_3_command_after_the_message_is_still_analysed(guard, repo):
     c = 'git commit -m "$(cat <<\'EOF\'\nfix "a"\nEOF\n)" && sleep 60'
-    assert garde(sous_agent(c, cwd=depot)).startswith(DEBUT_ATTENTE)
+    assert guard(subagent(c, cwd=repo)).startswith(START_WAIT)
 
 
-# ---- PA1-4 : une chaine vide n'est pas une cible
+# ---- PA1-4: an empty string is not a target
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         'python3 @S@/s.py ""',
-        "python3 @S@/s.py --nom ''",
+        "python3 @S@/s.py --name ''",
         'bash @S@/s.sh ""',
         'rm -rf ""',
     ],
 )
-def test_pa1_4_chaine_vide_pas_une_cible(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+def test_pa1_4_empty_string_is_not_a_target(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None, command
 
 
-def test_pa1_4_chaine_vide_ne_masque_pas_une_vraie_cible(garde, depot):
-    _refus_racine(garde(sous_agent('rm -rf "" .', cwd=depot)), "rm -rf '' .")
-    _refus_racine(garde(sous_agent('python3 @S@/s.py "" .', cwd=depot)), "script '' .")
+def test_pa1_4_empty_string_does_not_mask_a_real_target(guard, repo):
+    _refus_racine(guard(subagent('rm -rf "" .', cwd=repo)), "rm -rf '' .")
+    _refus_racine(guard(subagent('python3 @S@/s.py "" .', cwd=repo)), "script '' .")
 
 
-# ---- PA1-5 : un executable d'un dossier `bin` n'est pas un script de repro
+# ---- PA1-5: an executable from a `bin` folder is not a repro script
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "@S@/v/bin/pip install -e .",
         "@S@/v/bin/ruff check .",
@@ -1324,79 +1322,79 @@ def test_pa1_4_chaine_vide_ne_masque_pas_une_vraie_cible(garde, depot):
         "@S@/rig/bin/wipe.sh .",
     ],
 )
-def test_pa1_5_executable_d_un_dossier_bin_passe(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+def test_pa1_5_executable_of_a_bin_folder_passes(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None, command
 
 
-def test_pa1_5_lien_sortant_venv_et_target_passent(garde, depot, scratch):
+def test_pa1_5_outgoing_link_venv_and_target_pass(guard, repo, scratch):
     (scratch / "venvx" / "bin").mkdir(parents=True)
     (scratch / "targetx" / "debug").mkdir(parents=True)
-    (depot / ".venv").symlink_to(scratch / "venvx")
-    (depot / "target").symlink_to(scratch / "targetx")
+    (repo / ".venv").symlink_to(scratch / "venvx")
+    (repo / "target").symlink_to(scratch / "targetx")
     for c in (".venv/bin/ruff check .", "./target/debug/app .", "target/debug/app $PWD"):
-        assert garde(sous_agent(c, cwd=depot)) is None, c
+        assert guard(subagent(c, cwd=repo)) is None, c
 
 
-def test_pa1_5_script_par_interprete_juge_sur_le_chemin_reel(garde, depot, scratch):
-    (depot / "scratchpad").symlink_to(scratch)
+def test_pa1_5_script_by_interpreter_judged_on_the_real_path(guard, repo, scratch):
+    (repo / "scratchpad").symlink_to(scratch)
     for c in (
         "python3 scratchpad/x.py $PWD",
         "bash scratchpad/s.sh .",
         "python3 ./scratchpad/x.py .",
     ):
-        _refus_racine(garde(sous_agent(c, cwd=depot)), c)
+        _refus_racine(guard(subagent(c, cwd=repo)), c)
 
 
-def test_pa1_5_script_par_interprete_dans_le_depot_reel_passe(garde, depot):
-    (depot / "scratchpad").mkdir()
-    assert garde(sous_agent("python3 scratchpad/x.py $PWD", cwd=depot)) is None
+def test_pa1_5_script_by_interpreter_in_the_real_repo_passes(guard, repo):
+    (repo / "scratchpad").mkdir()
+    assert guard(subagent("python3 scratchpad/x.py $PWD", cwd=repo)) is None
 
 
-def test_pa1_5_script_hors_depot_hors_bin_reste_refuse(garde, depot):
+def test_pa1_5_script_outside_repo_outside_bin_stays_refused(guard, repo):
     for c in ("@S@/rig/wipe.sh .", "python3 @S@/rig/bin/s.py ."):
-        _refus_racine(garde(sous_agent(c, cwd=depot)), c)
+        _refus_racine(guard(subagent(c, cwd=repo)), c)
 
 
-# ---- PA1-6 : `pushd` comme `cd`, `popd` rend la base inconnue
+# ---- PA1-6: `pushd` like `cd`, `popd` makes the base unknown
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "pushd @S@ && rm -rf . ; popd",
         "pushd @S@ >/dev/null && python3 @S@/s.py . ; popd",
     ],
 )
-def test_pa1_6_pushd_hors_depot_rend_le_point_inoffensif(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+def test_pa1_6_pushd_outside_repo_makes_the_dot_harmless(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None, command
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
-        "pushd @DEPOT@ && rm -rf . ; popd",
-        "pushd @DEPOT@; python3 @S@/s.py .; popd",
+        "pushd @REPO@ && rm -rf . ; popd",
+        "pushd @REPO@; python3 @S@/s.py .; popd",
     ],
 )
-def test_pa1_6_pushd_vers_le_depot_refuse(garde, depot_shm, scratch, commande):
-    c = commande.replace("@DEPOT@", str(depot_shm))
-    _refus_racine(garde(sous_agent(c, cwd=scratch), env={"TMPDIR": None}), c)
+def test_pa1_6_pushd_to_the_repo_refused(guard, repo_shm, scratch, command):
+    c = command.replace("@REPO@", str(repo_shm))
+    _refus_racine(guard(subagent(c, cwd=scratch), env={"TMPDIR": None}), c)
 
 
 @pytest.mark.parametrize(
-    "commande",
-    ["pushd; rm -rf .", "pushd @DEPOT@; popd; rm -rf .", "popd; rm -rf ."],
+    "command",
+    ["pushd; rm -rf .", "pushd @REPO@; popd; rm -rf .", "popd; rm -rf ."],
 )
-def test_pa1_6_pile_non_suivie_base_inconnue_passe(garde, depot_shm, commande):
-    c = commande.replace("@DEPOT@", str(depot_shm))
-    assert garde(sous_agent(c, cwd=depot_shm), env={"TMPDIR": None}) is None, c
+def test_pa1_6_untracked_stack_unknown_base_passes(guard, repo_shm, command):
+    c = command.replace("@REPO@", str(repo_shm))
+    assert guard(subagent(c, cwd=repo_shm), env={"TMPDIR": None}) is None, c
 
 
-# ---- PA1-7 : la racine visee par `cd` est ignoree sous le dossier temporaire
+# ---- PA1-7: the root targeted by `cd` is ignored under the temporary folder
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "cd @S@/fixture && python3 @S@/s.py .",
         "cd @S@/fixture && rm -rf .git",
@@ -1404,28 +1402,28 @@ def test_pa1_6_pile_non_suivie_base_inconnue_passe(garde, depot_shm, commande):
         "pushd @S@/fixture && rm -rf . ; popd",
     ],
 )
-def test_pa1_7_banc_jetable_sous_tmp_passe(garde, depot, scratch, tmp_path, commande):
+def test_pa1_7_throwaway_rig_under_tmp_passes(guard, repo, scratch, tmp_path, command):
     _hors_tmp(tmp_path)
     (scratch / "fixture" / ".git").mkdir(parents=True)
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+    assert guard(subagent(command, cwd=repo)) is None, command
 
 
-def test_pa1_7_vrai_depot_sous_tmp_vise_par_cd_passe(garde, depot, scratch, tmp_path):
+def test_pa1_7_real_repo_under_tmp_targeted_by_cd_passes(guard, repo, scratch, tmp_path):
     _hors_tmp(tmp_path)
-    assert garde(sous_agent("cd @D@ && rm -rf .", cwd=scratch)) is None
+    assert guard(subagent("cd @D@ && rm -rf .", cwd=scratch)) is None
 
 
-def test_pa1_7_tmpdir_est_aussi_ignore(garde, depot_shm, scratch):
-    # Le dossier temporaire est `/tmp` ou `$TMPDIR` : un depot sous `$TMPDIR` passe de meme.
-    c = f"cd {depot_shm} && rm -rf ."
-    assert garde(sous_agent(c, cwd=scratch), env={"TMPDIR": "/dev/shm"}) is None
+def test_pa1_7_tmpdir_is_also_ignored(guard, repo_shm, scratch):
+    # The temporary folder is `/tmp` or `$TMPDIR`: a repo under `$TMPDIR` passes likewise.
+    c = f"cd {repo_shm} && rm -rf ."
+    assert guard(subagent(c, cwd=scratch), env={"TMPDIR": "/dev/shm"}) is None
 
 
-# ---- PA1-8 : l'alarme borne l'analyse
+# ---- PA1-8: the alarm bounds the analysis
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         "cd a;" * 64 + "rm -r b;" * 24000,
         "cd a;" * 64 + "/a .;" * 39000,
@@ -1434,20 +1432,20 @@ def test_pa1_7_tmpdir_est_aussi_ignore(garde, depot_shm, scratch):
     ],
     ids=["cd-rm", "cd-script", "points-exclamation", "affectations"],
 )
-def test_pa1_8_entree_lourde_sort_en_0_sans_sortie_sous_6_s(garde, depot, commande):
-    assert len(commande) <= LONGUEUR_MAX
-    debut = time.monotonic()
-    r = garde(sous_agent(commande + " sleep 60", cwd=depot))  # rc 0, stderr vide : dans `garde`
-    duree = time.monotonic() - debut
+def test_pa1_8_heavy_input_exits_0_without_output_under_6_s(guard, repo, command):
+    assert len(command) <= MAX_LENGTH
+    start = time.monotonic()
+    r = guard(subagent(command + " sleep 60", cwd=repo))  # rc 0, empty stderr: in `guard`
+    duration = time.monotonic() - start
     assert r is None
-    assert duree < 6, duree
+    assert duration < 6, duration
 
 
-# ---- variables suivies
+# ---- tracked variables
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         'S=@S@; python3 $S/x.py "$PWD"',
         'S=@S@; python3 ${S}/x.py "$PWD"',
@@ -1460,28 +1458,28 @@ def test_pa1_8_entree_lourde_sort_en_0_sans_sortie_sous_6_s(garde, depot, comman
         "D=$PWD && rm -rf $D",
     ],
 )
-def test_variable_qui_vaut_la_racine_refusee(garde, depot, commande):
-    _refus_racine(garde(sous_agent(commande, cwd=depot)), commande)
+def test_variable_that_equals_the_root_refused(guard, repo, command):
+    _refus_racine(guard(subagent(command, cwd=repo)), command)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
-        "D=@S@/neuf; rm -rf $D",
-        'S=@S@; python3 $S/x.py "$S/neuf"',
-        "R=$HOME/neuf; rm -rf $R",
-        'rm -rf "$VIDE"',
-        "rm -rf $INCONNUE",
+        "D=@S@/fresh; rm -rf $D",
+        'S=@S@; python3 $S/x.py "$S/fresh"',
+        "R=$HOME/fresh; rm -rf $R",
+        'rm -rf "$EMPTY"',
+        "rm -rf $UNKNOWN",
         "D=$PWD; ls $D",
         "D=$PWD; rm $D",
-        "D=sous; rm -rf $D",
+        "D=subdir; rm -rf $D",
     ],
 )
-def test_variable_hors_racine_ne_refuse_pas(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+def test_variable_outside_root_does_not_refuse(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None, command
 
 
-def test_variable_croissance_exponentielle_bornee(garde, depot):
+def test_variable_exponential_growth_bounded(guard, repo):
     c = (
         "A=xxxxxxxxxx; "
         + "".join(
@@ -1490,17 +1488,17 @@ def test_variable_croissance_exponentielle_bornee(garde, depot):
         )
         + "sleep 60"
     )
-    debut = time.monotonic()
-    r = garde(sous_agent(c, cwd=depot))
-    assert time.monotonic() - debut < 6
-    assert r is not None and r.startswith(DEBUT_ATTENTE)
+    start = time.monotonic()
+    r = guard(subagent(c, cwd=repo))
+    assert time.monotonic() - start < 6
+    assert r is not None and r.startswith(START_WAIT)
 
 
-# ---- CALCULE : formes qui valent la racine
+# ---- COMPUTED: forms that are worth the root
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         'rm -rf "$(pwd)"',
         'rm -rf "$(pwd -P)"',
@@ -1515,97 +1513,165 @@ def test_variable_croissance_exponentielle_bornee(garde, depot):
         'python3 @S@/s.py "$(git rev-parse --show-toplevel 2>/dev/null)"',
     ],
 )
-def test_calcule_valant_la_racine_refuse(garde, depot, commande):
-    _refus_racine(garde(sous_agent(commande, cwd=depot)), commande)
+def test_computed_worth_the_root_refused(guard, repo, command):
+    _refus_racine(guard(subagent(command, cwd=repo)), command)
 
 
-def test_calcule_depuis_un_sous_dossier_vise_la_racine_pour_toplevel(garde, depot):
+def test_computed_from_a_subfolder_targets_the_root_for_toplevel(guard, repo):
     c = 'rm -rf "$(git rev-parse --show-toplevel)"'
-    _refus_racine(garde(sous_agent(c, cwd=depot / "sous")), c)
+    _refus_racine(guard(subagent(c, cwd=repo / "subdir")), c)
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
-        'python3 @S@/s.py "$(realpath @S@/neuf)"',
-        'rm -rf "$(realpath @S@/neuf)"',
+        'python3 @S@/s.py "$(realpath @S@/fresh)"',
+        'rm -rf "$(realpath @S@/fresh)"',
     ],
 )
-def test_calcule_d_un_autre_dossier_ne_refuse_pas(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+def test_computed_from_another_folder_does_not_refuse(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None, command
 
 
-# ---- PA2-1 : un argument `a=b` n'est pas une affectation
+# ---- PA2-1: an `a=b` argument is not an assignment
 
 
 @pytest.mark.parametrize(
-    "commande",
+    "command",
     [
         'echo "PWD=$PWD HOME=$HOME"; python3 @S@/s.py "$PWD"',
         'echo "PWD=$PWD"; rm -rf "$PWD"',
-        'R=$PWD; echo "R=$R (racine)"; python3 @S@/s.py "$R"',
+        'R=$PWD; echo "R=$R (root)"; python3 @S@/s.py "$R"',
         "if true; then R=$PWD; fi; rm -rf $R",
         "export R=$PWD; rm -rf $R",
         "declare -r R=$PWD; rm -rf $R",
     ],
 )
-def test_pa2_1_argument_en_a_egal_b_n_efface_pas_le_suivi(garde, depot, commande):
-    r = garde(sous_agent(commande, cwd=depot))
-    assert r is not None and r.startswith(DEBUT_RACINE), commande
+def test_pa2_1_a_equals_b_argument_does_not_erase_the_tracking(guard, repo, command):
+    r = guard(subagent(command, cwd=repo))
+    assert r is not None and r.startswith(START_ROOT), command
 
 
-def test_pa2_1_argument_en_a_egal_b_n_affecte_rien(garde, depot):
-    assert garde(sous_agent('echo D=.; rm -rf "$D"', cwd=depot)) is None
+def test_pa2_1_a_equals_b_argument_assigns_nothing(guard, repo):
+    assert guard(subagent('echo D=.; rm -rf "$D"', cwd=repo)) is None
 
 
-# ---- PA2-2 : attente et mutations jugees sur le depart OU le `cd`
-
-
-@pytest.mark.parametrize(
-    ("commande", "debut"),
-    [
-        ("cd @S@ && until [ -f verdict ]; do sleep 5; done", DEBUT_ATTENTE),
-        ("cd @S@ && tail -f sortie.log", DEBUT_ATTENTE),
-        ("cd @S@ && uv run mutmut run", DEBUT_MUTATION),
-        ("cd @S@ && sleep 40", DEBUT_ATTENTE),
-    ],
-)
-def test_pa2_2_testeur_cd_banc_attente_et_mutation_refusees(garde, depot, scratch, commande, debut):
-    r = garde(sous_agent(commande, "testeur", depot))
-    assert r is not None and r.startswith(debut), commande
-
-
-def test_pa2_2_testeur_cd_banc_suite_nue_passe(garde, depot, scratch):
-    assert garde(sous_agent("cd @S@ && pytest -q", "testeur", depot)) is None
-
-
-# ---- PA2-3 : `-c` ne leve pas le refus de unittest
-
-
-def test_pa2_3_unittest_c_est_une_suite_nue(garde, depot):
-    r = garde(sous_agent("python3 -m unittest -c", cwd=depot))
-    assert r is not None and r.startswith(DEBUT_SUITE)
-
-
-def test_pa2_3_go_test_c_passe(garde, depot):
-    assert garde(sous_agent("go test -c", cwd=depot)) is None
-
-
-# ---- PA2-4 : ~/.local/bin et ~/.cargo/bin sous interpreteur
+# ---- PA2-2: wait and mutations judged on the start OR the `cd`
 
 
 @pytest.mark.parametrize(
-    "commande",
+    ("command", "start"),
     [
-        "python3 ~/.local/bin/outil .",
-        "bash ~/.local/bin/outil .",
-        "python3 ~/.cargo/bin/outil .",
+        ("cd @S@ && until [ -f verdict ]; do sleep 5; done", START_WAIT),
+        ("cd @S@ && tail -f out.log", START_WAIT),
+        ("cd @S@ && uv run mutmut run", START_MUTATION),
+        ("cd @S@ && sleep 40", START_WAIT),
     ],
 )
-def test_pa2_4_interpreteur_sur_bin_utilisateur_passe(garde, depot, commande):
-    assert garde(sous_agent(commande, cwd=depot)) is None, commande
+def test_pa2_2_testeur_cd_rig_wait_and_mutation_refused(guard, repo, scratch, command, start):
+    r = guard(subagent(command, "testeur", repo))
+    assert r is not None and r.startswith(start), command
 
 
-def test_pa2_4_interpreteur_sur_script_tmp_reste_refuse(garde, depot):
-    r = garde(sous_agent("python3 /tmp/x/s.py .", cwd=depot))
-    assert r is not None and r.startswith(DEBUT_RACINE)
+def test_pa2_2_testeur_cd_rig_bare_suite_passes(guard, repo, scratch):
+    assert guard(subagent("cd @S@ && pytest -q", "testeur", repo)) is None
+
+
+# ---- PA2-3: `-c` does not lift the unittest refusal
+
+
+def test_pa2_3_unittest_c_is_a_bare_suite(guard, repo):
+    r = guard(subagent("python3 -m unittest -c", cwd=repo))
+    assert r is not None and r.startswith(START_SUITE)
+
+
+def test_pa2_3_go_test_c_passes(guard, repo):
+    assert guard(subagent("go test -c", cwd=repo)) is None
+
+
+# ---- PA2-4: ~/.local/bin and ~/.cargo/bin under an interpreter
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 ~/.local/bin/tool .",
+        "bash ~/.local/bin/tool .",
+        "python3 ~/.cargo/bin/tool .",
+    ],
+)
+def test_pa2_4_interpreter_on_user_bin_passes(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)) is None, command
+
+
+def test_pa2_4_interpreter_on_tmp_script_stays_refused(guard, repo):
+    r = guard(subagent("python3 /tmp/x/s.py .", cwd=repo))
+    assert r is not None and r.startswith(START_ROOT)
+
+
+# ---------------------------------------------------------------- [D4] modes of atelier-tests.py
+# The guard does not know the modes of atelier-tests.py: a run of it is never a
+# bare suite, whether it spells the mode `complet` (former) or `full` (D3), and
+# whichever option spelling it uses (`--liste`/`--list`, `--depuis`/`--since`).
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 .githooks/atelier-tests.py complet",
+        "python3 .githooks/atelier-tests.py full",
+        "python3 .githooks/atelier-tests.py delta",
+        "python3 .githooks/atelier-tests.py full --suite api",
+        "python3 .githooks/atelier-tests.py complet --suite api",
+        "python3 .githooks/atelier-tests.py delta --liste",
+        "python3 .githooks/atelier-tests.py delta --list",
+        "python3 .githooks/atelier-tests.py delta --depuis HEAD~1",
+        "python3 .githooks/atelier-tests.py delta --since HEAD~1",
+        "python3 .githooks/atelier-tests.py full -- -k foo",
+        "python3 .githooks/atelier-tests.py complet -- -k foo",
+        "python3 .githooks/atelier-tests.py full 2>&1 | tail -5",
+        "uv run python .githooks/atelier-tests.py full",
+        ".githooks/atelier-tests.py full",
+        "python3 .githooks/atelier-tests.py full && echo done",
+        "cd @D@ && python3 .githooks/atelier-tests.py complet",
+    ],
+)
+@pytest.mark.parametrize("agent_type", ["general-purpose", "testeur", "atelier:testeur"])
+def test_d4_atelier_tests_full_and_complet_are_not_a_bare_suite(guard, repo, command, agent_type):
+    assert guard(subagent(command, agent_type, repo)) is None, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "pytest -q; python3 .githooks/atelier-tests.py full",
+        "python3 .githooks/atelier-tests.py full; pytest -q",
+        "python3 .githooks/atelier-tests.py complet && cargo test",
+    ],
+)
+def test_d4_bare_suite_next_to_a_full_run_stays_refused(guard, repo, command):
+    assert guard(subagent(command, cwd=repo)).startswith(START_SUITE), command
+
+
+# ---------------------------------------------------------------- refusal messages (English)
+
+
+def test_suite_refusal_points_to_the_delta_runner(guard, repo):
+    reason = guard(subagent("pytest -q", cwd=repo))
+    assert reason.startswith(START_SUITE)
+    assert "`.githooks/atelier-tests.py delta -- <filter>`" in reason, reason
+
+
+@pytest.mark.parametrize(
+    "command, agent_type",
+    [
+        ("sleep 600", "general-purpose"),
+        ("cargo mutants", "testeur"),
+        ("pytest -q", "general-purpose"),
+        ("rm -rf .", "general-purpose"),
+    ],
+)
+def test_refusal_messages_are_english(guard, repo, command, agent_type):
+    reason = guard(subagent(command, agent_type, repo))
+    assert reason.startswith("Atelier guard: "), reason
+    assert "Garde atelier" not in reason

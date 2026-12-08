@@ -122,7 +122,7 @@ lectures de code une par une, chacune payant le contexte entier.
   de mutation, suite complete hors porte, construction lente) ne s'y lance pas :
   **termine en donnant la commande exacte et le fichier ou elle ecrira son
   verdict** ; l'orchestrateur la lance en arriere-plan et confie le verdict a un
-  agent neuf. Le hook `garde_bash.py` refuse ces boucles.
+  agent neuf. Le hook `bash_guard.py` refuse ces boucles.
 
 **Ce qui n'est PAS une economie** : raccourcir ton rapport final, sauter une
 verification, ou rendre un travail incomplet. Ton rapport fait un centieme du
