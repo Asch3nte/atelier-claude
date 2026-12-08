@@ -11,52 +11,11 @@
 
 ## En cours
 
-- **Code en anglais, et cadrage obligatoire** (2026-12-08, demande de
-  l'utilisateur). **État : lot 1a-1 fait et relu, portes vertes, en PR #16, PAS
-  fusionné ; lot 1a-2 fait et relu, portes vertes, PR #17 empilée sur #16, PAS
-  fusionné, plus bloqué (décision de la personne du 2026-12-08 : option 1) ; lot
-  1b fait et relu, PR #18 empilée sur #17, PAS fusionné ; lot 2 fait et relu
-  (S17, S18), plus bloqué, PR à ouvrir empilée sur #18, PAS fusionné. CI rouge
-  sur #16/#17/#18, corrigée dans les tests et remontée dans la pile : CI
-  relancée, résultat pas encore connu.** Rien du chantier n'est fusionné. Cadrage validé le 2026-12-08 :
-  `~/projets/registres/atelier-claude-cadrage-anglais-scope.md` (le détail y
-  vit ; il deviendra `docs/scoping/english-and-scope.md`). Lots, dans l'ordre,
-  une session chacun :
-  - **Lot 1a — migration du code en anglais**, scindé en deux par
-    l'orchestrateur :
-    - **1a-1 — `tools/` et `hooks/`** (registre
-      `atelier-claude-lot1a1-english-tools.md`) : fait, relu, portes vertes ;
-      branche `lot1a1-english-tools-hooks`, PR #16, **non fusionné** ;
-    - **1a-2 — `templates/` (gabarits), clés du manifeste en anglais (anciennes
-      clés toujours lues), sortie d'`atelier-tests.py` et de la porte en
-      anglais** (registre `atelier-claude-lot1a2-english-templates.md`) : fait,
-      relu, portes vertes ; branche `lot1a2-english-templates`, PR empilée sur
-      #16, **non fusionné** ; C0 de la passe hostile 1 (noms anglais de D2
-      déjà employés par un manifeste ancien) tranché par la personne le
-      2026-12-08 : option 1, noms anglais réservés, renommage à la migration
-      (0 sur 4 manifestes concernés), aucun code à changer ;
-  - **Lot 1b — agents et commandes** (registre
-    `atelier-claude-lot1b-english-prompts.md`) : fait et relu ; branche
-    `lot1b-english-prompts`, PR empilée sur #17 à ouvrir, **non fusionné**.
-    Renommage (`implementer`, `tester`, `hostile-reviewer`, `domain-expert`,
-    `/atelier-batch`, `/atelier-gates`), prompts réécrits en anglais sans
-    déplacer leur sens, règle « code en anglais par défaut », règle « parler à
-    la personne dans sa langue » ;
-  - **Lot 2 — `/atelier-scope`** (registre
-    `atelier-claude-lot2-scope.md`) : fait, relu, branche `lot2-atelier-scope`,
-    PR à ouvrir empilée sur #18, **non fusionné**. Livré :
-    `commands/atelier-scope.md`, `docs/scoping/english-and-scope.md`,
-    déclaration `.atelier/batches/<branche>.md`, vérification de cadrage à
-    `pre-commit` (lue dans l'index, fichiers ordinaires, exemptions
-    fix/refactor/listed avec motif ≥ 10 caractères). Règle de branche principale
-    simplifiée (S17, décision de la personne) : valeur exacte de
-    `tests.main_branch` (défaut `main`), refus explicites si le manifeste est
-    illisible ou non suivi ; correctifs J1–J6 de la passe hostile S17 (S18).
-    **Reste au choix de la personne** : une dernière passe adverse sur S18.
-  - Origine : sound-design-assistant amorcé sans cadrage (ni autres DAW ou
-    sorties audio, ni interface de réglage discutés).
+(rien pour l'instant)
 
-- **Restes du lot 1a-1** (ouverts, laissés par le lot, non fusionné ; registre
+## À faire
+
+- **Restes du lot 1a-1** (ouverts, laissés par le lot, lot fusionné, PR #16 ; registre
   `atelier-claude-lot1a1-english-tools.md`) :
   - `risk-triage.py` : `tests` non objet (`null`, liste) ou zone non objet →
     trace Python, exit 1 (la docstring promet 2) ;
@@ -68,11 +27,11 @@
   - `docs/analyse-economies-tests.md` cite encore les anciens chemins : rapport
     daté, laissé tel quel (à trancher) ;
   - `bash_guard.py` : `tester` ajouté au lot 1b (l'ancien nom `testeur` reste
-    reconnu), non fusionné ;
+    reconnu), lots fusionnés (PR #18, #21) ;
   - alias d'options : forme exacte seulement, pas de `--opt=valeur`
     (préexistant).
 
-- **Restes du lot 1a-2** (ouverts, laissés par le lot, non fusionné ; registre
+- **Restes du lot 1a-2** (ouverts, laissés par le lot, lot fusionné, PR #17 ; registre
   `atelier-claude-lot1a2-english-templates.md`) :
   - préexistants, relevés par l'`implementer` : en forme à plat, un mode égal à
     une clé qui n'est pas un mode exécute la valeur de cette clé comme commande ;
@@ -88,7 +47,7 @@
   - fichiers de cache, journal et verrou de la porte renommés `porte-*` →
     `gate-*` : un projet recopié perd son cache une fois.
 
-- **Restes du lot 1b (anglais)** (ouverts, laissés par le lot, non fusionné ;
+- **Restes du lot 1b (anglais)** (ouverts, laissés par le lot, lot fusionné, PR #18 ;
   registre `atelier-claude-lot1b-english-prompts.md`) :
   - dette K1 : les contrôles du scribe ne reconnaissent que des marqueurs
     français (`fusionn…`, `✅ **fait**`) et `~~` ; à élargir pour les fichiers
@@ -96,7 +55,7 @@
   - `docs/analyse-economies-tests.md` garde les anciens noms (rapport daté) ;
   - les projets déjà amorcés gardent les anciens noms d'agents dans leur
     `CLAUDE.md` tant qu'on ne le recopie pas (`/atelier-init` le propose) ;
-  - le plugin installé suit `main` : après fusion, les autres sessions doivent
+  - le plugin installé suit `main` : lots fusionnés (PR #18, #21), les autres sessions doivent
     employer les nouveaux noms d'agents et de commandes ;
   - C3 préexistant (passe hostile G4) : un tester délégué à un agent
     `general-purpose` (cas réel : plugin non chargé dans la session, 4
@@ -109,7 +68,7 @@
     et skill absents) : les lots de la nuit du 2026-12-08 ont délégué à
     `general-purpose` en lui faisant lire `agents/<nom>.md`.
 
-- **Restes du lot 2 (cadrage)** (ouverts, laissés par le lot, non fusionné ;
+- **Restes du lot 2 (cadrage)** (ouverts, laissés par le lot, lot fusionné, PR #19 ;
   registre `atelier-claude-lot2-scope.md`) :
   - K5 (C5) : `git commit -a` avec déclaration supprimée de l'arbre : le conseil
     `git add` indexe la suppression ;
@@ -124,7 +83,6 @@
   - hors lot : relecture automatique par `domain-expert`, porte de cadrage en
     CI.
 
-## À faire
 
 - **Manifestes : `--durations`** dans la commande de test, pour que les durées
   (R3, livrées par le lot 1a) rendent quelque chose. Ce dépôt est couvert (lot
