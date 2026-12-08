@@ -11,31 +11,26 @@
 
 ## En cours
 
-(rien pour l'instant)
+- **`/atelier-init` : chemin du projet indépendant de la machine** — livré sur
+  la branche `atelier-init-path`, pas encore fusionné (PR à venir). Porte
+  pré-commit PASS (1107 passed), triage niveau 0, pas de relecture. Livré :
+  `commands/atelier-init.md` §1 + `argument-hint` (nom simple → dossier dans le
+  répertoire courant ; chemin → tel quel), README l. 72, banc-garde
+  `tests/templates/test_init_project_root.py`.
+  Registre : `registres/atelier-claude-atelier-init-path.md`.
 
 ## À faire
 
-- **Dépôt public : présentation et protection** (dépôt devenu public, décision de
-  la personne 2026-12-08). **Livré sur la branche `public-readme-license`, pas
-  encore fusionné** (pas de PR) : `README.md` en anglais, `LICENSE` MIT
-  « Copyright (c) 2026 Aschnt », job CI renommé « Portes de qualite » →
-  « Quality gates » dans `.github/workflows/ci.yml` et
-  `templates/github-workflows/ci.yml` (commentaire désormais conditionnel),
-  `LICENSE` ajouté à `tests.ignore`, description de `pyproject.toml` en
-  anglais et version 0.1.0 alignée sur `plugin.json` (décisions de la personne
-  2026-12-08). Reste :
-  - protection de `main` : **elle existe déjà** (vérifié par `gh api` le
-    2026-12-08 : check requis « Portes de qualite », `strict: false`, PR
-    obligatoire avec 0 approbation, `enforce_admins: true`, ni force-push ni
-    suppression). Au moment de la fusion : basculer le check requis sur
-    « Quality gates » (sinon cette PR ne peut pas fusionner, l'ancien nom ne
-    sera plus jamais rapporté) et passer `strict` à `true`. Geste vers
-    l'extérieur, à faire confirmer par la personne ;
-  - `commands/atelier-init.md` : avec un nom de projet, crée `~/projets/<nom>`,
-    chemin propre à la machine de la personne (le README public le documente
-    comme tel) ; le rendre configurable ou prendre le répertoire courant par
-    défaut.
-
+- **`atelier-tests.py` — courses concurrentes et filtre** (constats hors lot
+  `atelier-init-path`, 2026-12-08).
+  1. (C3) Deux `atelier-tests.py delta` concurrents écrivent le même
+     `.git/atelier/tests-delta.log`. Observé : la porte a rendu « ✓ test:delta …
+     TESTS delta: PASS — 1106 passed, 1 failed » (verdict incohérent) pendant
+     qu'un tester faisait tourner sa propre course en arrière-plan. Piste :
+     journal par pid ou verrou par mode.
+  2. (à vérifier) `atelier-tests.py delta -- <fichier>` ne restreint pas la
+     course : > 120 s sur ce dépôt (unité `tests/templates/` entière ?), deux
+     testers ont contourné par pytest direct.
 - **Triage — faux positifs** (justification : moins coûteux). Sur le lot 0, une
   zone de risque touchée par du seul format/lint est montée au niveau 2
   (2 passes adverses opus xhigh), abaissé à 1 par la personne. Piste :

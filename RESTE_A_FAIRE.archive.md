@@ -189,3 +189,7 @@ _(section d'origine : À faire (partie couverte de --durations : ce dépôt))_
   - ~~Origine : sound-design-assistant amorcé sans cadrage (ni autres DAW ou~~
     ~~sorties audio, ni interface de réglage discutés).~~
   ✅ **fait** (2026-12-08) — lots 1a-1 (PR #16), 1a-2 (PR #17, via la branche empilée), 1b (PR #18), 2 (PR #19) ; branche empilée fusionnée dans `main` par la PR #21 (merge c244d02). Restes ouverts des lots : voir « Restes du lot 1a-1 / 1a-2 / 1b / 2 » dans RESTE_A_FAIRE.md.
+
+### À faire — archivé le 2026-12-08
+
+- ~~Dépôt public : présentation et protection (README anglais, LICENSE MIT « Copyright (c) 2026 Aschnt », job CI « Portes de qualite » → « Quality gates » dans `.github/workflows/ci.yml` et `templates/github-workflows/ci.yml`, `LICENSE` dans `tests.ignore`, description `pyproject.toml` en anglais, version 0.1.0 alignée sur `plugin.json`) ; protection de `main` basculée sur le check requis « Quality gates » avec `strict: true`~~ ✅ **fait** (2026-12-08) — PR #24 fusionnée (merge e987530), protection vérifiée par `gh api`. Le sous-point `commands/atelier-init.md` (chemin `~/projets/<nom>`) n'est pas clos : il reste ouvert sous « En cours ».
