@@ -1,7 +1,7 @@
 [project]
 name = "atelier-claude"
-version = "0.0.0"
-description = "Plugin Claude Code : agents, portes de qualité et manifeste de projet"
+version = "0.1.0"
+description = "Claude Code plugin \"the atelier\": specialised agents with disjoint mandates, git-backed quality gates and project bootstrap"
 requires-python = ">=3.10"
 dependencies = []
 

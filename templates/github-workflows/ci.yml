@@ -15,11 +15,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The job keeps its former name: branch protection requires the check by
-  # that name ("Portes de qualite"); renaming it blocks every merge until the
-  # protection is updated.
+  # If branch protection requires this check by name ("Quality gates"),
+  # renaming the job blocks every merge until the protection is updated.
   portes:
-    name: Portes de qualite
+    name: Quality gates
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
