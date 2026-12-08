@@ -31,3 +31,20 @@ def test_manifest_gives_durations(root):
     # D2: the repository's manifest is migrated to the English keys (`full`).
     assert "--durations" in tests["full"]
     assert "--durations" in tests["delta"]
+
+
+def _ci_tracking_step(root, path):
+    txt = (root / path).read_text()
+    i = txt.index("name: Check the tracking fragments")
+    return txt[i:]
+
+
+def test_ci_tracking_step_errors_on_dangling_link_and_passes_the_base_sha(root):
+    for path in ("templates/github-workflows/ci.yml", ".github/workflows/ci.yml"):
+        step = _ci_tracking_step(root, path)
+        assert "[ -L .githooks/atelier-tracking.py ]" in step, path
+        assert "exit 2" in step.split("atelier-tracking.py check")[0], path
+        assert "--branch" not in step, path  # H5: the CI does not judge "merged, unconsolidated"
+        assert "GITHUB_HEAD_REF" not in step, path
+        assert "github.event.pull_request.base.sha" in step, path
+        assert '--base "$BASE_SHA"' in step, path

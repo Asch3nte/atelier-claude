@@ -24,7 +24,7 @@
     "main_branch": "main",
     "units": {},
     "all_if": [],
-    "ignore": ["*.md", "docs/", ".claude/", ".githooks/", ".github/"]
+    "ignore": ["*.md", "docs/", ".claude/", ".githooks/", ".github/", ".gitattributes", ".atelier/"]
   },
   "domain": "docs/DOMAINE.md",
   "invariants": [],

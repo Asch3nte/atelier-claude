@@ -72,6 +72,44 @@ The archive is **append-only**:
   through which PR a delivered piece of work was delivered). Then a targeted
   `grep -n`, never the whole file, and you say that you consulted it.
 
+## Projects with fragments: no archiving PR
+
+In a project equipped with `.githooks/atelier-tracking.py`, the gesture above
+changes hands: **the batch's PR does not touch the archive.** It removes its
+entries from the active file and puts them in its fragment
+`.atelier/batches/<branch>.md`, written so as to be true before **and** after
+the merge. The active tracking is "active file + fragments not consolidated
+yet"; the next batch runs `atelier-tracking.py consolidate`, which archives.
+
+The fragment, section titles fixed in English, content in the file's language:
+
+```
+Scope: docs/scoping/<feature>.md        <- line 1: the declaration, unchanged
+Register: <path of the batch register>
+
+## State
+<delivered by this branch; archived at the start of the next batch>
+
+## Archive
+### <section d'origine> — archive le AAAA-MM-JJ
+- ~~<entree>~~ ✅ **fait** (AAAA-MM-JJ) — <PR>
+
+## Residues
+### Restes du lot <branche> (registre <chemin>)
+- [ ] <what the batch leaves open>
+```
+
+`## Archive` and `## Residues` are optional; a fragment holding only its
+declaration is still valid. `## Archive` is the exact text appended to the
+archive; `## Residues` is inserted as is before the `<!-- atelier:residues -->`
+line of the active file. Residues always go under a heading
+`### Restes du lot <branche> (registre …)`, one `- [ ]` per entry: the heading
+closes the previous entry for check 1 (its `awk` empties its buffer on `^#`),
+and an open entry under it that says "fusionne dans main" is still reported —
+which is the point. A container heading of the active file never says "lot
+fusionne" or "PR #n": when you meet one, remove those words; the merge state
+belongs to entries, not to the heading that groups them.
+
 ## The marker is what counts, not the body of the entry
 
 **This is the most frequent failure mode of this mandate, and it is mechanical,
@@ -99,7 +137,10 @@ Two rules follow:
 ### The two checks before handing back
 
 They cost one command each and catch this fault. Run them on every tracking
-file you touched. **What they print is either an entry you missed, or a
+file you touched, fragments included — on a fragment, without its
+`## Archive` section, whose entries are struck through by design
+(`awk '/^## /{a=($0=="## Archive")} !a' <fragment> > <copie>`, then the check on
+the copy). **What they print is either an entry you missed, or a
 legitimate contradiction — and then you say which and why, in the report.**
 
 Their patterns recognise only the French status markers (`fusionn…`,

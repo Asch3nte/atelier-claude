@@ -2,6 +2,9 @@
 
 > Mis à jour le 2026-12-08
 >
+> Suivi actif = ce fichier + les fragments non consolidés
+> `.atelier/batches/*.md` (sections `## State` / `## Residues`).
+>
 > Convention : ce fichier ne porte **que l'ouvert**. Une entrée terminée,
 > **validée et fusionnée** part dans `RESTE_A_FAIRE.archive.md`, par ajout en
 > fin de fichier (`cat >>`), rayée `~~texte~~ ✅ **fait** (AAAA-MM-JJ)` — et
@@ -11,41 +14,11 @@
 
 ## En cours
 
-- **`/atelier-init` : chemin du projet indépendant de la machine** — livré sur
-  la branche `atelier-init-path`, pas encore fusionné (PR à venir). Porte
-  pré-commit PASS (1107 passed), triage niveau 0, pas de relecture. Livré :
-  `commands/atelier-init.md` §1 + `argument-hint` (nom simple → dossier dans le
-  répertoire courant ; chemin → tel quel), README l. 72, banc-garde
-  `tests/templates/test_init_project_root.py`.
-  Registre : `registres/atelier-claude-atelier-init-path.md`.
-
-- **`bash_guard` : refuser le balayage de mutations à tout sous-agent** —
-  livré sur la branche `guard-mutations-subagents` (empilée sur
-  `atelier-init-path`), pas encore fusionné (PR à venir). Livré : refus pour
-  tout sous-agent (plus seulement `agent_type`) ; liste blanche de lecture jugée
-  sur le premier argument ; normalisation nom de base + `python -m` +
-  `cargo +tc` ; décision « simplifier » de la personne (2026-12-08) ; 3 passes
-  adverses (budget de 2 dépassé avec accord) ; porte verte. Restes : voir
-  « Restes du lot guard-mutations-subagents ».
-  Registre : `registres/atelier-claude-guard-mutations-subagents.md`.
-
-- **Triage — faux positifs et PA1-4** — livré sur la branche
-  `triage-false-positives` (empilée sur `guard-mutations-subagents`), pas encore
-  fusionné (PR à venir). Livré : signal `memory` limité à Rust/C/C++/Go/C#/Swift ;
-  zones allumées par tout changement (lignes retirées, non-code, supprimé, non
-  suivi, mode) = PA1-4 corrigé ; diff lu par `split("\n")`, ligne commentaire
-  écartée seulement si tous ses fragments le sont ; niveau 1 décidé par la
-  personne ; portes vertes. Détection du « format seul » abandonnée (décision de
-  la personne, 2026-12-08, après recherche : trois règles textuelles → trois C3
-  consécutifs ; exemption AST Python sans gain mesuré sur le lot 0) : voir
-  « Triage — faux positif « format seul » ». Restes : voir « Restes du lot
-  triage-false-positives ».
-  Registre : `registres/atelier-claude-triage-false-positives.md`.
+Rien en cours hors de l'audit du workflow (voir ci-dessous).
 
 ## Audit du workflow
 
-Cadrage validé le 2026-12-08 : `docs/scoping/workflow-audit.md` (branche de
-cadrage `audit-workflow`, non encore fusionnée). Lots dans l'ordre
+Cadrage validé le 2026-12-08 et fusionné (PR #29) : `docs/scoping/workflow-audit.md`. Lots dans l'ordre
 A → B1 → B2 → E → C → D → F, chacun sur sa branche depuis `main`, une session
 par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
 
@@ -55,6 +28,9 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
   les fragments, amendement conditionnel de `~/.claude/CLAUDE.md`). Corrige
   aussi le faux positif du contrôle 1 du scribe sur les en-têtes « Restes du
   lot … » (marqueur de fusion dans un en-tête de restes).
+  **État** : livré sur la branche `tracking-fragments`, pas encore fusionné (PR
+  à venir). Registre : `registres/atelier-claude-tracking-fragments.md` ; restes
+  du lot : fragment `.atelier/batches/tracking-fragments.md`.
 - [ ] **Lot B1 — `atelier-tests.py`** : option `--only <chemin>...`, journal par
   pid, `tests.units` en liste. Couvre l'entrée « `atelier-tests.py` — courses
   concurrentes et filtre » (section « À faire »).
@@ -77,6 +53,22 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
 
 ## À faire
 
+<!-- atelier:residues -->
+
+- **Blocages d'orchestration — remèdes mécaniques** (proposés, à confirmer par
+  la personne ; incident du 2026-12-08, registre
+  `registres/atelier-claude-tracking-fragments.md`). Un tester a lancé le delta
+  en arrière-plan (contre la règle) ; le code a changé pendant la course
+  (verdict périmé) ; l'orchestrateur a attendu par `while pgrep -f … ; do sleep`
+  dont le motif se reconnaissait lui-même (attente infinie, blocage récurrent).
+  - B1 : verrou par mode + file d'attente dans `atelier-tests.py` ;
+  - D : `bash_guard` refuse `run_in_background` d'une suite aux sous-agents ;
+  - C : l'orchestrateur n'attend que des tâches suivies par le harnais ; garde
+    contre `pgrep -f` + boucle `sleep` ;
+  - observation : l'outil Bash bascule en arrière-plan les commandes > 180 s ;
+    le delta de `tests/templates/` (≈ 4 min) y passe, même avec « premier
+    plan » → cause à traiter par B2 (durée du delta).
+
 - **`atelier-tests.py` — courses concurrentes et filtre** (constats hors lot
   `atelier-init-path`, 2026-12-08).
   1. (C3) Deux `atelier-tests.py delta` concurrents écrivent le même
@@ -98,8 +90,7 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
   au calibrage : sur le lot 1a, le niveau 2 prédit était juste (la passe
   adverse 1 a trouvé un C0).
 
-- **Restes du lot triage-false-positives** (ouverts, laissés par le lot, non
-  fusionné ; registre `registres/atelier-claude-triage-false-positives.md`) :
+- **Restes du lot triage-false-positives** (ouverts, laissés par le lot ; registre `registres/atelier-claude-triage-false-positives.md`) :
   - `mod tests {` seul changé dans un `.rs` de zone allume la zone (faux
     positif) ;
   - fichiers non suivis et `production_lines` découpent encore par
@@ -142,7 +133,7 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
   « Portes de qualite » doit basculer le check requis en même temps, sinon ses
   fusions se bloquent.
 
-- **Restes du lot 1a-1** (ouverts, laissés par le lot, lot fusionné, PR #16 ; registre
+- **Restes du lot 1a-1** (ouverts, laissés par le lot ; registre
   `atelier-claude-lot1a1-english-tools.md`) :
   - `risk-triage.py` : `tests` non objet (`null`, liste) ou zone non objet →
     trace Python, exit 1 (la docstring promet 2) ;
@@ -158,7 +149,7 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
   - alias d'options : forme exacte seulement, pas de `--opt=valeur`
     (préexistant).
 
-- **Restes du lot 1a-2** (ouverts, laissés par le lot, lot fusionné, PR #17 ; registre
+- **Restes du lot 1a-2** (ouverts, laissés par le lot ; registre
   `atelier-claude-lot1a2-english-templates.md`) :
   - préexistants, relevés par l'`implementer` : en forme à plat, un mode égal à
     une clé qui n'est pas un mode exécute la valeur de cette clé comme commande ;
@@ -171,10 +162,10 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
   - fichiers de cache, journal et verrou de la porte renommés `porte-*` →
     `gate-*` : un projet recopié perd son cache une fois.
 
-- **Restes du lot 1b (anglais)** (ouverts, laissés par le lot, lot fusionné, PR #18 ;
+- **Restes du lot 1b (anglais)** (ouverts, laissés par le lot ;
   registre `atelier-claude-lot1b-english-prompts.md`) :
   - dette K1 : les contrôles du scribe ne reconnaissent que des marqueurs
-    français (`fusionn…`, `✅ **fait**`) et `~~` ; à élargir pour les fichiers
+    français (radical « fusionn… », marqueur « fait » en gras avec coche) et le barré (deux tildes) ; à élargir pour les fichiers
     de suivi dans une autre langue ;
   - `docs/analyse-economies-tests.md` garde les anciens noms (rapport daté) ;
   - encore en français (le README le dit) : gabarits recopiés dans les projets
@@ -188,7 +179,7 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
     et skill absents) : les lots de la nuit du 2026-12-08 ont délégué à
     `general-purpose` en lui faisant lire `agents/<nom>.md`.
 
-- **Restes du lot 2 (cadrage)** (ouverts, laissés par le lot, lot fusionné, PR #19 ;
+- **Restes du lot 2 (cadrage)** (ouverts, laissés par le lot ;
   registre `atelier-claude-lot2-scope.md`) :
   - K5 (C5) : `git commit -a` avec déclaration supprimée de l'arbre : le conseil
     `git add` indexe la suppression ;
@@ -246,8 +237,7 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
   n'attend plus rien. Levier R7 décrit ci-dessous.
 
 - **Restes du lot Garde** (ouverts, laissés par le lot ; registre
-  `~/projets/registres/atelier-claude-lot2-garde.md`). Lot fusionné
-  (PR #11, merge 2d200f4, 2026-11-06).
+  `~/projets/registres/atelier-claude-lot2-garde.md`).
   - **PA2-5 (C3)** : refus à tort du suivi hors travail ordinaire (nom déjà
     affecté à la racine puis réaffecté : `d=.; for d in build dist; ...`,
     `unset`, `+=`, `bash -c`).
@@ -280,7 +270,7 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
   - nom de mode contenant `/` → dans le nom du journal ;
   - message d'exception commençant par un saut de ligne → détail `ValueError:`
     seul.
-- **Restes du lot Faux verts** (lot fusionné, PR #12 ; ouverts, laissés par le lot ; registre
+- **Restes du lot Faux verts** (ouverts, laissés par le lot ; registre
   `~/projets/registres/atelier-claude-lot3-faux-verts.md`) :
   - résidu accepté par la personne (2026-11-07) : PA1-1 (SIGINT absorbé par
     bash pendant un `$(...)` du démarrage de `atelier-gate.sh`, 73/27 947 sous
@@ -307,13 +297,13 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
     peut-être illisible après retrait de la copie ;
   - dette : bancs de signaux par copie dépendants des ancres du gabarit ; pas
     de passe de mutation complète.
-- **Restes du lot Finitions** (lot fusionné, PR #13 ; ouverts, laissés par le lot ; registre
+- **Restes du lot Finitions** (ouverts, laissés par le lot ; registre
   `~/projets/registres/atelier-claude-lot4-finitions.md`) :
   - `pre-push` : le hook se bloque sur `read` si un lanceur manuel garde ouvert
     un tube sur l'entrée standard (git, lui, la ferme) ; non mesuré ;
   - les projets déjà amorcés gardent l'ancien hook et l'ancien gabarit CI tant
     qu'on ne les recopie pas ;
-  - contrôle 1 du scribe : « non fusionné dans `main` » crie à tort, le motif
+  - contrôle 1 du scribe : la négation de « fusionné » suivie de `main` crie à tort, le motif
     ne connaît pas la négation ;
   - contrôle 2 : bloc marqué `sh` mais `$'\t'` est un bashisme ; aucun mutant
     fin joué dessus ;

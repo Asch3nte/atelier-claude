@@ -35,6 +35,49 @@ Chaque fait porte l'un de ces trois statuts, jamais mélangés :
   septembre d'onkyo-console avaient disparu, ce qui limite toute mesure de coût
   rétrospective.
 
+## Suivi par fragments (lot A de l'audit du workflow)
+
+Hypothèses de conception de `templates/atelier-tracking.py` et du contrôle de
+fragments de la porte, **toutes Supposées** tant qu'aucune mesure ne les établit :
+
+- **« Fusionné » = le chemin du fragment existe dans l'arbre de la branche
+  principale** (`git cat-file -e <main>:.atelier/batches/<nom>.md`). Supposé :
+  résiste au squash et au rebase, puisqu'il ne dépend pas de l'ascendance.
+- **`merge=union` sur `RESTE_A_FAIRE.archive.md` concatène les ajouts de deux
+  lots concurrents** au lieu d'un conflit. Documenté (gitattributes(5)), non
+  mesuré ici ; d'où le repère `<!-- atelier-fragment: <nom> <blob> <date> -->`
+  et le refus des doublons par `check`. Ouvert : l'interface GitHub (merge,
+  « Update branch ») applique-t-elle les pilotes de fusion de `.gitattributes` ?
+- **Une branche qui reprend le nom d'un lot fusionné** hérite de son fragment
+  (même blob) : faille préexistante du contrôle de cadrage, Supposée ; la porte
+  la refuse au 1er commit.
+- **La branche principale locale est à jour** quand le lot démarre : le
+  « fusionné » se lit sur `refs/heads/<main>` (à défaut `origin/<main>`) ; une
+  branche locale en retard laisse passer des fragments fusionnés depuis. Supposé.
+- **La CI ne contrôle pas « fusionné non consolidé »** : sur le commit de fusion
+  d'une PR, tout fragment fusionné après le départ de la branche serait signalé
+  alors que la branche ne l'a jamais porté (reproduit sur dépôt jetable, passe
+  adverse 1). Seule la porte locale l'impose (1er commit du lot) ; `--no-verify`
+  se voit en revue ; l'effet d'un oubli : le lot suivant consolide. La CI
+  vérifie l'archive (ajout seul, octets des blobs commités, doublons) contre la
+  base réelle de la PR (`--base <sha de base de l'évènement>`, récupéré par fetch).
+- **Limite connue : un doublon ou une réécriture arrivés sur main même** (fusion
+  locale, ou fusion GitHub sur une CI de PR périmée) ne sont vus par aucun
+  contrôle : sur main la base de `check` est HEAD. Accepté ; seule une CI de PR
+  rejouée avant la fusion les arrête.
+- **Un fragment fusionné dont la copie diffère de main** est consolidé d'après
+  la version de main et la copie est SUPPRIMÉE : lien, ou fichier dont le
+  contenu est commité dans HEAD (récupérable par git). Une copie qui diffère
+  aussi de HEAD (édition non commitée) est refusée (exit 2, rien d'écrit) :
+  « commit or restore it ». Seul un contrôle de nom refuse : un caractère de
+  contrôle (Cc) ; un nom avec espace insécable, Cf ou U+2028 est consolidable
+  (le repère admet tout sauf un saut de ligne). Les « restes déjà présents »
+  d'une relance se reconnaissent par lignes entières identiques, jamais par
+  sous-chaîne ; les commandes imprimées par l'outil et la porte valent depuis
+  un sous-dossier (préfixe `cd <racine> &&`). Un
+  octet non UTF-8 dans l'archive ou le fichier actif ne bloque rien (lu en
+  `surrogateescape`, réécrit à l'identique).
+
 ## Pièges connus
 
 - **Deux clones divergents** (constaté 2026-11-04) : le plugin installé portait

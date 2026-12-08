@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from gate_helpers import GATE, fixed_log_dir
 
-DURATION = r"\(\d+\.\ds"
+DURATION = r"\(\d+(?:\.\d)?s"
 GREEN = re.compile(r"^✓ (?P<key>\S+) \((?P<duration>\d+\.\d)s\)$")
 RED = re.compile(
     r"^✗ (?P<key>\S+) \((?P<duration>\d+\.\d)s, code (?P<code>\d+)\) — (?P<diag>.*) — log: (?P<log>\S.*)$"

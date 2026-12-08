@@ -45,7 +45,8 @@ The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`.
 - **Already-bootstrapped projects, scripts and names**: their copies of the
   templates predate the English versions. Propose, target by target, to copy
   again from `templates/` the gates and hooks (`atelier-gate.sh`,
-  `atelier-tests.py`, `githooks/pre-commit`, `githooks/pre-push`) and the CI
+  `atelier-tests.py`, `atelier-tracking.py`, `githooks/pre-commit`,
+  `githooks/pre-push`) and the CI
   (`github-workflows/ci.yml`) — destinations in the step 3 table. And say that
   agents and commands have new names: `implementeur` → `implementer`,
   `testeur` → `tester`, `relecteur-hostile` → `hostile-reviewer`,
@@ -57,6 +58,10 @@ The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`.
   the main one requires `.atelier/batches/<branch>.md` (a validated scope or a
   declared exemption, see `/atelier-scope`). Until the template is copied
   again, the project is not covered.
+  Copying `atelier-tracking.py` equips the project with **fragments**: add the
+  `.gitattributes` line and the `<!-- atelier:residues -->` line of step 3 to
+  its tracking file, and run `consolidate` at the start of the next batch — the
+  gate then refuses that batch's first commit while a merged fragment remains.
 
 `git init` if the folder is not a repository yet.
 
@@ -132,6 +137,7 @@ From `${CLAUDE_PLUGIN_ROOT}/templates/`:
 | `project.json` | `.claude/project.json` (filled in at step 2) |
 | `atelier-gate.sh` | `.githooks/atelier-gate.sh` (executable) |
 | `atelier-tests.py` | `.githooks/atelier-tests.py` (executable) |
+| `atelier-tracking.py` | `.githooks/atelier-tracking.py` (executable) |
 | `githooks/pre-commit` | `.githooks/pre-commit` (executable) |
 | `githooks/pre-push` | `.githooks/pre-push` (executable) |
 | `github-workflows/ci.yml` | `.github/workflows/ci.yml` |
@@ -140,6 +146,13 @@ From `${CLAUDE_PLUGIN_ROOT}/templates/`:
 
 Replace `PROJECT_NAME` (manifest), `NOM_DU_PROJET` and `AAAA-MM-JJ` with the
 real values.
+
+Add the line `RESTE_A_FAIRE.archive.md merge=union` to `.gitattributes`
+(create it if absent, keep what it holds): two batches merged one after the
+other each append their block to the archive, and the union keeps both instead
+of a conflict. The `<!-- atelier:residues -->` line of the `RESTE_A_FAIRE.md`
+template stays: `atelier-tracking.py consolidate` inserts the residues of the
+merged batches just before it, and refuses without it.
 
 Then `git config core.hooksPath .githooks` — the gates are thus versioned with
 the repository, unlike `.git/hooks`, which nobody gets on clone.
