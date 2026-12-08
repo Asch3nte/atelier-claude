@@ -1,8 +1,8 @@
 name: CI
 
-# La CI execute les portes deterministes du manifeste.
-# Les relectures — normale, hostile, securite — se font dans Claude Code
-# via /atelier-chantier : elles demandent un jugement, pas un exit code.
+# CI runs the manifest's deterministic gates.
+# The reviews — normal, hostile, security — happen in Claude Code
+# via /atelier-batch: they need judgement, not an exit code.
 
 on:
   push:
@@ -15,6 +15,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The job keeps its former name: branch protection requires the check by
+  # that name ("Portes de qualite"); renaming it blocks every merge until the
+  # protection is updated.
   portes:
     name: Portes de qualite
     runs-on: ubuntu-latest
@@ -22,11 +25,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Lire le manifeste
+      - name: Read the manifest
         id: m
         run: |
           if [ ! -f .claude/project.json ]; then
-            echo "::error::.claude/project.json absent — projet non amorce (/atelier-init)."
+            echo "::error::.claude/project.json missing — project not bootstrapped (/atelier-init)."
             exit 1
           fi
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
@@ -38,11 +41,11 @@ jobs:
           print('node='   + has('node', 'npm', 'typescript', 'javascript', 'tauri'))
           print('python=' + has('python', 'py'))
           print('tauri='  + has('tauri'))
-          cmds = m.get('commandes') or m.get('commands') or {}
+          cmds = m.get('commands') or m.get('commandes') or {}
           print('install=' + ('true' if 'install' in cmds else 'false'))
           PY
 
-      - name: Dependances systeme Tauri
+      - name: Tauri system dependencies
         if: steps.m.outputs.tauri == 'true'
         run: |
           sudo apt-get update
@@ -70,14 +73,14 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         if: steps.m.outputs.python == 'true'
         with:
-          # Sans cache uv, l'etape finale de l'action echoue (mesure : lu dans
-          # src/save-cache.ts de setup-uv, non joue sur un runner) ; le cache
-          # n'apporte rien ici.
+          # Without the uv cache, the action's final step fails (measured: read in
+          # setup-uv's src/save-cache.ts, not played on a runner); the cache
+          # brings nothing here.
           enable-cache: false
 
-      - name: Installer les dependances
+      - name: Install the dependencies
         if: steps.m.outputs.install == 'true'
         run: ./.githooks/atelier-gate.sh installation
 
-      - name: Executer la porte CI
+      - name: Run the CI gate
         run: ./.githooks/atelier-gate.sh ci

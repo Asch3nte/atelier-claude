@@ -3,7 +3,7 @@
 Ce document porte la connaissance métier du projet : ce qu'il faut savoir pour
 prendre une décision de conception correcte, et **pourquoi**.
 
-C'est la matière de l'agent `expert-domaine`. La convention complète et les
+C'est la matière de l'agent `domain-expert`. La convention complète et les
 mesures de coût vivent dans `skills/atelier/SKILL.md` ; ce document ne les
 recopie pas.
 
@@ -19,7 +19,7 @@ Chaque fait porte l'un de ces trois statuts, jamais mélangés :
 
 | Invariant | Statut | Origine |
 |---|---|---|
-| Les scripts de `modeles/`, `hooks/` et `tools/` n'utilisent que la bibliothèque standard | Documenté | Ils sont copiés dans des projets (Rust, Node, Flutter…) qui n'ont ni Python de projet ni dépendances : un `import` tiers casse les portes de tous les projets |
+| Les scripts de `templates/`, `hooks/` et `tools/` n'utilisent que la bibliothèque standard | Documenté | Ils sont copiés dans des projets (Rust, Node, Flutter…) qui n'ont ni Python de projet ni dépendances : un `import` tiers casse les portes de tous les projets |
 | Un manifeste existant reste valide | Documenté | Chaque projet (onkyo-console, top-top-vengeance, vege-garden-manager, sophia…) porte une copie figée des scripts et un manifeste ; une rupture de format les casse tous à la copie suivante |
 | Une porte qui référence une commande absente échoue (exit 2) | Documenté | Une porte qui passe en silence est pire qu'une porte absente : elle donne une fausse assurance |
 | Un hook ne plante jamais de façon bloquante | Mesuré (2026-11-04, relecture PR #4 : 8 entrées malformées) | Un hook PreToolUse qui plante ou refuse à tort bloque le travail de tous les agents de toutes les sessions |

@@ -18,8 +18,8 @@ N0 = "level 0 — the gates only — adversarial passes: 0"
 
 
 @pytest.fixture
-def triage(racine):
-    script = racine / "tools" / "risk-triage.py"
+def triage(root):
+    script = root / "tools" / "risk-triage.py"
 
     def _triage(cwd, *args):
         return subprocess.run(
@@ -34,9 +34,9 @@ def triage(racine):
 
 
 @pytest.fixture
-def project(depot):
+def project(repo):
     def _project(manifest=None):
-        return depot({"src/a.rs": "fn a() {}\n", "LISEZMOI": "x\n"}, manifeste=manifest)
+        return repo({"src/a.rs": "fn a() {}\n", "README": "x\n"}, manifest=manifest)
 
     return _project
 
@@ -50,9 +50,9 @@ def test_nothing_added(triage, project):
     assert lines(triage(project(), "--base", "HEAD")) == [N0]
 
 
-def test_level_2_concurrency(triage, project, ecrit):
+def test_level_2_concurrency(triage, project, write):
     d = project()
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet m = Mutex::new(0);\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet m = Mutex::new(0);\n"})
     assert lines(triage(d, "--base", "HEAD")) == [
         "level 2 — normal review, then adversarial — adversarial passes: 2",
         "  [2] concurrency (1)",
@@ -60,9 +60,9 @@ def test_level_2_concurrency(triage, project, ecrit):
     ]
 
 
-def test_aggravating_budget_3(triage, project, ecrit):
+def test_aggravating_budget_3(triage, project, write):
     d = project()
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet m = Mutex::new(0);\nlet s = TcpStream::connect(x);\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet m = Mutex::new(0);\nlet s = TcpStream::connect(x);\n"})
     output = lines(triage(d, "--base", "HEAD"))
     assert output[0] == "level 2 — normal review, then adversarial — adversarial passes: 3"
     # Sort: level descending, then name.
@@ -72,9 +72,9 @@ def test_aggravating_budget_3(triage, project, ecrit):
     ]
 
 
-def test_level_1(triage, project, ecrit):
+def test_level_1(triage, project, write):
     d = project()
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet v = x.unwrap();\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet v = x.unwrap();\n"})
     assert lines(triage(d, "--base", "HEAD")) == [
         "level 1 — normal review — adversarial passes: 0",
         "  [1] panic (1)",
@@ -93,15 +93,15 @@ def test_level_1(triage, project, ecrit):
         {"src/a.rs": "fn a() {}\n#[cfg(test)]\nmod tests {\n  Mutex\n}\n"},
     ],
 )
-def test_ignored(triage, project, ecrit, files):
+def test_ignored(triage, project, write, files):
     d = project()
-    ecrit(d, files)
+    write(d, files)
     assert lines(triage(d, "--base", "HEAD")) == [N0]
 
 
-def test_untracked_file_numbered_from_1(triage, project, ecrit):
+def test_untracked_file_numbered_from_1(triage, project, write):
     d = project()
-    ecrit(d, {"src/new.py": "x = 1\nexcept Exception:\n"})
+    write(d, {"src/new.py": "x = 1\nexcept Exception:\n"})
     assert "      src/new.py:2  except Exception" in lines(triage(d, "--base", "HEAD"))
 
 
@@ -111,9 +111,9 @@ def test_deleted_file(triage, project, git):
     assert lines(triage(d, "--base", "HEAD")) == [N0]
 
 
-def test_three_occurrences_except_all(triage, project, ecrit):
+def test_three_occurrences_except_all(triage, project, write):
     d = project()
-    ecrit(d, {"src/a.rs": "fn a() {}\n" + "x.unwrap();\n" * 5})
+    write(d, {"src/a.rs": "fn a() {}\n" + "x.unwrap();\n" * 5})
     short = lines(triage(d, "--base", "HEAD"))
     assert "  [1] panic (5)" in short
     assert sum(1 for s in short if s.startswith("      src/a.rs:")) == 3
@@ -121,7 +121,7 @@ def test_three_occurrences_except_all(triage, project, ecrit):
     assert sum(1 for s in everything if s.startswith("      src/a.rs:")) == 5
 
 
-def test_manifest_risk_zone(triage, project, ecrit):
+def test_manifest_risk_zone(triage, project, write):
     m = {
         "zones_de_risque": [
             {"chemins": ["src/*"], "signaux": ["invariant"], "raison": "because"},
@@ -130,7 +130,7 @@ def test_manifest_risk_zone(triage, project, ecrit):
         ]
     }
     d = project(manifest=m)
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
     assert lines(triage(d, "--base", "HEAD")) == [
         "level 2 — normal review, then adversarial — adversarial passes: 2",
         "  [2] invariant (1)",
@@ -140,22 +140,22 @@ def test_manifest_risk_zone(triage, project, ecrit):
     ]
 
 
-def test_zone_without_production_line(triage, project, ecrit):
+def test_zone_without_production_line(triage, project, write):
     d = project(manifest={"zones_de_risque": [{"chemins": ["src/*"], "signaux": ["invariant"]}]})
-    ecrit(d, {"src/a.rs": "fn a() {}\n// comment\n"})
+    write(d, {"src/a.rs": "fn a() {}\n// comment\n"})
     assert lines(triage(d, "--base", "HEAD")) == [N0]
 
 
-def test_zone_invariant_and_time_budget_3(triage, project, ecrit):
+def test_zone_invariant_and_time_budget_3(triage, project, write):
     d = project(manifest={"zones_de_risque": [{"chemins": ["src/*"], "signaux": ["invariant"]}]})
-    ecrit(d, {"src/a.rs": "fn a() {}\nsleep(1);\n"})
+    write(d, {"src/a.rs": "fn a() {}\nsleep(1);\n"})
     assert lines(triage(d, "--base", "HEAD"))[0].endswith("adversarial passes: 3")
 
 
-def test_default_base_origin_manifest_branch(triage, project, ecrit, git):
+def test_default_base_origin_manifest_branch(triage, project, write, git):
     d = project(manifest={"tests": {"branche_principale": "trunk"}})
     git(d, "update-ref", "refs/remotes/origin/trunk", "HEAD")
-    ecrit(d, {"src/a.rs": "fn a() {}\nx.unwrap();\n"})
+    write(d, {"src/a.rs": "fn a() {}\nx.unwrap();\n"})
     assert lines(triage(d))[0] == "level 1 — normal review — adversarial passes: 0"
 
 
@@ -176,11 +176,11 @@ def test_unknown_base_exit_2(triage, project):
 
 
 @pytest.fixture
-def project_committed_zone(project, ecrit, git):
+def project_committed_zone(project, write, git):
     """Repo whose 2nd commit touches a level 2 zone (Mutex)."""
     d = project()
     git(d, "checkout", "-q", "-b", "lot")  # `main` stays the starting point of the lot
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet m = Mutex::new(0);\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet m = Mutex::new(0);\n"})
     git(d, "add", "-A")
     git(d, "commit", "-q", "-m", "zone")
     return d
@@ -264,13 +264,13 @@ def zone_hit(r, name):
 @pytest.mark.parametrize("quote_path", ["true", "false"])
 @pytest.mark.parametrize("state", ["tracked", "new", "indexed"])
 @pytest.mark.parametrize("name", NAMES)
-def test_name_in_a_zone_counts_at_level_2(triage, depot, ecrit, git, name, state, quote_path):
+def test_name_in_a_zone_counts_at_level_2(triage, repo, write, git, name, state, quote_path):
     f = {"src/a.py": "a = 1\n"}
     if state == "tracked":
         f[name] = "x = 1\n"
-    d = depot(f, manifeste=ZONE)
+    d = repo(f, manifest=ZONE)
     git(d, "config", "core.quotePath", quote_path)
-    ecrit(d, {name: "x = 1\ny = 2\n"})
+    write(d, {name: "x = 1\ny = 2\n"})
     if state == "indexed":
         git(d, "add", "-A")
     zone_hit(triage(d, "--base", "HEAD"), name)
@@ -278,9 +278,9 @@ def test_name_in_a_zone_counts_at_level_2(triage, depot, ecrit, git, name, state
 
 @pytest.mark.parametrize("state", ["tracked", "new"])
 @pytest.mark.parametrize("name", ["src/latin.py", NON_UTF8], ids=["ascii-name", "non-utf8-name"])
-def test_non_utf8_content_counts_and_keeps_its_lines(triage, depot, ecrit, git, name, state):
-    d = depot({name: "x = 1\n"} if state == "tracked" else {"src/a.py": "a\n"})
-    ecrit(d, {name: b"x = 1\nm = Mutex() # \xff\n"})
+def test_non_utf8_content_counts_and_keeps_its_lines(triage, repo, write, git, name, state):
+    d = repo({name: "x = 1\n"} if state == "tracked" else {"src/a.py": "a\n"})
+    write(d, {name: b"x = 1\nm = Mutex() # \xff\n"})
     r = triage(d, "--base", "HEAD")
     assert lines(r)[0] == N2
     assert f"      {shown(name)}:2  Mutex" in r.stdout, r.stdout
@@ -295,8 +295,8 @@ def test_non_utf8_content_counts_and_keeps_its_lines(triage, depot, ecrit, git, 
         pytest.param("src/a.py", "src/b.py", id="ascii"),
     ],
 )
-def test_pure_rename_counts(triage, depot, git, origin, target, state):
-    d = depot({origin: "x = 1\ny = 2\nz = 3\n"}, manifeste=ZONE)
+def test_pure_rename_counts(triage, repo, git, origin, target, state):
+    d = repo({origin: "x = 1\ny = 2\nz = 3\n"}, manifest=ZONE)
     base = git(d, "rev-parse", "HEAD")
     (d / target).parent.mkdir(exist_ok=True)
     git(d, "mv", origin, target)
@@ -305,57 +305,57 @@ def test_pure_rename_counts(triage, depot, git, origin, target, state):
     zone_hit(triage(d, "--base", base), target)
 
 
-def test_pattern_shaped_name_does_not_pick_up_its_neighbours(triage, depot, ecrit):
+def test_pattern_shaped_name_does_not_pick_up_its_neighbours(triage, repo, write):
     # Read as a pattern, `src/[ab].py` would also take the lines of `src/a.py`.
-    d = depot({"src/[ab].py": "x = 1\n", "src/a.py": "a = 1\n"})
-    ecrit(d, {"src/[ab].py": "x = 1\ny = 2\n", "src/a.py": "a = 1\nm = Mutex()\n"})
+    d = repo({"src/[ab].py": "x = 1\n", "src/a.py": "a = 1\n"})
+    write(d, {"src/[ab].py": "x = 1\ny = 2\n", "src/a.py": "a = 1\nm = Mutex()\n"})
     r = triage(d, "--base", "HEAD")
     assert "  [2] concurrency (1)" in r.stdout, r.stdout
     assert "      src/a.py:2  Mutex" in r.stdout, r.stdout
 
 
-def test_deletion_does_not_count(triage, depot, git):
-    d = depot({"src/é.py": "x = 1\n"}, manifeste=ZONE)
+def test_deletion_does_not_count(triage, repo, git):
+    d = repo({"src/é.py": "x = 1\n"}, manifest=ZONE)
     git(d, "rm", "-q", "src/é.py")
     assert lines(triage(d, "--base", "HEAD")) == [N0]
 
 
-def test_removed_lines_alone_do_not_count(triage, depot, ecrit):
-    d = depot({"src/é.py": "x = 1\ny = 2\n"}, manifeste=ZONE)
-    ecrit(d, {"src/é.py": "x = 1\n"})
+def test_removed_lines_alone_do_not_count(triage, repo, write):
+    d = repo({"src/é.py": "x = 1\ny = 2\n"}, manifest=ZONE)
+    write(d, {"src/é.py": "x = 1\n"})
     assert lines(triage(d, "--base", "HEAD")) == [N0]
 
 
-def test_added_line_that_looks_like_a_header(triage, depot, ecrit):
+def test_added_line_that_looks_like_a_header(triage, repo, write):
     # In the patch it starts with `+++ `: neither a file nor a lost line.
-    d = depot({"src/a.rs": "fn a() {}\n"})
-    ecrit(d, {"src/a.rs": "fn a() {}\n++ b/Mutex\n"})
+    d = repo({"src/a.rs": "fn a() {}\n"})
+    write(d, {"src/a.rs": "fn a() {}\n++ b/Mutex\n"})
     assert "      src/a.rs:2  Mutex" in triage(d, "--base", "HEAD").stdout
 
 
-def test_paths_reread_from_a_subfolder(triage, depot, ecrit):
+def test_paths_reread_from_a_subfolder(triage, repo, write):
     # `-z` returns paths from the root, each one's diff starts from the current folder.
-    d = depot({"src/a.rs": "fn a() {}\n"})
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet m = Mutex::new(0);\n"})
+    d = repo({"src/a.rs": "fn a() {}\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet m = Mutex::new(0);\n"})
     assert "      src/a.rs:2  Mutex" in triage(d / "src", "--base", "HEAD").stdout
 
 
 # ------------------------------------------------- [H1-H3] environment and non-text diff
 
 
-def test_h1_literal_pathspecs_in_the_environment(triage, depot, ecrit, monkeypatch):
+def test_h1_literal_pathspecs_in_the_environment(triage, repo, write, monkeypatch):
     # GIT_LITERAL_PATHSPECS=1 breaks `:(top,literal)`; the path must never be lost.
     monkeypatch.setenv("GIT_LITERAL_PATHSPECS", "1")
-    d = depot({"src/é.py": "x = 1\n", "src/a.py": "a = 1\n"}, manifeste=ZONE)
-    ecrit(d, {"src/é.py": "x = 1\ny = 2\n"})
+    d = repo({"src/é.py": "x = 1\n", "src/a.py": "a = 1\n"}, manifest=ZONE)
+    write(d, {"src/é.py": "x = 1\ny = 2\n"})
     zone_hit(triage(d, "--base", "HEAD"), "src/é.py")
 
 
-def test_h1_latin1_locale_non_ascii_name(triage, depot, ecrit, monkeypatch):
+def test_h1_latin1_locale_non_ascii_name(triage, repo, write, monkeypatch):
     monkeypatch.setenv("LC_ALL", "en_US.ISO-8859-1")
     monkeypatch.setenv("LANG", "en_US.ISO-8859-1")
-    d = depot({"src/é.py": "x = 1\n"}, manifeste=ZONE)
-    ecrit(d, {"src/é.py": "x = 1\ny = 2\n"})
+    d = repo({"src/é.py": "x = 1\n"}, manifest=ZONE)
+    write(d, {"src/é.py": "x = 1\ny = 2\n"})
     r = triage(d, "--base", "HEAD")
     # Under this locale the em dash of the header is not encodable: the level is kept.
     assert r.returncode == 0, r.stderr
@@ -376,20 +376,20 @@ def _zone_counts(r):
         pytest.param("a\n".encode("utf-16"), "a\nb\n".encode("utf-16"), id="utf-16"),
     ],
 )
-def test_h2_fichier_suivi_non_textuel_dans_une_zone_counts(triage, depot, ecrit, old, new):
-    d = depot({"src/f.py": old}, manifeste=ZONE)
-    ecrit(d, {"src/f.py": new})
+def test_h2_fichier_suivi_non_textuel_dans_une_zone_counts(triage, repo, write, old, new):
+    d = repo({"src/f.py": old}, manifest=ZONE)
+    write(d, {"src/f.py": new})
     _zone_counts(triage(d, "--base", "HEAD"))
 
 
 @pytest.mark.parametrize("setting", ["external", "diff-attribute", "textconv", "env"])
 def test_h2_diff_drivers_do_not_make_the_file_vanish(
-    triage, depot, ecrit, git, tmp_path, monkeypatch, setting
+    triage, repo, write, git, tmp_path, monkeypatch, setting
 ):
     tool = tmp_path / "mute.sh"
     tool.write_text("#!/bin/sh\nexit 0\n")
     tool.chmod(0o755)
-    d = depot({"src/f.py": "a\n"}, manifeste=ZONE)
+    d = repo({"src/f.py": "a\n"}, manifest=ZONE)
     if setting == "external":
         git(d, "config", "diff.external", str(tool))
     elif setting == "diff-attribute":
@@ -399,22 +399,22 @@ def test_h2_diff_drivers_do_not_make_the_file_vanish(
         git(d, "config", "diff.mute.textconv", "true")
     else:
         monkeypatch.setenv("GIT_EXTERNAL_DIFF", str(tool))
-    ecrit(d, {"src/f.py": "a\nb\n"})
+    write(d, {"src/f.py": "a\nb\n"})
     _zone_counts(triage(d, "--base", "HEAD"))
 
 
 @pytest.fixture
-def repo_with_submodule(depot, git, tmp_path):
+def repo_with_submodule(repo, git, tmp_path):
     """Repo with `vendor/sub.py` (code suffix: otherwise the zone does not count a non-code file) as an ignore=all submodule, whose bump is committed."""
 
     def _f():
-        sub = depot({"s.txt": "1\n"}, nom="upstream")
+        sub = repo({"s.txt": "1\n"}, name="upstream")
         zone = {
             "zones_de_risque": [
                 {"chemins": ["vendor/*"], "signaux": ["invariant"], "raison": "sensitive"}
             ]
         }
-        d = depot({"LISEZMOI": "x\n"}, manifeste=zone, nom="parent")
+        d = repo({"README": "x\n"}, manifest=zone, name="parent")
         git(
             d,
             "-c",
@@ -454,7 +454,7 @@ def test_h3_ignore_all_submodule_bump_counts_in_triage(triage, repo_with_submodu
 LEVEL_2 = "level 2 — normal review, then adversarial — adversarial passes: 2"
 
 
-def test_d2_new_keys(triage, project, ecrit):
+def test_d2_new_keys(triage, project, write):
     m = {
         "risk_zones": [
             {"paths": ["src/*"], "signals": ["invariant"], "reason": "because"},
@@ -463,7 +463,7 @@ def test_d2_new_keys(triage, project, ecrit):
         ]
     }
     d = project(manifest=m)
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
     assert lines(triage(d, "--base", "HEAD")) == [
         LEVEL_2,
         "  [2] invariant (1)",
@@ -473,34 +473,34 @@ def test_d2_new_keys(triage, project, ecrit):
     ]
 
 
-def test_d2_new_keys_defaults(triage, project, ecrit):
+def test_d2_new_keys_defaults(triage, project, write):
     # Absent keys keep their defaults: signals -> "zone", level -> 2.
     d = project(manifest={"risk_zones": [{"paths": ["src/*"]}]})
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
     assert lines(triage(d, "--base", "HEAD"))[:2] == [LEVEL_2, "  [2] zone (1)"]
 
 
-def test_d2_new_keys_budget_3(triage, project, ecrit):
+def test_d2_new_keys_budget_3(triage, project, write):
     d = project(manifest={"risk_zones": [{"paths": ["src/*"], "signals": ["invariant"]}]})
-    ecrit(d, {"src/a.rs": "fn a() {}\nsleep(1);\n"})
+    write(d, {"src/a.rs": "fn a() {}\nsleep(1);\n"})
     assert lines(triage(d, "--base", "HEAD"))[0].endswith("adversarial passes: 3")
 
 
-def test_d2_new_and_former_zones_give_the_same_output(triage, depot, ecrit):
+def test_d2_new_and_former_zones_give_the_same_output(triage, repo, write):
     new = {"risk_zones": [{"paths": ["src/*"], "signals": ["invariant"], "reason": "r"}]}
     former = {"zones_de_risque": [{"chemins": ["src/*"], "signaux": ["invariant"], "raison": "r"}]}
     outputs = []
     for name, m in (("new", new), ("former", former)):
-        d = depot({"src/a.rs": "fn a() {}\n"}, manifeste=m, nom=name)
-        ecrit(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
+        d = repo({"src/a.rs": "fn a() {}\n"}, manifest=m, name=name)
+        write(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
         outputs.append(triage(d, "--base", "HEAD").stdout)
     assert outputs[0] == outputs[1] != ""
 
 
-def test_d2_main_branch_new_key(triage, project, ecrit, git):
+def test_d2_main_branch_new_key(triage, project, write, git):
     d = project(manifest={"tests": {"main_branch": "trunk"}})
     git(d, "update-ref", "refs/remotes/origin/trunk", "HEAD")
-    ecrit(d, {"src/a.rs": "fn a() {}\nx.unwrap();\n"})
+    write(d, {"src/a.rs": "fn a() {}\nx.unwrap();\n"})
     assert lines(triage(d))[0] == "level 1 — normal review — adversarial passes: 0"
 
 
@@ -542,9 +542,9 @@ def test_d2_main_branch_new_key(triage, project, ecrit, git):
         ),
     ],
 )
-def test_d2_both_spellings_is_a_manifest_error(triage, project, ecrit, manifest, both):
+def test_d2_both_spellings_is_a_manifest_error(triage, project, write, manifest, both):
     d = project(manifest=manifest)
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet m = Mutex::new(0);\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet m = Mutex::new(0);\n"})
     r = triage(d, "--base", "HEAD")
     assert r.returncode == 2, (r.stdout, r.stderr)
     assert "Traceback" not in r.stderr
@@ -556,9 +556,9 @@ def test_d2_both_spellings_is_a_manifest_error(triage, project, ecrit, manifest,
 
 
 @pytest.mark.parametrize("extra", [[], ["--base", "HEAD"]])
-def test_d2_main_branch_both_spellings_refused_with_or_without_base(triage, project, ecrit, extra):
+def test_d2_main_branch_both_spellings_refused_with_or_without_base(triage, project, write, extra):
     d = project(manifest={"tests": {"main_branch": "a", "branche_principale": "b"}})
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet m = Mutex::new(0);\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet m = Mutex::new(0);\n"})
     r = triage(d, *extra)
     assert r.returncode == 2, (r.stdout, r.stderr)
     assert r.stdout == ""
@@ -582,7 +582,7 @@ def test_d2_main_branch_both_spellings_refused_with_or_without_base(triage, proj
 )
 @pytest.mark.parametrize("spelling", ["former", "new"])
 def test_d2_signal_values_both_spellings_print_the_english_name(
-    triage, project, ecrit, former, new, spelling
+    triage, project, write, former, new, spelling
 ):
     d = project(
         manifest={
@@ -591,16 +591,16 @@ def test_d2_signal_values_both_spellings_print_the_english_name(
             ]
         }
     )
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
     output = lines(triage(d, "--base", "HEAD"))
     assert f"  [2] {new} (1)" in output
     assert not any(former in s for s in output if former != new and s.startswith("  ["))
 
 
 @pytest.mark.parametrize("signal", ["invariant", "silence", "conversion"])
-def test_d2_unchanged_signal_values(triage, project, ecrit, signal):
+def test_d2_unchanged_signal_values(triage, project, write, signal):
     d = project(manifest={"risk_zones": [{"paths": ["src/*"], "signals": [signal]}]})
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
     assert f"  [2] {signal} (1)" in lines(triage(d, "--base", "HEAD"))
 
 
@@ -613,18 +613,18 @@ def test_d2_unchanged_signal_values(triage, project, ecrit, signal):
         ["concurrence", "entree-tierce"],
     ],
 )
-def test_d2_aggravating_pairs_hold_for_both_spellings(triage, project, ecrit, signals):
+def test_d2_aggravating_pairs_hold_for_both_spellings(triage, project, write, signals):
     d = project(manifest={"risk_zones": [{"paths": ["src/*"], "signals": signals}]})
-    ecrit(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
+    write(d, {"src/a.rs": "fn a() {}\nlet x = 1;\n"})
     assert lines(triage(d, "--base", "HEAD"))[0].endswith("adversarial passes: 3")
 
 
 # ------------------------------------------------- former CLI options still accepted
 
 
-def test_former_option_tout_is_an_alias_of_all(triage, project, ecrit):
+def test_former_option_tout_is_an_alias_of_all(triage, project, write):
     d = project()
-    ecrit(d, {"src/a.rs": "fn a() {}\n" + "x.unwrap();\n" * 5})
+    write(d, {"src/a.rs": "fn a() {}\n" + "x.unwrap();\n" * 5})
     new = lines(triage(d, "--base", "HEAD", "--all"))
     former = lines(triage(d, "--base", "HEAD", "--tout"))
     assert former == new

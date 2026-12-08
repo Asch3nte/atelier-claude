@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# pre-commit gate — installed by /atelier-init.
+# To bypass on purpose: git commit --no-verify (and say so).
+exec "$(git rev-parse --show-toplevel)/.githooks/atelier-gate.sh" --verdict pre-commit

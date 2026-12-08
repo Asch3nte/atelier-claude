@@ -12,31 +12,47 @@
 ## En cours
 
 - **Code en anglais, et cadrage obligatoire** (2026-12-08, demande de
-  l'utilisateur). **État : lot 1a-1 fait et relu, portes vertes, PAS fusionné ;
-  1a-2, 1b et 2 pas commencés.** Cadrage validé le 2026-12-08 :
+  l'utilisateur). **État : lot 1a-1 fait et relu, portes vertes, en PR #16, PAS
+  fusionné ; lot 1a-2 fait et relu, portes vertes, PR #17 empilée sur #16, PAS
+  fusionné, plus bloqué (décision de la personne du 2026-12-08 : option 1) ; lot
+  1b fait et relu, PR #18 empilée sur #17, PAS fusionné ; lot 2 fait et relu
+  (S17, S18), plus bloqué, PR à ouvrir empilée sur #18, PAS fusionné. CI rouge
+  sur #16/#17/#18, corrigée dans les tests et remontée dans la pile : CI
+  relancée, résultat pas encore connu.** Rien du chantier n'est fusionné. Cadrage validé le 2026-12-08 :
   `~/projets/registres/atelier-claude-cadrage-anglais-scope.md` (le détail y
   vit ; il deviendra `docs/scoping/english-and-scope.md`). Lots, dans l'ordre,
   une session chacun :
   - **Lot 1a — migration du code en anglais**, scindé en deux par
     l'orchestrateur :
-    - **1a-1 — `tools/` et `hooks/`** (en cours de clôture ; registre
+    - **1a-1 — `tools/` et `hooks/`** (registre
       `atelier-claude-lot1a1-english-tools.md`) : fait, relu, portes vertes ;
-      branche `lot1a1-english-tools-hooks`, **non fusionné** (sera une PR
-      empilée sur `suivi-cadrage-anglais-scope`, elle-même pas encore fusionnée) ;
-    - **1a-2 — `templates/` (gabarits), clés du manifeste, sortie d'`atelier-tests.py`
-      en anglais** (avec lecture des anciennes clés) : à faire, registre à venir.
-      Doit aussi : migrer la skill (`skills/atelier/SKILL.md:419-431` nomme
-      encore les signaux en français), fixer la forme de `--list`
-      (`command  [<suite>]: <cmd>`, `command: <cmd>`, `selection: <desc>`, en
-      colonne 0 ; `(rien)` → `(nothing)`) et exiger un banc de bout en bout de
-      `spot-mutant.py` contre le vrai `templates/atelier-tests.py` anglais ;
-  - **Lot 1b — agents et commandes** : renommage (`implementer`, `tester`,
-    `hostile-reviewer`, `domain-expert`, `/atelier-batch`, `/atelier-gates`),
-    prompts réécrits en anglais sans déplacer leur sens, règle « code en
-    anglais », règle « parler à la personne dans sa langue » ;
-  - **Lot 2 — `/atelier-scope`** : `docs/SCOPE.md` et `docs/scoping/<feature>.md`,
-    porte pre-commit bloquante (cadrage `Status: validated` ou exemption
-    motivée).
+      branche `lot1a1-english-tools-hooks`, PR #16, **non fusionné** ;
+    - **1a-2 — `templates/` (gabarits), clés du manifeste en anglais (anciennes
+      clés toujours lues), sortie d'`atelier-tests.py` et de la porte en
+      anglais** (registre `atelier-claude-lot1a2-english-templates.md`) : fait,
+      relu, portes vertes ; branche `lot1a2-english-templates`, PR empilée sur
+      #16, **non fusionné** ; C0 de la passe hostile 1 (noms anglais de D2
+      déjà employés par un manifeste ancien) tranché par la personne le
+      2026-12-08 : option 1, noms anglais réservés, renommage à la migration
+      (0 sur 4 manifestes concernés), aucun code à changer ;
+  - **Lot 1b — agents et commandes** (registre
+    `atelier-claude-lot1b-english-prompts.md`) : fait et relu ; branche
+    `lot1b-english-prompts`, PR empilée sur #17 à ouvrir, **non fusionné**.
+    Renommage (`implementer`, `tester`, `hostile-reviewer`, `domain-expert`,
+    `/atelier-batch`, `/atelier-gates`), prompts réécrits en anglais sans
+    déplacer leur sens, règle « code en anglais par défaut », règle « parler à
+    la personne dans sa langue » ;
+  - **Lot 2 — `/atelier-scope`** (registre
+    `atelier-claude-lot2-scope.md`) : fait, relu, branche `lot2-atelier-scope`,
+    PR à ouvrir empilée sur #18, **non fusionné**. Livré :
+    `commands/atelier-scope.md`, `docs/scoping/english-and-scope.md`,
+    déclaration `.atelier/batches/<branche>.md`, vérification de cadrage à
+    `pre-commit` (lue dans l'index, fichiers ordinaires, exemptions
+    fix/refactor/listed avec motif ≥ 10 caractères). Règle de branche principale
+    simplifiée (S17, décision de la personne) : valeur exacte de
+    `tests.main_branch` (défaut `main`), refus explicites si le manifeste est
+    illisible ou non suivi ; correctifs J1–J6 de la passe hostile S17 (S18).
+    **Reste au choix de la personne** : une dernière passe adverse sur S18.
   - Origine : sound-design-assistant amorcé sans cadrage (ni autres DAW ou
     sorties audio, ni interface de réglage discutés).
 
@@ -51,16 +67,69 @@
     contenant `login`, `logique`, `logger` ;
   - `docs/analyse-economies-tests.md` cite encore les anciens chemins : rapport
     daté, laissé tel quel (à trancher) ;
-  - `bash_guard.py` ne reconnaît que l'agent `testeur` : ajouter `tester` au lot 1b ;
+  - `bash_guard.py` : `tester` ajouté au lot 1b (l'ancien nom `testeur` reste
+    reconnu), non fusionné ;
   - alias d'options : forme exacte seulement, pas de `--opt=valeur`
     (préexistant).
+
+- **Restes du lot 1a-2** (ouverts, laissés par le lot, non fusionné ; registre
+  `atelier-claude-lot1a2-english-templates.md`) :
+  - préexistants, relevés par l'`implementer` : en forme à plat, un mode égal à
+    une clé qui n'est pas un mode exécute la valeur de cette clé comme commande ;
+    `tests` non objet → trace Python, exit 1 au lieu de 2 ; types non validés ;
+    le compte de la sélection inclut les fichiers ignorés ;
+  - le message de repli dit `tests.full` même quand le manifeste n'a que
+    `complet` ;
+  - nom du job CI « Portes de qualite » gardé en français : la config de
+    protection de branche préparée le nomme, à renommer ensemble (décision de la
+    personne) ;
+  - F7 : la morsure du banc n'est vérifiée que pour `ROOT` (8 autres noms non
+    vérifiés) ; les nouveaux bancs ne sont pas vérifiés par mutation ;
+  - fichiers de cache, journal et verrou de la porte renommés `porte-*` →
+    `gate-*` : un projet recopié perd son cache une fois.
+
+- **Restes du lot 1b (anglais)** (ouverts, laissés par le lot, non fusionné ;
+  registre `atelier-claude-lot1b-english-prompts.md`) :
+  - dette K1 : les contrôles du scribe ne reconnaissent que des marqueurs
+    français (`fusionn…`, `✅ **fait**`) et `~~` ; à élargir pour les fichiers
+    de suivi dans une autre langue ;
+  - `docs/analyse-economies-tests.md` garde les anciens noms (rapport daté) ;
+  - les projets déjà amorcés gardent les anciens noms d'agents dans leur
+    `CLAUDE.md` tant qu'on ne le recopie pas (`/atelier-init` le propose) ;
+  - le plugin installé suit `main` : après fusion, les autres sessions doivent
+    employer les nouveaux noms d'agents et de commandes ;
+  - C3 préexistant (passe hostile G4) : un tester délégué à un agent
+    `general-purpose` (cas réel : plugin non chargé dans la session, 4
+    délégations observées) échappe au refus du balayage de mutations, car
+    `hooks/bash_guard.py` ne lit que `agent_type` ; correctif possible, à
+    trancher par la personne : refuser le balayage à tout sous-agent dans un
+    dépôt atelier (les portes qui appellent mutmut depuis un script restent
+    permises) ;
+  - plugin atelier non chargé dans la session du compte claude-agartha (agents
+    et skill absents) : les lots de la nuit du 2026-12-08 ont délégué à
+    `general-purpose` en lui faisant lire `agents/<nom>.md`.
+
+- **Restes du lot 2 (cadrage)** (ouverts, laissés par le lot, non fusionné ;
+  registre `atelier-claude-lot2-scope.md`) :
+  - K5 (C5) : `git commit -a` avec déclaration supprimée de l'arbre : le conseil
+    `git add` indexe la suppression ;
+  - résidu H2 accepté : une valeur `tests.main_branch` commitée dans le
+    manifeste exempte la branche visée (trace durable dans le commit) ;
+  - J4 : la détermination de la branche principale par `/atelier-init` est de la
+    prose, non testable par un banc ;
+  - H5 : fusions, `cherry-pick`, `revert` n'appellent pas `pre-commit` ; dit
+    dans la prose, la relecture de la PR vérifie la déclaration ;
+  - les autres branches ouvertes de ce dépôt ont désormais besoin d'une
+    déclaration (`.atelier/batches/<branche>.md`) pour commiter ;
+  - hors lot : relecture automatique par `domain-expert`, porte de cadrage en
+    CI.
 
 ## À faire
 
 - **Manifestes : `--durations`** dans la commande de test, pour que les durées
   (R3, livrées par le lot 1a) rendent quelque chose. Ce dépôt est couvert (lot
   Finitions, PR #13) ; restent les manifestes `.claude/project.json`
-  (`tests.complet`, `tests.delta`) des autres dépôts.
+  (`tests.full` (ex-`tests.complet`), `tests.delta`) des autres dépôts.
 
 - **Restes du lot 1b** (ouverts, laissés par le lot ; registre
   `atelier-claude-lot1b.md`) :
@@ -159,12 +228,12 @@
   - PA1-7 (C6) : `diff.interHunkContext` fausse `fichier:ligne` ;
   - `risk-triage.py` lancé d'un sous-dossier rend niveau 0 (antérieur au
     lot) ;
-  - gabarits : codes `A13` (`modeles/atelier-gate.sh`), `adv1/corpus`,
-    `registre #15` à `#22` (`modeles/atelier-tests.py`) encore dans les
+  - gabarits : codes `A13` (`templates/atelier-gate.sh`), `adv1/corpus`,
+    `registre #15` à `#22` (`templates/atelier-tests.py`) encore dans les
     commentaires ;
   - R6 (garde par valeur sur `--` ; `--end-of-options` demande git ≥ 2.24),
     S6, S9 ;
-  - G4 : un projet sur `master` sans `tests.branche_principale` paie la suite
+  - G4 : un projet sur `master` sans `tests.main_branch` (ex-`tests.branche_principale`) paie la suite
     complète à chaque delta ;
   - banc `spot-mutant` : le refus ne nomme pas le manifeste ; journal
     peut-être illisible après retrait de la copie ;
@@ -180,7 +249,7 @@
     ne connaît pas la négation ;
   - contrôle 2 : bloc marqué `sh` mais `$'\t'` est un bashisme ; aucun mutant
     fin joué dessus ;
-  - `commands/atelier-init.md` ne parle de `--durations` que pour `complet`
+  - `commands/atelier-init.md` ne parle de `--durations` que pour `full` (ex-`complet`)
     (pas pour `delta`) ;
   - bancs K2 sautés si `gawk` manque, alors que les commandes appellent `awk` ;
     doublon C6 `test_hook_du_depot_identique_au_gabarit` ;
@@ -199,10 +268,10 @@
 - **Lot 3 — économies de jetons**, selon `docs/analyse-economies-tests.md`
   (mesure sur une seule session, 2026-10-02/03, lot Python sans Rust), par
   ordre gain/effort :
-  - R4 le testeur écrit sa section du registre ;
-  - R2 fiche contrat/montage générée par script (−15 à 25 % du testeur) ;
+  - R4 le `tester` écrit sa section du registre ;
+  - R2 fiche contrat/montage générée par script (−15 à 25 % du `tester`) ;
   - R9 bancs paramétrés / de propriété ; R10 préambule allégé ;
-    R7 `cargo-nextest` ; R8 effort réduit du testeur (A/B d'abord).
+    R7 `cargo-nextest` ; R8 effort réduit du `tester` (A/B d'abord).
 - **Délai des bancs d'alarme de `tests/hooks/`** (justification : moins
   coûteux). Le delta de `tests/hooks/` est passé de 16 s à environ 45 s : les
   bancs d'alarme attendent `DELAI = 4` s chacun. Piste : rendre le délai

@@ -1,0 +1,32 @@
+{
+  "name": "PROJECT_NAME",
+  "stack": [],
+  "tests_root": "tests",
+  "commands": {
+    "install": "",
+    "format": "",
+    "format:check": "",
+    "lint": "",
+    "test:delta": "python3 .githooks/atelier-tests.py delta",
+    "test": "python3 .githooks/atelier-tests.py full",
+    "build": ""
+  },
+  "gates": {
+    "installation": ["install"],
+    "pre-commit": ["format:check", "lint", "test:delta"],
+    "pre-push": ["test"],
+    "ci": ["format:check", "lint", "test"]
+  },
+  "tests": {
+    "full": "",
+    "delta": "",
+    "output": "generic",
+    "main_branch": "main",
+    "units": {},
+    "all_if": [],
+    "ignore": ["*.md", "docs/", ".claude/", ".githooks/", ".github/"]
+  },
+  "domain": "docs/DOMAINE.md",
+  "invariants": [],
+  "risk_zones": []
+}

@@ -8,12 +8,12 @@ qui fonctionne sur n'importe quelle stack.
 
 **L'atelier est le defaut, pas une option.** Dans un projet qui porte
 `.claude/project.json`, l'agent principal orchestre et ne produit pas : le code
-par `implementeur`, les tests par `testeur`, les portes par `qa-runner`, le
+par `implementer`, les tests par `tester`, les portes par `qa-runner`, le
 suivi par `scribe`. La seule sortie est une demande explicite en debut de
 session (« travail simple, pas d'atelier »).
 
 Cette regle vit dans le `CLAUDE.md` de chaque projet — voir
-`modeles/CLAUDE-atelier.md`, que `/atelier-init` y insere — parce que c'est le
+`templates/CLAUDE-atelier.md`, que `/atelier-init` y insere — parce que c'est le
 seul fichier toujours charge. Ecrite uniquement dans une commande, elle n'est
 lue qu'une fois la commande invoquee : trop tard pour dire qu'il fallait
 l'invoquer. Le cas s'est produit.
@@ -25,17 +25,17 @@ Deux moities et une cle de voute.
   squelette de tests, `RESTE_A_FAIRE.md`.
 - **Cle de voute** — `.claude/project.json`, le manifeste. Il declare la stack et
   **les commandes de ce projet**. Aucun agent ne connait `cargo` ou `pytest` :
-  ils connaissent `commandes.test`. C'est tout le mecanisme d'adaptabilite.
+  ils connaissent `commands.test`. C'est tout le mecanisme d'adaptabilite.
 
 ## Roster
 
 | Agent | Mandat | Defaut |
 |---|---|---|
-| `implementeur` | Ecrit le code de production, contre le manifeste et les invariants | `opus` |
-| `testeur` | Ecrit **uniquement** les tests, jamais l'implementation | `sonnet` |
+| `implementer` | Ecrit le code de production, contre le manifeste et les invariants | `opus` |
+| `tester` | Ecrit **uniquement** les tests, jamais l'implementation | `sonnet` |
 | `qa-runner` | Execute les portes, rapporte des faits, aucune opinion | `haiku` |
-| `relecteur-hostile` | Attaque le code, doit produire une entree qui casse | `opus` / `xhigh` |
-| `expert-domaine` | Porte les invariants metier du projet | `opus` |
+| `hostile-reviewer` | Attaque le code, doit produire une entree qui casse | `opus` / `xhigh` |
+| `domain-expert` | Porte les invariants metier du projet | `opus` |
 | `scribe` | Tient les fichiers de suivi a jour | `sonnet` |
 
 **La colonne `Defaut` est un defaut, pas une affectation.** Le modele se choisit
@@ -50,8 +50,9 @@ La relecture normale et la securite sont deleguees aux plugins officiels
 ## Commandes
 
 - `/atelier-init` — amorce un projet : manifeste, CI, hooks git, suivi, depot GitHub
-- `/atelier-chantier` — pipeline complet sur un lot de travail
-- `/atelier-portes` — execute les portes de qualite maintenant
+- `/atelier-batch` — pipeline complet sur un lot de travail
+- `/atelier-gates` — execute les portes de qualite maintenant
+- `/atelier-scope` — cadre avec la personne un projet neuf ou une fonction nouvelle, avant tout code
 
 ## Les portes
 
@@ -65,7 +66,7 @@ Les tests passent par `atelier-tests.py`, depose a cote des portes. **Il
 execute la suite et ne rend que le verdict** — le compte, les bancs rouges avec
 leur `fichier:ligne`, le chemin du journal —, parce qu'un agent paie chaque ligne
 de sortie a chaque tour qui suit. Et dans la boucle, il ne lance que le
-**delta** : les unites que le lot touche, d'apres la carte `tests.unites` du
+**delta** : les unites que le lot touche, d'apres la carte `tests.units` du
 manifeste. La suite complete est un jalon, au `pre-push` et en CI.
 
 Voir `skills/atelier/SKILL.md` pour la convention complete du manifeste.
@@ -81,7 +82,7 @@ plutot que relance, une session par lot, lectures regroupees, carte de lecture
 au registre, suivi actif sans l'historique — sont dans `skills/atelier/SKILL.md`.
 
 **Le cout d'un test n'est pas son execution, c'est l'agent qui le regarde
-tourner.** Mesure du 22 au 25 septembre : le testeur etait le premier poste (105 $),
+tourner.** Mesure du 22 au 25 septembre : l'agent `tester` était le premier poste (105 $),
 dont un quart en reecritures de cache — des boucles `sleep` qui guettaient un
 balayage de mutations, chaque reveil apres cinq minutes reecrivant tout le
 contexte. Un agent n'attend donc plus : le travail long est lance en arriere-plan

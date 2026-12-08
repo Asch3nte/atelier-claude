@@ -1,729 +1,772 @@
 ---
 name: atelier
-description: Convention de l'atelier — le manifeste .claude/project.json, les portes de qualite et le roster d'agents. A charger avant de deleguer du travail a un agent de l'atelier, avant d'executer une porte, ou quand il faut savoir quelles commandes ce projet utilise pour builder, tester ou linter.
+description: The atelier's convention — the .claude/project.json manifest, the quality gates and the agent roster. Load it before delegating work to an atelier agent, before running a gate, or when you need to know which commands this project uses to build, test or lint.
 ---
 
-# Convention de l'atelier
+# The atelier convention
 
-## L'atelier est le defaut
+## The atelier is the default
 
-Dans un projet qui porte `.claude/project.json`, **l'atelier s'applique sans
-qu'on le demande**. Ce n'est pas un outil qu'on propose, c'est la facon dont le
-travail se fait ici.
+In a project that carries `.claude/project.json`, **the atelier applies without
+being asked for**. It is not a tool on offer; it is how work gets done here.
 
-L'agent principal **orchestre et ne produit pas** : `implementeur` ecrit le code,
-`testeur` les tests, `qa-runner` execute les portes, `scribe` tient le suivi,
-`relecteur-hostile` attaque avant tout merge qui compte. **Faire soi-meme ce qui
-revient a un agent est une entorse, meme quand le resultat est bon** — la
-separation des mandats protege d'un angle mort, pas d'une incompetence, et un
-resultat correct obtenu hors mandat n'a simplement pas rencontre l'angle mort
-cette fois-ci.
+The main agent **orchestrates and does not produce**: `implementer` writes the
+code, `tester` the tests, `qa-runner` runs the gates, `scribe` keeps the
+tracking files, `hostile-reviewer` attacks before any merge that matters.
+**Doing yourself what belongs to an agent is a breach, even when the result is
+good** — separating mandates protects against a blind spot, not against
+incompetence, and a correct result obtained outside the mandate simply did not
+hit the blind spot this time.
 
-**La seule sortie est une demande explicite en debut de session** — par exemple
-« travail simple, pas d'atelier ». Ni l'urgence, ni la petitesse du lot, ni une
-limite d'usage qui vient de tomber, ni l'echec d'un agent ne l'ouvrent : ce sont
-les raisons qu'on se donne. Si l'une parait decisive, elle se dit a la personne,
-et c'est elle qui tranche.
+**The only way out is an explicit request at the start of the session** — for
+example "simple work, no atelier". Neither urgency, nor a small batch, nor a
+usage limit just hit, nor an agent's failure opens it: those are the reasons we
+give ourselves. If one of them seems decisive, say it to the person, and they
+decide.
 
-**Cette regle est repetee dans le `CLAUDE.md` de chaque projet, et c'est
-volontaire.** Une regle qui ne vit que dans cette skill n'est lue qu'une fois la
-skill chargee — donc trop tard pour dire qu'il fallait la charger. Voir
-`modeles/CLAUDE-atelier.md`.
+**This rule is repeated in every project's `CLAUDE.md`, on purpose.** A rule
+that lives only in this skill is read only once the skill is loaded — too late
+to say it should have been loaded. See `templates/CLAUDE-atelier.md`.
 
-## Le manifeste
+## Language
 
-Tout projet de l'atelier porte un `.claude/project.json`. **C'est la seule source
-de verite sur les commandes du projet.** Aucun agent ne doit deviner la stack,
-inferer un gestionnaire de paquets, ni coder en dur `cargo test` ou `pytest`.
+- **Code in English.** All new code in any atelier project — identifiers, file
+  names, comments, docstrings, tests, commit messages — is by default written in English.
+- **Speak the person's language.** What is addressed to the person — questions,
+  reports, tracking files, registers, scopes — is in the language they use in
+  the conversation; there is no manifest key for it. A subagent does not see the
+  conversation: the orchestrator passes that language on in its brief. Existing
+  tracking documents keep their language.
+
+## The manifest
+
+Every atelier project carries a `.claude/project.json`. **It is the only source
+of truth about the project's commands.** No agent may guess the stack, infer a
+package manager, or hard-code `cargo test` or `pytest`.
 
 ```json
 {
-  "nom": "onkyo-console",
+  "name": "onkyo-console",
   "stack": ["rust", "typescript"],
-  "racine_tests": "src-tauri/tests",
-  "commandes": {
+  "tests_root": "src-tauri/tests",
+  "commands": {
     "install":     "npm ci && cargo fetch",
     "format":      "cargo fmt --all && npx prettier --write .",
     "format:check":"cargo fmt --all -- --check && npx prettier --check .",
     "lint":        "cargo clippy --all-targets -- -D warnings && npx eslint .",
     "test:delta":  "python3 .githooks/atelier-tests.py delta",
-    "test":        "python3 .githooks/atelier-tests.py complet",
-    "couverture":  "cargo llvm-cov --summary-only",
+    "test":        "python3 .githooks/atelier-tests.py full",
+    "coverage":    "cargo llvm-cov --summary-only",
     "build":       "npm run tauri build",
     "run":         "npm run tauri dev"
   },
-  "portes": {
+  "gates": {
     "pre-commit": ["format:check", "lint", "test:delta"],
     "pre-push":   ["test"],
-    "ci":         ["format:check", "lint", "test", "couverture"]
+    "ci":         ["format:check", "lint", "test", "coverage"]
   },
   "tests": {
-    "complet": "cargo test --workspace --no-fail-fast",
+    "full":    "cargo test --workspace --no-fail-fast",
     "delta":   "cargo test --no-fail-fast {cibles}",
-    "sortie":  "cargo",
-    "unites": {
+    "output":  "cargo",
+    "units": {
       "crates/onkyo-protocole/": "-p onkyo-protocole",
       "crates/onkyo-client/":    "-p onkyo-client",
       "src-tauri/":              "-p onkyo-console",
       "src/":                    null
     },
-    "tout_si": ["Cargo.toml", "Cargo.lock"],
-    "ignorer": ["*.md", "docs/", ".claude/", ".githooks/", ".github/"]
+    "all_if": ["Cargo.toml", "Cargo.lock"],
+    "ignore": ["*.md", "docs/", ".claude/", ".githooks/", ".github/"]
   },
-  "domaine": "docs/DOMAINE.md",
+  "domain": "docs/DOMAINE.md",
   "invariants": [
-    "Une seule connexion eISCP pour tout le processus",
-    "Au moins 50 ms entre deux trames envoyees a l'ampli"
+    "A single eISCP connection for the whole process",
+    "At least 50 ms between two frames sent to the amplifier"
   ],
-  "zones_de_risque": [
-    { "chemins": ["src-tauri/src/transport/*"],
-      "signaux": ["entree-tierce", "invariant"],
-      "raison": "octets de l'ampli ; cadence de 50 ms" },
-    { "chemins": ["crates/onkyo-client/src/conduite.rs"],
-      "signaux": ["protocole"],
-      "raison": "phases de l'appairage : message non sollicite" }
+  "risk_zones": [
+    { "paths": ["src-tauri/src/transport/*"],
+      "signals": ["third-party-input", "invariant"],
+      "reason": "bytes from the amplifier; 50 ms pacing" },
+    { "paths": ["crates/onkyo-client/src/conduite.rs"],
+      "signals": ["protocol"],
+      "reason": "pairing phases: unsolicited message" }
   ]
 }
 ```
 
-### Regles de lecture
+### Reading rules
 
-- Une cle de `commandes` absente signifie **que cette etape n'existe pas** sur ce
-  projet. Ne pas la remplacer par une valeur devinee : la sauter et le dire.
-- Une porte ne nomme que des cles de `commandes`. Une porte qui reference une cle
-  absente est une erreur de manifeste, pas une invitation a improviser.
-- `invariants` sont des contraintes **non negociables**, generalement decouvertes
-  a la dure. Les violer est un defaut de correction, pas une question de style.
-- `empreinte_sans_index` (facultative, booleen) : `true` retire l'index de
-  l'empreinte de la porte pre-commit, donc le cache sert apres un `git add -A`.
-  Ne la mettre que si **aucune** etape de pre-commit ne lit l'index
-  (lint-staged, framework pre-commit, `git diff --cached`). Autre valeur = absente.
-- `domaine` pointe vers le document qui porte la connaissance metier. C'est la
-  matiere de l'agent `expert-domaine`.
-- `tests` porte les commandes **nues** de la suite et la carte des unites ;
-  `commandes.test` et `commandes["test:delta"]` passent par le script qui la lit.
-  Voir « Les tests » ci-dessous.
-- `zones_de_risque` dit ce qu'aucun motif lexical ne voit : que ce code est
-  **atteint** par une entree tierce, porte un invariant ou une machine a etats
-  de protocole. Chaque zone : `chemins` (globs), `signaux`, `raison`, et
-  `niveau` (defaut 2). Absente, le triage ne lit que la lexie. Voir « Le budget
-  de passes se lit ».
+- A `commands` key that is absent means **that step does not exist** in this
+  project. Do not replace it with a guessed value: skip it and say so.
+- A gate names only `commands` keys. A gate that references an absent key is a
+  manifest error, not an invitation to improvise.
+- `invariants` are **non-negotiable** constraints, usually discovered the hard
+  way. Violating them is a correctness defect, not a matter of style.
+- `fingerprint_without_index` (optional, boolean): `true` removes the index from
+  the pre-commit gate's fingerprint, so the cache holds after a `git add -A`.
+  Set it only if **no** pre-commit step reads the index (lint-staged, the
+  pre-commit framework, `git diff --cached`). Any other value counts as absent.
+- `domain` points to the document that carries the domain knowledge. It is the
+  material of the `domain-expert` agent.
+- `tests` carries the **bare** commands of the suite and the map of units;
+  `commands.test` and `commands["test:delta"]` go through the script that reads
+  it. See "Tests" below.
+- `risk_zones` says what no lexical pattern sees: that this code is **reached**
+  by third-party input, carries an invariant or a protocol state machine. Each
+  zone: `paths` (globs), `signals`, `reason`, and `level` (default 2). Absent,
+  the triage reads only the lexicon. See "The pass budget is read".
+- Old French keys (`commandes`, `portes`, `tests.complet`, `zones_de_risque`…):
+  still read when the English key is absent; both at once are a manifest error
+  (exit 2). The English names (`full`, `output`, `units`, `all_if`, `ignore`,
+  `main_branch` and the top-level keys) are reserved: a mode or a free key of
+  that name in an old manifest changes meaning and must be renamed during the
+  migration.
 
-### Amorcage
+### Bootstrapping
 
-Si `.claude/project.json` est absent, le projet n'est pas amorce : proposer
-`/atelier-init` plutot que de deviner. Ne jamais fabriquer un manifeste en
-silence — ses valeurs doivent etre vues et validees par une personne.
+If `.claude/project.json` is absent, the project is not bootstrapped: offer
+`/atelier-init` rather than guessing. Never fabricate a manifest silently — its
+values must be seen and validated by a person.
 
-## Les portes de qualite
+## The quality gates
 
-| Porte | Declencheur | Vitesse attendue | Ce qu'elle protege |
+| Gate | Trigger | Expected speed | What it protects |
 |---|---|---|---|
-| `pre-commit` | hook git local | quelques secondes | l'historique reste lisible et compilable ; tests du **delta** |
-| `pre-push` | hook git local | moins d'une minute | rien de casse n'atteint le distant ; **suite complete** |
-| `ci` | GitHub Actions | sans limite | la branche principale, en environnement propre |
+| `pre-commit` | local git hook | a few seconds | history stays readable and compilable; tests of the **delta** |
+| `pre-push` | local git hook | under a minute | nothing broken reaches the remote; **full suite** |
+| `ci` | GitHub Actions | no limit | the main branch, in a clean environment |
 
-Une porte qui echoue **arrete le travail**. On ne contourne pas une porte : on
-corrige, ou on modifie sciemment le manifeste et on le dit.
+A failing gate **stops the work**. A gate is not bypassed: fix the cause, or
+knowingly change the manifest and say so.
 
-## Les tests : le verdict, pas le flot
+### Scope before code
 
-Deux couts distincts, et deux reponses distinctes.
+`pre-commit` also checks the **scope**, before any step and on every call (the
+gate's cache does not skip it). On a branch other than the main one
+(exactly the value of `tests.main_branch`, a short name — neither
+`refs/heads/…` nor surrounding spaces, both refused — `main` if the key is
+absent; no prefix stripping, no fallback; `/atelier-init` writes it), the commit requires
+`.atelier/batches/<branch>.md` with either:
 
-**Le cout en jetons ne depend pas du nombre de tests, seulement de ce qui en
-remonte.** Neuf cents tests verts qui rendent une ligne coutent moins que dix
-qui deversent leur trace. D'ou `.githooks/atelier-tests.py` : la sortie brute va
-dans un journal (`.git/atelier/tests-<mode>.log`, hors de l'arbre suivi), et seul
-remonte
+- `Scope: docs/scoping/<feature>.md` (or `docs/SCOPE.md`), a document marked
+  `Status: validated` — written by `/atelier-scope`, validated by the person;
+- `Exempt: fix|refactor|listed — <reason>` (at least 10 characters): a fix, a
+  refactoring, an item already listed in the tracking file.
+
+Scoping is required for every new project, every new visible feature and every
+change of scope that is not already a scoped batch. Detached HEAD (rebase,
+bisect): the check says so on one line and passes. There is no manifest key to
+turn it off. The gate does not read intent: a wrongly declared exemption
+passes, but stays visible in review. The gate reads the index: the declaration
+and the document it cites must be tracked (`git add`), as regular files, and so
+must `.claude/project.json`: an untracked manifest, a non-regular entry,
+unreadable JSON or a wrong type for `tests` or `tests.main_branch` refuses the
+check, with a message that says what to fix. It
+only sees commits that go through `pre-commit`: merges, `cherry-pick` and
+`revert` do not call it, so the PR review checks the declaration.
+
+## Tests: the verdict, not the stream
+
+Two distinct costs, and two distinct answers.
+
+**The token cost does not depend on the number of tests, only on what comes
+back.** Nine hundred green tests that return one line cost less than ten that
+dump their trace. Hence `.githooks/atelier-tests.py`: the raw output goes to a
+log (`.git/atelier/tests-<mode>.log`, outside the tracked tree), and only this
+comes back
 
 ```
-TESTS delta : FAIL — 212 reussis, 2 echec(s), 0 ignore(s) (1.6s)
-  ✗ essai::un_banc_rouge  [onkyo_protocole, unittests src/lib.rs]
+TESTS delta: FAIL — 212 passed, 2 failed, 0 skipped (1.6s)
+  ✗ tests::a_red_test  [onkyo_protocole, unittests src/lib.rs]
       crates/onkyo-protocole/src/lib.rs:138:26
-      assertion `left == right` failed: le compte est faux
-  selection : 4 fichier(s) depuis main@0385a60 → -p onkyo-protocole
-  journal   : .git/atelier/tests-delta.log
+      assertion `left == right` failed: the count is wrong
+  selection: 4 file(s) since main@0385a60 → -p onkyo-protocole
+  log: .git/atelier/tests-delta.log
 ```
 
-Le vert tient en trois lignes. Le detail d'un echec se relit **cible**, par
-`grep` dans le journal — jamais en relancant. En CI (`CI` defini), le journal est
-deverse en cas d'echec : personne n'y paie de contexte, et il meurt avec la
-machine.
+Green fits in three lines. The detail of a failure is read again **targeted**,
+by `grep` in the log — never by rerunning. In CI (`CI` set), the log is dumped
+on failure: nobody pays context for it there, and it dies with the machine.
 
-**Le cout en temps, lui, depend du nombre de tests** — et chaque minute d'attente
-est une minute ou l'agent tient son contexte ouvert. D'ou le **delta** : les
-fichiers touches depuis la branche principale (commits du lot, modifications non
-commitees, fichiers nouveaux) sont rattaches a des unites, et seules ces unites
-tournent. Sur onkyo-console : 49 s pour la suite, 1,4 a 7 s pour un paquet.
+**The time cost, on the other hand, does depend on the number of tests** — and
+every minute of waiting is a minute the agent holds its context open. Hence the
+**delta**: the files touched since the main branch (the batch's commits,
+uncommitted changes, new files) are mapped to units, and only those units run.
+On onkyo-console: 49 s for the suite, 1.4 to 7 s for a package.
 
-### La section `tests` du manifeste
+### The manifest's `tests` section
 
-| Cle | Role |
+| Key | Role |
 |---|---|
-| `complet`, `rapide`, … | commandes nues ; `atelier-tests.py <cle>` lance la cle de ce nom |
-| `delta` | gabarit ; `{cibles}` recoit les cibles des unites touchees, `{fichiers}` les fichiers eux-memes (pour `jest --findRelatedTests`, `vitest related`) |
-| `sortie` | forme a lire : `cargo`, `pytest`, `go`, `unittest`, `generique` |
-| `unites` | prefixe de chemin → cible ; le plus long gagne. `null` : unite sans tests, dite comme telle |
-| `tout_si` | fichiers dont la modification concerne tout le monde — le delta devient complet |
-| `ignorer` | fichiers qui ne demandent aucun test |
-| `branche_principale` | base du delta, `main` par defaut |
+| `full`, `quick`, … | bare commands; `atelier-tests.py <key>` runs the key of that name |
+| `delta` | template; `{cibles}` receives the targets of the touched units, `{fichiers}` the files themselves (for `jest --findRelatedTests`, `vitest related`) |
+| `output` | form to parse: `cargo`, `pytest`, `go`, `unittest`, `generic` |
+| `units` | path prefix → target; the longest wins. `null`: a unit without tests, reported as such |
+| `all_if` | files whose change concerns everyone — the delta becomes full |
+| `ignore` | files that need no test |
+| `main_branch` | base of the delta, `main` by default |
 
-**Un fichier touche que rien ne rattache fait basculer le delta en complet**, et
-le script le dit. C'est volontaire : le cote sur, et un message qui fait completer
-la carte au lieu de payer la suite en silence.
+**A touched file that nothing maps tips the delta into full**, and the script
+says so. This is deliberate: the safe side, and a message that gets the map
+completed instead of paying for the suite in silence.
 
-**Plusieurs lanceurs : la forme a suites.** Un projet qui a deux suites de
-natures differentes (pytest et unittest, cargo et vitest) les declare chacune
-sous `tests.suites` :
+**Several runners: the suites form.** A project with two suites of different
+kinds (pytest and unittest, cargo and vitest) declares each under
+`tests.suites`:
 
 ```json
 "tests": {
-  "branche_principale": "main",
-  "ignorer": ["*.md", "docs/"],
-  "tout_si": ["pyproject.toml"],
+  "main_branch": "main",
+  "ignore": ["*.md", "docs/"],
+  "all_if": ["pyproject.toml"],
   "suites": {
-    "api":  { "complet": "uv run pytest -q --durations=5", "delta": "uv run pytest -q {cibles}",
-              "sortie": "pytest", "unites": { "src/api/": "tests/api/" } },
-    "core": { "complet": "python3 -m unittest --durations 5", "sortie": "unittest",
-              "unites": { "src/core/": null }, "tout_si": ["src/core/conf.py"] }
+    "api":  { "full": "uv run pytest -q --durations=5", "delta": "uv run pytest -q {cibles}",
+              "output": "pytest", "units": { "src/api/": "tests/api/" } },
+    "core": { "full": "python3 -m unittest --durations 5", "output": "unittest",
+              "units": { "src/core/": null }, "all_if": ["src/core/conf.py"] }
   }
 }
 ```
 
-La forme se lit a la **presence** de `suites`, pas a leur nombre. A cote de
-`suites`, seuls `ignorer`, `tout_si` (toutes les suites passent en complet) et
-`branche_principale` ; tout le reste se declare dans une suite : `complet`
-(obligatoire), `delta`, `sortie`, `unites`, `tout_si` (cette suite seule en
-complet) et les autres modes (`rapide`…). Un manifeste mal forme sort en 2 avant
-que rien ne tourne. Les suites tournent l'une apres l'autre, dans l'ordre du
-manifeste, **sans arret au premier rouge** ; chacune rend son bloc
-`TESTS <mode> [<nom>] : …` et son journal `tests-<mode>.<nom>.log`. Le delta
-rattache chaque fichier aux suites dont les unites le couvrent : une suite que
-rien ne touche dit `RIEN A LANCER`, un fichier qu'aucune suite ne rattache fait
-tout passer en complet. Un mode qu'une suite n'a pas y est `SANS OBJET` (vert).
-`--suite <nom>` restreint a une suite ; `-- args` l'exige des que plusieurs
-suites tourneraient. La forme a plat reste valide, sortie inchangee.
+The form is read from the **presence** of `suites`, not from their number. Next
+to `suites`, only `ignore`, `all_if` (every suite goes full) and `main_branch`;
+everything else is declared inside a suite: `full` (required), `delta`,
+`output`, `units`, `all_if` (this suite alone goes full) and the other modes
+(`quick`…). A malformed manifest exits with 2 before anything runs. Suites run
+one after the other, in manifest order, **without stopping at the first red**;
+each returns its block `TESTS <mode> [<name>]: …` and its log
+`tests-<mode>.<name>.log`. The delta maps each file to the suites whose units
+cover it: a suite that nothing touches says `NOTHING TO RUN`, a file that no
+suite maps sends everything to full. A mode a suite lacks is `NOT APPLICABLE`
+there (green). `--suite <name>` restricts to one suite; `-- args` requires it
+as soon as several suites would run. The flat form remains valid, output
+unchanged.
 
-**Les durees.** Une suite de 30 s ou plus cite ses trois bancs les plus lents
-(`lents : …`), meme verte — **si la commande du manifeste les demande** :
-`--durations=N` pour pytest, `--durations N` pour unittest (3.12+) ; go :
-avec `-v`. Le script n'ajoute jamais l'option ; sans elle, la ligne dit
-« durees non disponibles ». Une invocation de plus de 90 s se signale en
-derniere ligne (`⚠`) : le delai de l'outil Bash est de 120 s, le prochain
-passage doit partir en arriere-plan.
+**Durations.** A suite of 30 s or more names its three slowest tests
+(`slowest: …`), even when green — **if the manifest's command asks for them**:
+`--durations=N` for pytest, `--durations N` for unittest (3.12+); go: with
+`-v`. The script never adds the option; without it, the line says
+"durations unavailable". An invocation over 90 s is flagged on the last line
+(`⚠`): the Bash tool's timeout is 120 s, the next run must go to the
+background.
 
-### Quelle suite, quand
+### Which suite, when
 
-| Qui | Lance | Pourquoi pas plus |
+| Who | Runs | Why not more |
 |---|---|---|
-| `implementeur`, `testeur` en boucle | `delta`, filtre au besoin (`-- <nom>`) | le reste du projet n'a pas bouge |
-| porte `pre-commit` | `delta` | idem, et elle tourne a chaque commit |
-| porte `pre-push`, CI | `complet` | **le jalon** : une fois par lot pousse |
-| orchestrateur, hors jalon | `complet`, avec sa raison | lot qui change le comportement d'une interface consommee ailleurs |
+| `implementer`, `tester` in a loop | `delta`, filtered if needed (`-- <name>`) | the rest of the project has not moved |
+| `pre-commit` gate | `delta` | same, and it runs on every commit |
+| `pre-push` gate, CI | `full` | **the milestone**: once per pushed batch |
+| orchestrator, outside a milestone | `full`, with its reason | a batch that changes the behaviour of an interface consumed elsewhere |
 
-Ce que le delta laisse passer est borne : une rupture de **signature** chez un
-consommateur est rattrapee sur-le-champ par `lint` ou `build`, qui compilent
-tout ; une rupture de **comportement** chez un consommateur l'est au jalon. Au
-pire, un aller-retour de plus en fin de lot — contre la suite entiere a chaque
+What the delta lets through is bounded: a **signature** break in a consumer is
+caught on the spot by `lint` or `build`, which compile everything; a
+**behaviour** break in a consumer is caught at the milestone. At worst, one
+more round trip at the end of the batch — against the whole suite on every
 iteration.
 
-## Le roster
+## The roster
 
-Deleguer au bon agent, un seul mandat chacun :
+Delegate to the right agent, one mandate each:
 
-| Agent | Mandat | Defaut |
+| Agent | Mandate | Default |
 |---|---|---|
-| `implementeur` | ecrit le code de production, ne touche pas aux tests | `opus` |
-| `testeur` | ecrit les tests, ne touche pas a l'implementation — qui a ecrit un defaut ecrit un test qui passe malgre lui | `sonnet` — la porte de mutation rattrape un banc vacant ; `opus` sur echec constate ; jamais sous `opus` sur une suite parallele ou du code concurrent |
-| `qa-runner` | execute les portes, rapporte des faits bruts, ne juge ni ne corrige | `haiku` |
-| `relecteur-hostile` | attaque le code ; sans reproduction, pas de finding | `opus`, effort `xhigh` |
-| `expert-domaine` | porte les invariants et le savoir metier | `opus` |
-| `scribe` | tient les fichiers de suivi a jour | `sonnet` |
+| `implementer` | writes production code, does not touch tests | `opus` |
+| `tester` | writes tests, does not touch the implementation — whoever wrote a defect writes a test that passes in spite of it | `sonnet` — the mutation gate catches a vacuous test; `opus` on an observed failure; never below `opus` on a parallel suite or concurrent code |
+| `qa-runner` | runs the gates, reports raw facts, neither judges nor fixes | `haiku` |
+| `hostile-reviewer` | attacks the code; no reproduction, no finding | `opus`, effort `xhigh` |
+| `domain-expert` | carries the invariants and the domain knowledge | `opus` |
+| `scribe` | keeps the tracking files up to date | `sonnet` |
 
-Relecture normale : `pr-review-toolkit`, en `sonnet` par defaut — la relecture
-hostile qui la suit rattrape ce qu'elle manque ; `opus` quand aucune ne suivra.
-Securite : `claude-security`.
+Normal review: `pr-review-toolkit`, `sonnet` by default — the hostile review
+that follows catches what it misses; `opus` when none will follow. Security:
+`claude-security`.
 
-## Choisir le modele et l'effort
+## Choosing the model and the effort
 
-Deleguer, c'est aussi choisir a quel prix le travail est fait. Le tableau
-ci-dessus donne le **defaut par mandat** ; l'orchestrateur le remplace **a
-l'appel** quand la tache s'ecarte du cas courant. Un defaut qu'on ne remet jamais
-en cause coute des deux cotes : trop petit, le travail est faux et on le paie en
-aval ; trop gros, on paie une reflexion que la tache ne demandait pas.
+Delegating is also choosing what price the work is done at. The table above
+gives the **default per mandate**; the orchestrator overrides it **at call
+time** when the task departs from the usual case. A default never questioned
+costs on both sides: too small, the work is wrong and you pay for it
+downstream; too big, you pay for thinking the task did not need.
 
-### Les deux leviers, et ce que chacun permet reellement
+### The two levers, and what each actually allows
 
-- **Le modele se choisit a chaque appel** — parametre `model` de l'outil d'agent
-  (`haiku`, `sonnet`, `opus`, `fable`). Il l'emporte sur le `model` du
-  frontmatter. **C'est le seul levier que l'orchestrateur pilote par tache.**
-- **L'effort se declare dans le frontmatter de l'agent**, pas a l'appel. Il fait
-  donc partie du **mandat**, pas de la commande : `relecteur-hostile` cherche en
-  `xhigh` par nature, et non parce que ce lot-ci serait difficile. N'ecris jamais
-  une regle qui suppose qu'on le regle par tache — ce levier n'existe pas ici.
-- **Haiku 4.5 ne prend pas `effort`** : l'API le rejette. Un agent dont le defaut
-  est `haiku` ne doit pas en porter, et l'y basculer a l'appel n'a de sens que si
-  sa definition n'en declare pas. Haiku plafonne aussi a 200K de contexte, la ou
-  les trois autres tiennent 1M — un agent qui doit lire large n'y tient pas.
+- **The model is chosen at each call** — the `model` parameter of the agent tool
+  (`haiku`, `sonnet`, `opus`, `fable`). It overrides the frontmatter `model`.
+  **It is the only lever the orchestrator steers per task.**
+- **The effort is declared in the agent's frontmatter**, not at call time. It is
+  therefore part of the **mandate**, not of the command: `hostile-reviewer`
+  searches at `xhigh` by nature, not because this particular batch is hard.
+  Never write a rule that assumes it is set per task — that lever does not
+  exist here.
+- **Haiku 4.5 does not take `effort`**: the API rejects it. An agent whose
+  default is `haiku` must not carry one, and switching an agent to `haiku` at
+  call time only makes sense if its definition declares none. Haiku also caps at 200K
+  of context, where the other three hold 1M — an agent that must read widely
+  does not fit in it.
 
-### La question qui tranche
+### The deciding question
 
-Pas « est-ce difficile ? » — tout parait difficile vu de pres — mais :
-**si cet agent se trompe, qu'est-ce qui le rattrape, et quand ?**
+Not "is this hard?" — everything looks hard up close — but:
+**if this agent gets it wrong, what catches it, and when?**
 
-- Une porte le rattrape tout de suite, et sa sortie se verifie d'un coup d'oeil
-  → le petit modele suffit.
-- Rien ne le rattrape avant la relecture, ou l'erreur s'ecrit dans un fichier que
-  personne ne relira avant six mois → il faut du jugement.
+- A gate catches it immediately, and its output can be checked at a glance
+  → the small model is enough.
+- Nothing catches it before review, or the error lands in a file nobody will
+  reread for six months → judgement is needed.
 
-C'est ce qui explique que `qa-runner` tienne en `haiku` bien qu'il touche a tout :
-il execute des commandes du manifeste et recopie des sorties ; une erreur se voit
-a la ligne suivante. Et c'est ce qui interdit `haiku` au `scribe` : personne ne
-relit un fichier de suivi, et une entree fausse y survit des mois.
+That is why `qa-runner` holds at `haiku` even though it touches everything: it
+runs manifest commands and copies outputs; an error shows on the next line. And
+that is what forbids `haiku` for `scribe`: nobody rereads a tracking file, and a
+wrong entry survives there for months.
 
-| Modele | Cout au jeton | Ce qu'il achete |
+| Model | Cost per token | What it buys |
 |---|---|---|
-| `haiku` | x1 | mecanique, borne, verifiable d'un coup d'oeil. Ni `effort`, ni large contexte |
-| `sonnet` | x2 | du vrai travail, de perimetre borne, qu'une porte rattrape |
-| `opus` | x5 | le jugement — ce qui se paie cher si c'est faux |
-| `fable` | x10 | l'escalade, jamais le defaut |
+| `haiku` | x1 | mechanical, bounded, checkable at a glance. No `effort`, no large context |
+| `sonnet` | x2 | real work, of bounded extent, that a gate catches |
+| `opus` | x5 | judgement — what costs dearly if it is wrong |
+| `fable` | x10 | escalation, never the default |
 
-### Escalader, et dans quel ordre
+### Escalating, and in what order
 
-**Une escalade se decide sur un echec constate, pas sur une intuition.** Un agent
-qui rend un travail insuffisant ne se relance pas au meme niveau : on monte d'un
-cran, et la raison va au compte rendu — c'est elle qui corrigera le defaut la
-prochaine fois.
+**An escalation is decided on an observed failure, not on a hunch.** An agent
+that returns insufficient work is not relaunched at the same level: go up one
+notch, and the reason goes into the report — it is what will fix the default
+next time.
 
-L'ordre inverse compte autant. Sur les modeles recents, un **effort plus bas tient
-souvent ce qu'un modele de generation precedente tenait au maximum** : descendre
-le modele avant de descendre l'effort est donc le mauvais ordre, et c'est celui
-qu'on prend spontanement parce que le prix se lit sur le modele.
+The reverse order matters as much. On recent models, a **lower effort often
+holds what a previous-generation model held at maximum**: lowering the model
+before lowering the effort is therefore the wrong order, and it is the one we
+take spontaneously because the price is read on the model.
 
-**`fable` est un cas a part, et cher a deux titres.** Il vaut deux `opus` au
-jeton, et il se prompte differemment : les consignes tres prescriptives — les
-listes ordonnees « cherche ici en premier » de ce roster en sont — **degradent**
-sa sortie au lieu de la guider. L'y basculer sans alleger la consigne, c'est
-payer le double pour un resultat plus etroit. Reserve-le au travail long et
-reellement ouvert, et dis-le quand tu le prends.
+**`fable` is a case apart, and expensive on two counts.** It costs two `opus`
+per token, and it is prompted differently: very prescriptive briefs — the
+ordered "look here first" lists of this roster are such — **degrade** its
+output instead of guiding it. Switching to it without lightening the brief
+means paying double for a narrower result. Reserve it for long, genuinely open
+work, and say so when you take it.
 
-### Ce qui n'est pas une raison de monter
+### What is not a reason to go up
 
-La taille du diff, l'anciennete du fichier, le fait que le lot « touche au
-coeur ». Ce qui compte est le **rattrapage**, pas l'importance ressentie. Un
-correctif d'une ligne dans un chemin de concurrence merite `opus` ; une
-refonte de trois cents lignes de presentation que la porte compile et que l'oeil
-relit, non.
+The size of the diff, the age of the file, the batch "touching the core". What
+counts is **what catches it**, not the felt importance. A one-line fix in a
+concurrency path deserves `opus`; a three-hundred-line presentation rework that
+the gate compiles and the eye rereads does not.
 
-## Ordre d'un chantier
+## Order of a batch
 
-1. `expert-domaine` cadre les contraintes applicables au lot
-2. `implementeur` ecrit le code
-3. `testeur` ecrit les tests, **sans voir** l'implementation quand c'est possible
-4. `qa-runner` execute `pre-commit`
-5. relecture normale, puis `relecteur-hostile` — selon le niveau du triage :
-   au niveau 0, ni l'une ni l'autre ; au niveau 1, la relecture normale seule
-6. `claude-security` si le lot touche a une entree externe, a du reseau ou a des secrets
-7. `scribe` met le suivi a jour
+1. `domain-expert` sets out the constraints that apply to the batch
+2. `implementer` writes the code
+3. `tester` writes the tests, **without seeing** the implementation when possible
+4. `qa-runner` runs `pre-commit`
+5. normal review, then `hostile-reviewer` — depending on the triage level:
+   at level 0, neither; at level 1, the normal review only
+6. `claude-security` if the batch touches external input, the network or secrets
+7. `scribe` updates the tracking files
 8. commit
 
-Sauter une etape est un choix a annoncer, pas un oubli a constater apres coup.
+Skipping a step is a choice to announce, not an omission to notice afterwards.
 
-## L'echelle de consequence, et quand on arrete
+## The consequence scale, and when to stop
 
-Le compte de passes ne mesure rien. « Une relecture, deux au maximum » s'arrete
-trop tot sur un lot qui saigne et trop tard sur un lot propre, parce qu'il compte
-les passes au lieu de regarder ce qu'elles trouvent.
+Counting passes measures nothing. "One review, two at most" stops too early on a
+batch that bleeds and too late on a clean one, because it counts passes instead
+of looking at what they find.
 
-**Ce qui se mesure, c'est la classe de ce qu'on trouve, et elle se definit par qui
-peut l'atteindre** — pas par la gravite ressentie, qui ne se compare pas d'un
-agent a l'autre.
+**What is measured is the class of what is found, and it is defined by who can
+reach it** — not by felt severity, which does not compare from one agent to the
+next.
 
-| Classe | Ce que c'est |
+| Class | What it is |
 |---|---|
-| **C0** | viole un invariant du manifeste |
-| **C1** | atteignable par un tiers **sans identifiant** |
-| **C2** | atteignable avec un identifiant ou un privilege |
-| **C3** | defaut de correction non atteignable par un tiers — mauvais compte, mauvais code de sortie |
-| **C4** | trou de couverture : la production est juste, la garde manque |
-| **C5** | affirmation fausse — prose de mecanisme, nom de banc qui promet plus qu'il ne prouve |
-| **C6** | convention, style, nommage |
+| **C0** | violates a manifest invariant |
+| **C1** | reachable by a third party **without credentials** |
+| **C2** | reachable with a credential or a privilege |
+| **C3** | correctness defect not reachable by a third party — wrong count, wrong exit code |
+| **C4** | coverage gap: production is right, the guard is missing |
+| **C5** | false claim — mechanism prose, a test name that promises more than it proves |
+| **C6** | convention, style, naming |
 
-Chaque constat sort **avec sa classe**, et la classe se justifie par un chemin
-d'atteinte, jamais par un adjectif.
+Each finding comes out **with its class**, and the class is justified by a reach
+path, never by an adjective.
 
-### La regle d'arret
+### The stopping rule
 
-Elle porte sur la classe du constat le plus grave de la **derniere** passe :
+It applies to the class of the most severe finding of the **last** pass:
 
-- **C0-C2** → une passe adverse de plus est **obligatoire**, portee au delta du
-  correctif et non au lot entier ;
-- **C3** → une passe de plus, delta seul ;
-- **C4-C6** → on corrige, et on clot. **Aucune passe adverse.**
+- **C0-C2** → one more adversarial pass is **mandatory**, limited to the fix's
+  delta and not the whole batch;
+- **C3** → one more pass, delta only;
+- **C4-C6** → fix, and close. **No adversarial pass.**
 
-### La machine passe avant la passe adverse
+### The machine goes before the adversarial pass
 
-La regle d'arret clot sans passe adverse sur C4-C6. Elle laisse un angle mort en
-amont : on paie une passe adverse pour **decouvrir** un C4, on le classe, on
-clot — la passe est deja depensee. Ce qui manque n'est pas un seuil de gravite,
-c'est un **ordre de passage** :
+The stopping rule closes without an adversarial pass on C4-C6. It leaves a blind
+spot upstream: you pay for an adversarial pass to **discover** a C4, you
+classify it, you close — the pass is already spent. What is missing is not a
+severity threshold, it is an **order of passage**:
 
-> **Une passe adverse ne se paie que pour ce qu'aucune machine ne sait trouver.**
-> Avant de la lancer, nommer la classe visee. Si une porte rend cette classe, la
-> porte passe d'abord, et la passe adverse ne voit que le residu.
+> **An adversarial pass is paid for only what no machine can find.**
+> Before launching it, name the targeted class. If a gate returns that class,
+> the gate goes first, and the adversarial pass sees only the residue.
 
-| Classe | Ce qu'une porte trouve mecaniquement | Ce qui reste a une passe adverse |
+| Class | What a gate finds mechanically | What is left for an adversarial pass |
 |---|---|---|
-| **C0** | tout — **a condition que l'invariant soit ecrit en banc executable** : garde de graphe de dependances, garde de surface publique | l'invariant qu'on n'a pas encore su ecrire |
-| **C1-C2** | fuzzing des entrees externes ; audit des dependances — avis de securite, versions dupliquees | la **logique d'autorisation** : qui a droit a quoi. Aucun fuzzer ne la connait |
-| **C3** | tests de propriete sur les invariants algebriques ; detection d'UB sur l'`unsafe` ; permutation d'entrelacement sur la concurrence | le mauvais compte que personne n'a su specifier |
-| **C4** | **test de mutation** — c'est sa definition meme | rien |
-| **C5** | le test de mutation attrape le banc vacant | **la prose de mecanisme** : le seul C5 qui reste humain |
-| **C6** | lint et formatage, integralement | rien |
+| **C0** | everything — **provided the invariant is written as an executable test**: dependency-graph guard, public-surface guard | the invariant we have not yet managed to write |
+| **C1-C2** | fuzzing of external inputs; dependency audit — security advisories, duplicated versions | the **authorization logic**: who is entitled to what. No fuzzer knows it |
+| **C3** | property tests on algebraic invariants; UB detection on `unsafe`; interleaving permutation on concurrency | the wrong count nobody managed to specify |
+| **C4** | **mutation testing** — that is its very definition | nothing |
+| **C5** | mutation testing catches the vacuous test | **mechanism prose**: the only C5 that stays human |
+| **C6** | lint and formatting, entirely | nothing |
 
-Deux consequences se lisent dans ce tableau. Une passe adverse lancee sur un lot
-dont **aucune** de ces portes n'existe encore va trouver du C4-C6 et le facturer
-au prix d'une relecture : la porte se construit **avant**. Et une passe adverse
-dont le constat le plus grave est C6 n'a pas echoue — elle a ete **mal ordonnee**,
-et c'est l'orchestrateur que ca met en cause, pas le relecteur.
+Two consequences can be read in this table. An adversarial pass launched on a
+batch for which **none** of these gates exists yet will find C4-C6 and bill it
+at the price of a review: the gate is built **first**. And an adversarial pass
+whose most severe finding is C6 did not fail — it was **badly ordered**, and
+that puts the orchestrator in question, not the reviewer.
 
-Ces portes ne se devinent pas : elles se nomment dans le manifeste, cle
-`commandes`, comme toutes les autres. Une porte qui n'y est pas n'existe pas.
-Et une porte lente — le test de mutation l'est toujours — se declare **a la
-demande**, jamais en `pre-commit` : une porte qu'on finit par contourner parce
-qu'elle fait attendre ne protege plus rien.
+These gates are not guessed: they are named in the manifest, `commands` key,
+like all the others. A gate that is not there does not exist. And a slow gate —
+mutation testing always is — is declared **on demand**, never in `pre-commit`:
+a gate that ends up bypassed because it makes people wait no longer protects
+anything.
 
-### Une echelle qui ne decline pas est un signal d'erreur, pas de recidive
+### A scale that does not decline is an error signal, not a relapse
 
-C'est ce que « maximum N passes » rate entierement. Si la passe suivante rend la
-**meme classe** que la precedente, cela ne veut pas dire « continue » : cela veut
-dire que **le correctif attaque le mauvais niveau**. La reponse est de remonter a
-la personne, pas de reboucler. Le bouclage a classe constante est le mode d'echec
-couteux de ce mode de travail — il ressemble a de la rigueur et n'en est pas.
+This is what "at most N passes" misses entirely. If the next pass returns the
+**same class** as the previous one, it does not mean "carry on": it means **the
+fix attacks the wrong level**. The answer is to go back to the person, not to
+loop again. Looping at a constant class is the expensive failure mode of this
+way of working — it looks like rigour and is not.
 
-### Le budget de passes se lit, il ne s'estime pas
+### The pass budget is read, not estimated
 
-L'orchestrateur declare, **avant de commencer**, ce que le lot vaut en passes
-adverses. Il ne l'estime pas a l'oeil : il le lit.
+The orchestrator declares, **before starting**, what the batch is worth in
+adversarial passes. It does not estimate it by eye: it reads it.
 
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/tools/risk-triage.py"
 ```
 
-Le script croise les lignes ajoutees du code de production avec des motifs
-lexicaux et avec la cle `zones_de_risque` du manifeste, et rend un niveau, un
-budget et ses raisons, chacune avec `fichier:ligne` :
+The script crosses the added lines of production code with lexical patterns and
+with the manifest's `risk_zones` key, and returns a level, a budget and its
+reasons, each with `file:line`:
 
-| Niveau | Ce qui suit | Budget adverse |
+| Level | What follows | Adversarial budget |
 |---|---|---|
-| **2** | relecture normale, puis passes adverses | **3** si concurrence ou temps **sous** entree tierce ou invariant ; **2** sinon |
-| **1** | relecture normale seule | 0 |
-| **0** | **les portes seules** — format, lint, typage, tests | 0 |
+| **2** | normal review, then adversarial passes | **3** if concurrency or time **under** third-party input or an invariant; **2** otherwise |
+| **1** | normal review only | 0 |
+| **0** | **the gates alone** — format, lint, typing, tests | 0 |
 
-**La question qui trie : qui choisit la valeur qui arrive dans ce code, et que
-fait-il en l'attendant ?** Sur onkyo-console, toutes les passes adverses qui ont
-rendu du C0-C2 portaient sur l'un de ces signaux — jamais sur la taille du diff :
+**The question that sorts: who chooses the value that arrives in this code, and
+what does it do while waiting for it?** On onkyo-console, every adversarial pass
+that returned C0-C2 bore on one of these signals — never on the size of the
+diff:
 
-| Signal | Niveau | Le defaut qui l'a paye |
+| Signal | Level | The defect that paid for it |
 |---|---|---|
-| `entree-tierce` — octets du reseau, fichier, env, commande IPC, chaine du pair rendue dans le DOM | 2 | facteur 5 de `from_utf8_lossy` ; appairage dicte par un imposteur |
-| `temps` — echeance, `select!`, `sleep`, retry | 2 | echeance remise a zero a chaque annulation ; sonde jamais choisie |
-| `concurrence` — `spawn`, verrous, canaux, atomiques | 2 | defauts 5 et 6 du sous-lot (b), vus par un seul banc multi-fils |
-| `ressource` — file, tampon, place, consommee au rythme d'un tiers | 2 | seize places gelees par un `Pong` toutes les trente secondes |
-| `etat-externe` — fichiers, renommages, permissions, deux instances | 2 | temporaire du coffre detruit par une seconde instance |
-| `memoire` — `unsafe`, FFI | 2 | (pas encore paye ici ; C3 que seul l'UB revele) |
-| `invariant`, `protocole` — **zones du manifeste seulement** | 2 | `\r` de configuration : deux trames a intervalle nul |
-| `silence`, `conversion`, `panique`, `plateforme`, `journal` | 1 | du C3, que la relecture normale et le test de mutation rattrapent |
+| `third-party-input` — network bytes, file, env, IPC command, peer string rendered in the DOM | 2 | factor 5 of `from_utf8_lossy`; pairing dictated by an impostor |
+| `time` — deadline, `select!`, `sleep`, retry | 2 | deadline reset on each cancellation; probe never chosen |
+| `concurrency` — `spawn`, locks, channels, atomics | 2 | defects 5 and 6 of sub-batch (b), seen by a single multi-thread test |
+| `resource` — queue, buffer, slot, consumed at a third party's pace | 2 | sixteen slots frozen by a `Pong` every thirty seconds |
+| `external-state` — files, renames, permissions, two instances | 2 | the vault's temporary file destroyed by a second instance |
+| `memory` — `unsafe`, FFI | 2 | (not yet paid for here; C3 that only UB reveals) |
+| `invariant`, `protocol` — **manifest zones only** | 2 | configuration `\r`: two frames at zero interval |
+| `silence`, `conversion`, `panic`, `platform`, `logging` | 1 | C3, which the normal review and mutation testing catch |
 
-Trois regles de lecture :
+Three reading rules:
 
-- **Le signal se juge sur le code atteint, pas sur le fichier modifie.** Une
-  ligne changee dans une fonction pure appelee par le decodeur sur des octets du
-  pair est de niveau 2. La lexie ne le voit pas : c'est la zone du manifeste qui
-  le porte. Une machine a etats de protocole est dans le meme cas — l'appairage
-  (trois C1) ne sort qu'a 2 passes sans sa zone.
-- **Le niveau est un plancher.** L'orchestrateur peut le relever en disant
-  pourquoi ; il ne le baisse jamais en silence. Le baisser se demande a la
-  personne, comme une porte sautee. Le depassement du budget s'annonce de meme.
-- **La presentation vaut zero** — les portes compilent, typent et testent, et
-  c'est tout. Ce zero est une hypothese : aucun lot d'interface n'a encore ete
-  relu en adverse. La seule porte de risque d'une interface est une chaine
-  choisie par un tiers qui atteint le DOM ou une commande IPC ; le script la
-  classe en `entree-tierce`.
+- **The signal is judged on the code reached, not on the file changed.** A line
+  changed in a pure function called by the decoder on the peer's bytes is level
+  2. The lexicon does not see it: the manifest zone carries it. A protocol state
+  machine is in the same case — the pairing (three C1) comes out at only 2
+  passes without its zone.
+- **The level is a floor.** The orchestrator may raise it, saying why; it never
+  lowers it silently. Lowering it is asked of the person, like a skipped gate.
+  Exceeding the budget is announced the same way.
+- **Presentation is worth zero** — the gates compile, type-check and test, and
+  that is all. This zero is a hypothesis: no interface batch has yet been
+  reviewed adversarially. The only risk gate of an interface is a string chosen
+  by a third party that reaches the DOM or an IPC command; the script classifies
+  it as `third-party-input`.
 
-**Le calibrage se fait par le registre.** Chaque lot y note le niveau predit a
-cote de la classe la plus grave trouvee. Un C0-C2 sur un lot classe 0 ou 1 est
-un **faux negatif** : il se corrige en ajoutant une zone au manifeste ou un
-motif au script — jamais au cas par cas. Une passe adverse de niveau 2 qui ne
-rend que du C6, deux lots de suite sur la meme zone, est un **faux positif** :
-la zone se reexamine.
+**Calibration happens through the register.** Each batch notes there the
+predicted level next to the most severe class found. A C0-C2 on a batch
+classified 0 or 1 is a **false negative**: it is fixed by adding a zone to the
+manifest or a pattern to the script — never case by case. A level-2
+adversarial pass that returns only C6, two batches in a row on the same zone,
+is a **false positive**: the zone is re-examined.
 
-Une personne a qui l'on donne un nombre au depart ne decouvre pas le cout a la
-fin. C'est la seule facon de rendre un desaccord sur le budget possible **avant**
-qu'il soit depense.
+A person given a number at the start does not discover the cost at the end. It
+is the only way to make a disagreement on the budget possible **before** it is
+spent.
 
-## Le registre du lot
+## The batch register
 
-Un lot conduit par plusieurs agents perd ce que chacun a trouve, sauf si
-l'orchestrateur le reporte a la main dans chaque cadrage. Il le fait mal, et il
-est le seul a le porter.
+A batch carried by several agents loses what each one found, unless the
+orchestrator copies it by hand into every brief. It does that badly, and it is
+the only one carrying it.
 
-**Un fichier par lot, hors du depot, que chaque agent complete et que chaque
-cadrage cite au lieu de le reraconter.** Il porte :
+**One file per batch, outside the repository, that every agent fills in and
+that every brief cites instead of retelling it.** It carries:
 
-- le **niveau predit par le triage** et la classe la plus grave trouvee — c'est
-  le calibrage du triage ;
-- les constats, **avec leur classe** et, a cote d'elle, **le nom de la porte qui
-  l'aurait trouve — ou `aucune`**. C'est ce qui rend l'atelier capable de se
-  corriger seul : au bout de quelques lots, la colonne `aucune` **est** la liste
-  des portes a construire, et la colonne remplie est la preuve chiffree qu'une
-  passe adverse a ete gaspillee. Elle ne coute rien — la classe est deja ecrite,
-  on ajoute un nom ;
-- **ce qui a ete attaque sans casser** — c'est ce qui autorise la passe suivante a
-  ne pas y revenir, et c'est la moitie du rendement d'une relecture ;
-- les affirmations refutees, avec leur mesure ;
-- les **populations residuelles** laissees par chaque correctif ;
-- les dettes de testabilite, et les bancs vacants connus.
-- **la carte de lecture** : les fichiers et les symboles que le lot touche, avec
-  `fichier:symbole` et une ligne de role chacun. Le premier agent qui a explore
-  l'ecrit ; les suivants la lisent au lieu de reexplorer. Mesure : un agent sans
-  carte fait vingt-cinq lectures a l'aveugle, chacune un tour au prix de tout
-  son contexte.
+- the **level predicted by the triage** and the most severe class found — this
+  is the triage's calibration;
+- the findings, **with their class** and, next to it, **the name of the gate
+  that would have found it — or `none` (in the register's
+  language)**. This is what makes the atelier able to correct itself: after a few batches, the `none` column **is** the list of
+  gates to build, and the filled column is the hard evidence that an
+  adversarial pass was wasted. It costs nothing — the class is already written,
+  you add a name;
+- **what was attacked without breaking** — this is what allows the next pass not
+  to go back to it, and it is half of a review's yield;
+- refuted claims, with their measurement;
+- the **residual populations** left by each fix;
+- testability debts, and known vacuous tests.
+- **the reading map**: the files and symbols the batch touches, with
+  `file:symbol` and one line of role each. The first agent that explored writes
+  it; the following ones read it instead of re-exploring. Measured: an agent
+  without a map does twenty-five blind reads, each one a turn at the price of
+  its whole context.
 
-Cout : une lecture de fichier. Ce qu'il achete : aucun agent ne redecouvre, aucun
-ne reattaque ce qui a deja tenu, et une passe qui aurait du chercher se contente
-de verifier. C'est le levier qui rend une passe plus riche **sans l'allonger**.
+Cost: one file read. What it buys: no agent rediscovers, none re-attacks what
+already held, and a pass that would have had to search merely verifies. It is
+the lever that makes a pass richer **without making it longer**.
 
-## Le cout d'un chantier, et ou il se trouve
+## What a batch costs, and where
 
-**Mesure faite sur douze sessions d'un depot reel** (onkyo-console, tarif API
-public) : 207 sous-agents pour 819 $, et 520 $ d'orchestrateur en plus. Le poste
-n'est ni dans les rapports ni dans les sorties d'outils, deja filtrees : **62 %
-du cout est la relecture du contexte a chaque tour, 35 % sa reecriture quand le
-cache expire.** Le prix d'un travail est donc **tours × taille du contexte**, et
-chaque levier ci-dessous agit sur l'un ou l'autre.
+**Measured over twelve sessions of a real repository** (onkyo-console, public
+API pricing): 207 subagents for $819, plus $520 of orchestrator. The cost is
+neither in the reports nor in the tool outputs, already filtered: **62% of the
+cost is rereading the context on every turn, 35% rewriting it when the cache
+expires.** The price of a piece of work is therefore **turns × context size**,
+and each lever below acts on one or the other.
 
-Deux faits de fonctionnement a connaitre :
+Two operating facts to know:
 
-- **le cache d'un sous-agent vit cinq minutes, celui de la session principale une
-  heure.** Passe ce delai sans tour, le tour suivant reecrit tout le contexte a
-  1,25 fois (2 fois pour l'heure) le prix d'entree, au lieu de le relire a 0,1 ;
-- **un tour d'orchestrateur est le plus cher du chantier** : a 500k de contexte,
-  il coute cinq fois un tour d'agent a 100k.
+- **a subagent's cache lives five minutes, the main session's one hour.** Past
+  that delay without a turn, the next turn rewrites the whole context at 1.25
+  times (2 times for the hour) the input price, instead of rereading it at 0.1;
+- **an orchestrator turn is the most expensive of the batch**: at 500k of
+  context, it costs five times an agent turn at 100k.
 
-Les leviers, par effet mesure :
+The levers, by measured effect:
 
-**1. Ne pas relancer un agent qui a rendu — 30 % de la facture mesuree.** Voir
-« Relancer un agent ou en ouvrir un neuf » : une relance de testeur a coute en
-moyenne plus que son premier mandat entier.
+**1. Do not relaunch an agent that has reported — 30% of the measured bill.**
+See "Relaunching an agent or opening a fresh one": a tester relaunch cost on
+average more than its entire first mandate.
 
-**2. L'orchestrateur ne travaille pas lui-meme, et ne vit pas plus d'un lot —
-39 %.** Voir « Ce que coute l'orchestrateur ».
+**2. The orchestrator does not do the work itself, and does not live beyond one
+batch — 39%.** See "What the orchestrator costs".
 
-**3. Le nombre de tours.** Mesure : 77 tours par testeur, 57 par implementeur, un
-seul appel d'outil par tour dans plus de 90 % des cas. Un lot bien cadre en
-demande une vingtaine. Deux causes, deux remedes : les lectures une par une — les
-agents portent la regle de les regrouper — et l'exploration a l'aveugle — c'est la
-**carte de lecture** du registre qui la supprime.
+**3. The number of turns.** Measured: 77 turns per tester, 57 per implementer, a
+single tool call per turn in more than 90% of cases. A well-briefed batch needs
+about twenty. Two causes, two remedies: one-by-one reads — the agents carry the
+rule to group them — and blind exploration — the register's **reading map**
+removes it.
 
-**4. La taille des sorties d'outils** — multipliee par le nombre de tours
-restants. Aucune commande ne deverse sa sortie brute, et les tests passent par
-`atelier-tests.py`. Ce levier est tenu : mesure, un agent recoit de 25k a 40k
-jetons de sorties sur tout son mandat.
+**4. The size of tool outputs** — multiplied by the number of remaining turns.
+No command dumps its raw output, and tests go through `atelier-tests.py`. This
+lever is held: measured, an agent receives 25k to 40k tokens of outputs over its
+whole mandate.
 
-**5. Les consignes de l'orchestrateur.** Une consigne precise ecrite en un tour
-coute moins que dix tours d'exploration d'un agent, donc **ne l'amaigris pas au
-detriment de la precision**. En revanche, **pointe les fichiers plutot que de
-recopier leur contenu**, et ne redonne pas a un agent ce qu'il va lire de toute
-facon.
+**5. The orchestrator's briefs.** A precise brief written in one turn costs less
+than ten turns of exploration by an agent, so **do not slim it down at the
+expense of precision**. On the other hand, **point to files rather than copying
+their content**, and do not hand an agent what it will read anyway.
 
-## Relancer un agent ou en ouvrir un neuf
+## Relaunching an agent or opening a fresh one
 
-Relancer un agent qui a rendu son rapport (`SendMessage`) parait economique : il
-« sait deja ». Mesure faite, c'est le poste le plus cher de l'atelier. Sur le meme
-depot, 45 relances de testeurs ont coute 261 $ — 5,8 $ chacune, **plus que le
-premier mandat entier de ces memes agents (3,8 $)**. Le testeur y etait repris
-avec 277k de contexte en moyenne, souvent des heures apres son rapport, parfois
-pour un lot nouveau :
+Relaunching an agent that has delivered its report (`SendMessage`) looks
+economical: it "already knows". Measured, it is the most expensive item in the
+atelier. On the same repository, 45 tester relaunches cost $261 — $5.8 each,
+**more than the entire first mandate of those same agents ($3.8)**. The tester
+was resumed with 277k of context on average, often hours after its report,
+sometimes for a new batch:
 
-- son cache avait expire : le premier tour reecrit 277k ;
-- chaque tour suivant relit ces 277k, dont l'essentiel parle du travail d'avant ;
-- un agent neuf part de 11k et lit ce dont il a besoin.
+- its cache had expired: the first turn rewrites 277k;
+- every following turn rereads those 277k, most of which is about the earlier
+  work;
+- a fresh agent starts at 11k and reads what it needs.
 
-**La regle :**
+**The rule:**
 
-- **Relance** seulement si les trois tiennent : moins de cinq minutes depuis son
-  rapport (cache encore chaud), une suite courte — une dizaine de tours — et le
-  **meme** travail (une precision, une question sur son rapport).
-- **Sinon, un agent neuf**, cadre par le registre du lot : ce qu'il faut savoir
-  du travail precedent y est, en quelques centaines de lignes au lieu de 277k.
-- **Jamais de relance pour un lot nouveau.** C'est la que la facture explose : le
-  contexte du lot precedent est integralement repaye a chaque tour du suivant.
+- **Relaunch** only if all three hold: less than five minutes since its report
+  (cache still warm), a short follow-up — about ten turns — and the **same**
+  work (a clarification, a question about its report).
+- **Otherwise, a fresh agent**, briefed from the batch register: what needs
+  knowing about the previous work is there, in a few hundred lines instead of
+  277k.
+- **Never relaunch for a new batch.** That is where the bill explodes: the
+  previous batch's context is paid again in full on every turn of the next one.
 
-Un correctif apres relecture, sur le meme lot, des heures plus tard, releve du
-second cas : agent neuf, registre a jour, carte de lecture.
+A fix after review, on the same batch, hours later, falls under the second case:
+fresh agent, register up to date, reading map.
 
-## Un agent n'attend pas : le travail long tourne hors de lui
+## An agent does not wait: long work runs outside it
 
-**Mesure du 22 au 25 septembre** (onkyo-console, 24 mandats de testeur, 105 $ —
-le premier poste de l'atelier) : **25 $ de reecriture de cache** chez trois
-testeurs, qui avaient lance un balayage de mutations puis l'avaient guette par
-des boucles `until grep -q …; do sleep`. Chaque reveil tombait apres le delai de
-cinq minutes et reecrivait 100k a 200k de contexte ; un seul de ces mandats a
-coute 17,7 $. Le cout d'un test n'est jamais son execution — une machine le fait
-pour rien —, c'est **l'agent qui le regarde tourner**.
+**Measured from 22 to 25 September** (onkyo-console, 24 tester mandates, $105 —
+the atelier's largest item): **$25 of cache rewriting** in three testers, which
+had launched a mutation sweep and then watched it with
+`until grep -q …; do sleep` loops. Each wake-up came after the five-minute
+delay and rewrote 100k to 200k of context; a single one of these mandates cost
+$17.7. The cost of a test is never its execution — a machine does that for
+nothing — it is **the agent watching it run**.
 
-La regle, avec le hook `bash_guard.py` pour garde-fou de dissuasion — il refuse les
-formes connues, un agent qui veut le contourner y arrive :
+The rule, with the `bash_guard.py` hook as a deterrent guardrail — it refuses
+the known forms; an agent that wants to get around it can:
 
-- **un sous-agent ne lance que ce qui rend son verdict en quelques minutes** —
-  bancs du delta, banc isole, passe bornee ;
-- **les portes et le delta vont a `qa-runner`**, suite complete de porte comprise ;
-- **le travail long hors porte** — passe de mutation, suite complete hors porte,
-  balayage — **se lance par l'orchestrateur, en arriere-plan**
-  (`run_in_background`), jamais par un sous-agent, que le reveil paierait d'une
-  reecriture de contexte : il ne coute aucun jeton pendant qu'il tourne, et le
-  harnais previent quand il se termine. Il ecrit
-  un **verdict** (compte, rouges, survivants), pas un flot, dans un fichier ;
-- **le verdict va a un agent neuf**, avec la carte de lecture — `mutant-dossier.py`
-  pour des survivants —, jamais a l'agent qui a lance le travail et l'attendait.
+- **a subagent only launches what returns its verdict within a few minutes** —
+  delta tests, an isolated test, a bounded pass;
+- **gates and the delta go to `qa-runner`**, gate full suite included;
+- **long work outside a gate** — mutation pass, full suite outside a gate,
+  sweep — **is launched by the orchestrator, in the background**
+  (`run_in_background`), never by a subagent, whose wake-up would cost a context
+  rewrite: it costs no tokens while it runs, and the harness notifies when it
+  ends. It writes a **verdict** (count, reds, survivors), not a stream, into a
+  file;
+- **the verdict goes to a fresh agent**, with the reading map —
+  `mutant-dossier.py` for survivors — never to the agent that launched the work
+  and was waiting for it.
 
-Le garde refuse, dans un sous-agent d'un depot qui porte `.claude/project.json` :
-une boucle qui guette une condition en dormant, un `sleep` d'une demi-minute ou
-plus, `tail -f`, `inotifywait` ; au testeur, un balayage de mutations ; et, si le
-depot a `atelier-tests.py`, une suite lancee nue sans cible ni filtre. Dans tout
-depot, il refuse aussi un `rm` recursif sur la racine du depot, un de ses
-ancetres, son `.git` ou `$HOME`, et un script hors du depot qui recoit l'un de ces
-dossiers (sauf `.git`) en argument. Il dit a l'agent quoi faire a la place.
+The guard refuses, in a subagent of a repository that carries
+`.claude/project.json`: a loop that watches for a condition while sleeping, a
+`sleep` of half a minute or more, `tail -f`, `inotifywait`; for the tester, a
+mutation sweep; and, if the repository has `atelier-tests.py`, a suite run bare
+with no target or filter. In any repository, it also refuses a recursive `rm` on
+the repository root, one of its ancestors, its `.git` or `$HOME`, and a script
+outside the repository that receives one of those directories (except `.git`)
+as an argument. It tells the agent what to do instead.
 
-**Ne pas nourrir un mandat en cours.** Meme mesure : le testeur a 17,7 $ a recu
-cinq messages de l'orchestrateur pendant son travail (« le contrat a change »,
-« E1 et E2 sont corriges »), chacun apres une attente, chacun sur un contexte
-deja lourd de ce qui ne tenait plus. Quand le contrat bouge sous un agent,
-**laisse-le rendre ou arrete-le**, stabilise le contrat au registre, et ouvre un
-agent neuf — meme regle que la relance.
+**Do not feed a mandate in progress.** Same measurement: the $17.7 tester
+received five messages from the orchestrator during its work ("the contract
+changed", "E1 and E2 are fixed"), each after a wait, each on a context already
+heavy with what no longer held. When the contract moves under an agent, **let it
+report or stop it**, stabilize the contract in the register, and open a fresh
+agent — same rule as relaunching.
 
-## Ce que coute l'orchestrateur
+## What the orchestrator costs
 
-L'orchestrateur a pese 39 % de la facture mesuree : des sessions de 430k a 963k de
-contexte, dont une a 206 $ a elle seule, avec vingt expirations de cache d'une
-heure — chacune a plus de 4 $, a 963k.
+The orchestrator weighed 39% of the measured bill: sessions of 430k to 963k of
+context, one of them at $206 on its own, with twenty one-hour cache expirations —
+each over $4, at 963k.
 
-**Il ne fait pas le travail des agents, meme « pour verifier ».** Mesure : 87
-`cargo test`, 71 portes et 204 lectures de code lancees par l'orchestrateur
-lui-meme, chaque fois un tour au prix de tout son contexte. Un passage de
-`qa-runner` en `haiku` coute de l'ordre de 0,03 $ ; un tour d'orchestrateur a
-500k, 0,25 $. Donc :
+**It does not do the agents' work, even "to check".** Measured: 87
+`cargo test`, 71 gates and 204 code reads launched by the orchestrator itself,
+each a turn at the price of its whole context. A `qa-runner` run at `haiku`
+costs on the order of $0.03; an orchestrator turn at 500k, $0.25. So:
 
-- **les portes et les tests se deleguent toujours a `qa-runner`** — y compris la
-  verification qu'un agent n'a pas menti sur son vert ;
-- **l'orchestrateur localise, il ne lit pas** : `grep -n`, `git diff --stat`,
-  `git log --oneline` pour cadrer ; lire des corps de fonction pour juger du code
-  est le travail d'un agent ;
-- **les rapports se lisent une fois**, et ce qui en compte va au registre — pas
-  une seconde lecture de la sortie de l'agent.
+- **gates and tests are always delegated to `qa-runner`** — including checking
+  that an agent did not lie about its green;
+- **the orchestrator locates, it does not read**: `grep -n`, `git diff --stat`,
+  `git log --oneline` to write briefs; reading function bodies to judge code is
+  an agent's work;
+- **reports are read once**, and what matters in them goes to the register — no
+  second reading of the agent's output.
 
-**Une session par lot.** L'etat qui doit survivre au lot vit dans le suivi et
-dans le registre, pas dans le contexte de la session. Quand un lot est fusionne,
-le compte rendu se termine par l'invitation a ouvrir une session neuve
-(`/clear`) pour le suivant — l'orchestrateur ne peut pas vider son propre
-contexte, la personne si. Meme regle au retour d'une longue pause sur une
-session deja lourde : le premier message paierait la reecriture de tout.
+**One session per batch.** The state that must outlive the batch lives in the
+tracking files and in the register, not in the session's context. When a batch
+is merged, the report ends by inviting the person to open a fresh session
+(`/clear`) for the next one — the orchestrator cannot empty its own context,
+the person can. Same rule on returning from a long pause on an already heavy
+session: the first message would pay for rewriting everything.
 
-## La verification par concentration et isolement, sans la payer au prix fort
+## Verification by concentration and isolation, without paying full price
 
-Le protocole en trois passes (concentration, `--test-threads 1`, isolement banc
-par banc) a trouve trois bancs vacants dans ce depot, chacun revele par un mode
-different. **Il ne se supprime pas** — mais il s'execute en **une** commande par
-passe, pas une par banc :
+The three-pass protocol (concentration, `--test-threads 1`, test-by-test
+isolation) found three vacuous tests in this repository, each revealed by a
+different mode. **It is not dropped** — but it runs as **one** command per pass,
+not one per test:
 
 ```sh
-# isolement : chaque banc seul, une seule sortie, silencieuse si tout passe
+# isolation: each test alone, a single output, silent if everything passes
 cargo test -p <paquet> --lib -- --list 2>/dev/null | sed -n 's/: test$//p' \
   | while read -r b; do
       cargo test -p <paquet> --lib "$b" -- --exact >/dev/null 2>&1 \
-        || echo "ROUGE ISOLE : $b"
+        || echo "ISOLATED RED: $b"
     done
 ```
 
-Une boucle qui n'affiche que les rouges coute quelques centaines de jetons ; la
-meme verification en soixante-treize appels d'outil en coute cent fois plus, pour
-la meme information.
+A loop that prints only the reds costs a few hundred tokens; the same check in
+seventy-three tool calls costs a hundred times more, for the same information.
 
-Et elle se porte **aux unites du delta**, pas au projet :
-`atelier-tests.py delta --liste` donne les paquets concernes. Isoler neuf cents
-bancs pour un lot qui en touche soixante, c'est la meme erreur que relancer la
-suite a chaque iteration, multipliee par le nombre de bancs.
+And it is applied **to the delta's units**, not to the project:
+`atelier-tests.py delta --list` gives the packages concerned. Isolating nine
+hundred tests for a batch that touches sixty is the same mistake as rerunning
+the suite on every iteration, multiplied by the number of tests.
 
-### Trier les survivants d'une passe de mutation
+### Sorting the survivors of a mutation pass
 
-Une passe complete rend des dizaines de survivants. Les trier coute des jetons de
-testeur, et ces jetons partent a **chercher** : mesure du 2026-09-25, cinq tours
-par mutant, la plupart pour retrouver le code autour de la position et le montage
-des bancs voisins. Quatre regles :
+A full pass returns dozens of survivors. Sorting them costs tester tokens, and
+those tokens go into **searching**: measured on 2026-09-25, five turns per
+mutant, most of them to find the code around the position and the setup of the
+neighbouring tests. Four rules:
 
-1. **Le dossier se prepare par script, pas par l'agent.**
-   `tools/mutant-dossier.py <missed.txt> <motif>...` extrait pour chaque
-   survivant la ligne mutee dans sa fonction, les bancs qui appellent deja cette
-   fonction et un **pre-tri** (« probable equivalent » pour un affichage, un
-   journal, une condition qui ne garde qu'un journal ; « needs check » pour un
-   affichage dont le type est nomme dans une autre caisse ; « must kill » sinon),
-   plus les caracteristiques sous lesquelles le fichier seul se compile. Zero
-   jeton de modele. L'orchestrateur le joint a la consigne ; le testeur ne refait
-   pas la recherche.
-2. **Un lot par unite, de vingt a trente survivants.** Le testeur apprend une
-   fois les conventions de bancs de l'unite (verrous, faux pairs, temps virtuel).
-   Plus petit, on repaie cet apprentissage ; plus gros, le contexte enfle et
-   chaque tour relit tout. **Un seul agent pour toute la passe est la pire
-   forme** : le cout croit comme tours x contexte.
-3. **Trois issues, jamais une quatrieme** : tue (un banc), equivalent (l'argument
-   cite la ligne qui rend la difference inobservable — « peu probable » n'en est
-   pas un), doute sur la production (rapporte, pas corrige).
-4. **La machine verifie, pas l'agent.** Une passe **bornee** aux fichiers du lot
-   (quelques minutes, zero jeton) confirme les kills ; **une** passe complete a
-   la fin, seule sur la machine — la charge d'agents concurrents fait echouer des
-   bancs temporels et fabrique de faux CAUGHT —, est la seule qui fonde les
-   acceptations.
+1. **The dossier is prepared by script, not by the agent.**
+   `tools/mutant-dossier.py <missed.txt> <pattern>...` extracts for each
+   survivor the mutated line within its function, the tests that already call
+   that function and a **pre-triage** ("probable equivalent" for a display, a
+   log, a condition that only guards a log; "needs check" for a display whose
+   type is named in another crate; "must kill" otherwise), plus the features
+   under which the file alone compiles. Zero model tokens. The orchestrator
+   attaches it to the brief; the tester does not redo the search.
+2. **One batch per unit, twenty to thirty survivors.** The tester learns the
+   unit's test conventions once (locks, fake peers, virtual time). Smaller, that
+   learning is paid again; bigger, the context swells and every turn rereads
+   everything. **A single agent for the whole pass is the worst form**: the cost
+   grows as turns x context.
+3. **Three outcomes, never a fourth**: killed (a test), equivalent (the argument
+   cites the line that makes the difference unobservable — "unlikely" is not
+   one), doubt about production (reported, not fixed).
+4. **The machine verifies, not the agent.** A pass **bounded** to the batch's
+   files (a few minutes, zero tokens) confirms the kills; **one** full pass at
+   the end, alone on the machine — the load of concurrent agents makes timing
+   tests fail and manufactures false CAUGHT —, is the only one that grounds the
+   acceptances.
 
-**Un mutant isole se verifie par script, pas par un agent.** Savoir si un banc
-mord sur une ligne precise — un survivant a confirmer, du Python sans passe de
-mutation — coutait une dizaine de tours de qa-runner (muter, lancer, lire,
-restaurer). `tools/spot-mutant.py <fichier>:<ligne> '<remplacement>'
-[--suite NOM] [-- filtre]` le fait dans une copie temporaire du depot, jamais
-dans le depot : temoin d'abord (la meme suite sur la copie non mutee doit etre
-verte), puis le mutant, la suite etant choisie par le delta d'`atelier-tests.py`
-comme a la porte, et le verdict rendu par une copie non mutee
-d'`atelier-tests.py`. Un `SURVIVED` n'est rendu qu'apres un **temoin negatif** :
-la cible remplacee par une ligne de rebut (que Python, JSON, TOML, INI et le
-shell refusent, mais pas YAML ni les formats de texte libre) doit faire tomber
-au moins un banc nomme (sinon la suite ne lit pas le fichier de la copie —
-chemin absolu, installation editable —, n'y cherche qu'un motif absent, ou le
-format accepte ce contenu) ; il prouve qu'un banc lit la copie, pas que les
-bancs utiles l'exercent. Les entrees de PYTHONPATH sous l'origine sont
-renvoyees vers la copie. `--no-negative-control` le saute et le dit (`SURVIVED` non
-confirme : pour lint, grep, forme `generique`). Une cible qui figure dans la
-commande de la suite (script lance par elle) est refusee, exit 2. Il rend une
-ligne : `KILLED by N test(s): …` ou `KILLED (…)` (exit 0), `SURVIVED` (exit 1), ou
-`NOTHING TO RUN` / `CONTROL RED` / `ERROR` (exit 2, ni l'un ni l'autre :
-atelier-tests sans verdict, 0 banc reussi ni echoue, selections differentes
-entre temoin et mutant, comptes incoherents, cible executee par la commande de la suite (script-enveloppe), temoin negatif vert, sans banc nomme ou sans verdict, erreur
-interne) ; aussi exit 2, sur stderr : une ecriture que la garde refuse (un
-dossier du depot remplace par un lien) ou une cible modifiee pendant la
-copie — relancer une fois l'edition finie. La sortie brute va a `<git-dir>/atelier/spot-mutant.<pid>.log`
-(un journal par lancement, non purge ; `<git-dir>` = `.git`, ou le dossier du
-worktree).
-**L'orchestrateur le lance en arriere-plan** (`run_in_background`) — il dure ce
-que durent deux passages de la suite, trois pour un survivant — et le
-verdict va a l'agent neuf qui en a besoin. Rust : `cargo mutants --file <f> --re <motif>` couvre deja le besoin.
+**An isolated mutant is verified by script, not by an agent.** Knowing whether a
+test bites on a precise line — a survivor to confirm, Python without a mutation
+pass — used to cost about ten qa-runner turns (mutate, run, read, restore).
+`tools/spot-mutant.py <file>:<line> '<replacement>'
+[--suite NAME] [-- filter]` does it in a temporary copy of the repository, never
+in the repository: control first (the same suite on the unmutated copy must be
+green), then the mutant, the suite being chosen by `atelier-tests.py`'s delta
+as at the gate, and the verdict returned by an unmutated copy of
+`atelier-tests.py`. A `SURVIVED` is returned only after a **negative control**:
+the target replaced by a junk line (which Python, JSON, TOML, INI and the shell
+reject, but not YAML nor free-text formats) must bring down at least one named
+test (otherwise the suite does not read the copy's file — absolute path,
+editable install —, only searches it for an absent pattern, or the format
+accepts that content); it proves that a test reads the copy, not that the
+useful tests exercise it. PYTHONPATH entries under the origin are redirected to
+the copy. `--no-negative-control` skips it and says so (`SURVIVED` unconfirmed:
+for lint, grep, `generic` form). A target that appears in the suite's command
+(a script run by it) is refused, exit 2. It returns one line:
+`KILLED by N test(s): …` or `KILLED (…)` (exit 0), `SURVIVED` (exit 1), or
+`NOTHING TO RUN` / `CONTROL RED` / `ERROR` (exit 2, neither one nor the other:
+atelier-tests without a verdict, 0 tests passed or failed, different selections
+between control and mutant, inconsistent counts, target executed by the suite's
+command (wrapper script), negative control green, without a named test or
+without a verdict, internal error); also exit 2, on stderr: a write the guard
+refuses (a repository directory replaced by a link) or a target modified during
+the copy — rerun once the edit is done. The raw output goes to
+`<git-dir>/atelier/spot-mutant.<pid>.log` (one log per run, not purged;
+`<git-dir>` = `.git`, or the worktree's directory).
+**The orchestrator launches it in the background** (`run_in_background`) — it
+lasts as long as two runs of the suite, three for a survivor — and the verdict
+goes to the fresh agent that needs it. Rust: `cargo mutants --file <f> --re
+<pattern>` already covers the need.
 
-**Un plafond d'appels ecrit dans la consigne ne tient pas**, et le compte que
-l'agent en rend n'est pas fiable (annonce « ~25 », mesure 69). Le cout se lit
-dans la notification de fin de l'agent, pas dans son rapport. Ce qui le fait
-baisser, c'est de retirer a l'agent ce qu'il aurait a chercher.
+**A cap on calls written in the brief does not hold**, and the count the agent
+reports is not reliable (announced "~25", measured 69). The cost is read in the
+agent's completion notification, not in its report. What brings it down is
+removing from the agent what it would have to search for.
 
-## Ce qui n'est jamais une economie
+## What is never a saving
 
-Sauter un mandat, reduire un rapport, se passer d'une relecture, ou faire soi-meme
-ce qui revient a un agent. Le cout d'un defaut trouve trois lots plus tard depasse
-de loin celui d'un agent de plus — ce depot en a la trace : trois fois le meme
-defaut par la meme asymetrie, et chaque tour l'a rendu plus cher a corriger.
+Skipping a mandate, trimming a report, doing without a review, or doing yourself
+what belongs to an agent. The cost of a defect found three batches later far
+exceeds that of one more agent — this repository has the trace: three times the
+same defect through the same asymmetry, and each round made it more expensive
+to fix.
