@@ -1,6 +1,6 @@
 # Reste à faire — atelier-claude
 
-> Mis à jour le 2026-11-07
+> Mis à jour le 2026-12-08
 >
 > Convention : ce fichier ne porte **que l'ouvert**. Une entrée terminée,
 > **validée et fusionnée** part dans `RESTE_A_FAIRE.archive.md`, par ajout en
@@ -14,6 +14,23 @@
 Aucun chantier en cours.
 
 ## À faire
+
+- **Code en anglais, et cadrage obligatoire** (2026-12-08, demande de
+  l'utilisateur). **Cadrage validé le 2026-12-08** :
+  `~/projets/registres/atelier-claude-cadrage-anglais-scope.md` (le détail y
+  vit ; il deviendra `docs/scoping/english-and-scope.md`). Rien n'est encore
+  livré. Trois lots à faire, dans l'ordre, une session chacun :
+  - **Lot 1a — migration du code en anglais** : outils, hooks, gabarits, tests,
+    clés du manifeste (avec lecture des anciennes clés) ;
+  - **Lot 1b — agents et commandes** : renommage (`implementer`, `tester`,
+    `hostile-reviewer`, `domain-expert`, `/atelier-batch`, `/atelier-gates`),
+    prompts réécrits en anglais sans déplacer leur sens, règle « code en
+    anglais », règle « parler à la personne dans sa langue » ;
+  - **Lot 2 — `/atelier-scope`** : `docs/SCOPE.md` et `docs/scoping/<feature>.md`,
+    porte pre-commit bloquante (cadrage `Status: validated` ou exemption
+    motivée).
+  - Origine : sound-design-assistant amorcé sans cadrage (ni autres DAW ou
+    sorties audio, ni interface de réglage discutés).
 
 - **Manifestes : `--durations`** dans la commande de test, pour que les durées
   (R3, livrées par le lot 1a) rendent quelque chose. Ce dépôt est couvert (lot
