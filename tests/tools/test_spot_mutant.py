@@ -19,8 +19,8 @@ Each run (`run`) itself checks, afterwards: original repo identical outside
 without identity and useConfigOnly) unchanged. The script receives a HOME and a
 TMPDIR of the rig: it touches neither the home directory nor /tmp.
 
-By default the rig's atelier-tests.py is the former French one (`git show
-e90a56c:modeles/atelier-tests.py`, the last French template): a project that has
+By default the rig's atelier-tests.py is the former French one (frozen in
+tests/tools/data/atelier_tests_fr_e90a56c.py.txt, the last French template): a project that has
 not refreshed its copy still prints the French output, and the verdict reader must
 read both forms (register lot 1a-1, D4). The English template (lot 1a-2) is run end
 to end by the "English atelier-tests.py" section, and the "D4" section pins the
@@ -42,15 +42,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tools" / "spot-mutant.py"
 TEMPLATE = ROOT / "templates" / "atelier-tests.py"
-# Last French template, before lot 1a-2 translated it.
-FRENCH_COMMIT = "e90a56c"
-FRENCH_TEMPLATE = subprocess.run(
-    ["git", "show", f"{FRENCH_COMMIT}:modeles/atelier-tests.py"],
-    cwd=ROOT,
-    capture_output=True,
-    text=True,
-    check=True,
-).stdout
+# Last French template (commit e90a56c, before lot 1a-2 translated it), frozen as
+# test data: reading it from git history would break on a shallow clone (CI).
+FRENCH_TEMPLATE = (Path(__file__).parent / "data" / "atelier_tests_fr_e90a56c.py.txt").read_text()
 ENGLISH_TEMPLATE = TEMPLATE.read_text()
 RUNNERS = {"french": FRENCH_TEMPLATE, "english": ENGLISH_TEMPLATE}
 
