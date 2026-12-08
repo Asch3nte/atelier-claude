@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(shutil.which("gawk") is None, reason="gawk missi
 def commands(root):
     txt = (root / "agents" / "scribe.md").read_text()
     blocks = re.findall(r"```sh\n(.*?)```", txt, re.DOTALL)
-    c1 = [b for b in blocks if "OUVERTE MAIS DITE FAITE" in b]
+    c1 = [b for b in blocks if "OPEN BUT SAID DONE" in b]
     c2 = [b for b in blocks if "merge-base --is-ancestor" in b]
     assert len(c1) == 1 and len(c2) == 1
     return c1[0], c2[0]
@@ -62,7 +62,7 @@ DERIVED = {
 def test_check1_flags_derived_entries(commands, tmp_path, key, loc):
     f = _tracked(tmp_path, "# Titre\n\n" + DERIVED[key])
     r = _run(commands[0], f, tmp_path, **loc)
-    assert "OUVERTE MAIS DITE FAITE, ligne 3" in r.stdout, r.stderr
+    assert "OPEN BUT SAID DONE, line 3" in r.stdout, r.stderr
 
 
 LEGITIMATE = {
@@ -127,7 +127,7 @@ def test_check2_commit_already_on_main_cited(commands, main_repo, tmp_path, mark
         env=env,
         timeout=60,
     )
-    assert f"ligne 3 : commit {sha[:9]} deja dans main" in r.stdout, r.stderr
+    assert f"line 3: commit {sha[:9]} already in main" in r.stdout, r.stderr
 
 
 def test_check2_quiet_on_closed_entry_or_unknown_hash(commands, main_repo, tmp_path):

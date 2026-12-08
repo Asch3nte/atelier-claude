@@ -1,6 +1,6 @@
 {
   "name": "atelier",
-  "description": "Atelier de developpement : roster d'agents specialises, portes de qualite adossees a git, et amorcage de projet portable. Stack-agnostique via un manifeste .claude/project.json.",
+  "description": "Development atelier: a roster of specialised agents, git-backed quality gates, and portable project bootstrapping. Stack-agnostic through a .claude/project.json manifest.",
   "version": "0.1.0",
   "author": { "name": "Aschnt" }
 }

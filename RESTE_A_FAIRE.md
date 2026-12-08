@@ -14,8 +14,9 @@
 - **Code en anglais, et cadrage obligatoire** (2026-12-08, demande de
   l'utilisateur). **État : lot 1a-1 fait et relu, portes vertes, en PR #16, PAS
   fusionné ; lot 1a-2 fait et relu, portes vertes, sera une PR empilée sur #16,
-  PAS fusionné, BLOQUÉ sur une décision de la personne (ci-dessous) ; 1b et 2
-  pas commencés.** Cadrage validé le 2026-12-08 :
+  PAS fusionné, BLOQUÉ sur une décision de la personne (ci-dessous) ; lot 1b
+  fait et relu, PR à ouvrir empilée sur #17, PAS fusionné ; lot 2 pas commencé
+  (`/atelier-scope`, suivant).** Cadrage validé le 2026-12-08 :
   `~/projets/registres/atelier-claude-cadrage-anglais-scope.md` (le détail y
   vit ; il deviendra `docs/scoping/english-and-scope.md`). Lots, dans l'ordre,
   une session chacun :
@@ -36,10 +37,13 @@
       Option 2 : détection d'époque (`commandes`/`portes` = lecture à l'ancienne
       en bloc, `commands`/`gates` = à la nouvelle, les deux = erreur), au prix
       d'un lot de correctif et d'une passe adverse ;
-  - **Lot 1b — agents et commandes** : renommage (`implementer`, `tester`,
-    `hostile-reviewer`, `domain-expert`, `/atelier-batch`, `/atelier-gates`),
-    prompts réécrits en anglais sans déplacer leur sens, règle « code en
-    anglais », règle « parler à la personne dans sa langue » ;
+  - **Lot 1b — agents et commandes** (registre
+    `atelier-claude-lot1b-english-prompts.md`) : fait et relu ; branche
+    `lot1b-english-prompts`, PR empilée sur #17 à ouvrir, **non fusionné**.
+    Renommage (`implementer`, `tester`, `hostile-reviewer`, `domain-expert`,
+    `/atelier-batch`, `/atelier-gates`), prompts réécrits en anglais sans
+    déplacer leur sens, règle « code en anglais par défaut », règle « parler à
+    la personne dans sa langue » ;
   - **Lot 2 — `/atelier-scope`** : `docs/SCOPE.md` et `docs/scoping/<feature>.md`,
     porte pre-commit bloquante (cadrage `Status: validated` ou exemption
     motivée).
@@ -57,13 +61,14 @@
     contenant `login`, `logique`, `logger` ;
   - `docs/analyse-economies-tests.md` cite encore les anciens chemins : rapport
     daté, laissé tel quel (à trancher) ;
-  - `bash_guard.py` ne reconnaît que l'agent `testeur` : ajouter `tester` au lot 1b ;
+  - `bash_guard.py` : `tester` ajouté au lot 1b (l'ancien nom `testeur` reste
+    reconnu), non fusionné ;
   - alias d'options : forme exacte seulement, pas de `--opt=valeur`
     (préexistant).
 
 - **Restes du lot 1a-2** (ouverts, laissés par le lot, non fusionné ; registre
   `atelier-claude-lot1a2-english-templates.md`) :
-  - préexistants, relevés par l'implémenteur : en forme à plat, un mode égal à
+  - préexistants, relevés par l'`implementer` : en forme à plat, un mode égal à
     une clé qui n'est pas un mode exécute la valeur de cette clé comme commande ;
     `tests` non objet → trace Python, exit 1 au lieu de 2 ; types non validés ;
     le compte de la sélection inclut les fichiers ignorés ;
@@ -76,6 +81,27 @@
     vérifiés) ; les nouveaux bancs ne sont pas vérifiés par mutation ;
   - fichiers de cache, journal et verrou de la porte renommés `porte-*` →
     `gate-*` : un projet recopié perd son cache une fois.
+
+- **Restes du lot 1b (anglais)** (ouverts, laissés par le lot, non fusionné ;
+  registre `atelier-claude-lot1b-english-prompts.md`) :
+  - dette K1 : les contrôles du scribe ne reconnaissent que des marqueurs
+    français (`fusionn…`, `✅ **fait**`) et `~~` ; à élargir pour les fichiers
+    de suivi dans une autre langue ;
+  - `docs/analyse-economies-tests.md` garde les anciens noms (rapport daté) ;
+  - les projets déjà amorcés gardent les anciens noms d'agents dans leur
+    `CLAUDE.md` tant qu'on ne le recopie pas (`/atelier-init` le propose) ;
+  - le plugin installé suit `main` : après fusion, les autres sessions doivent
+    employer les nouveaux noms d'agents et de commandes ;
+  - C3 préexistant (passe hostile G4) : un tester délégué à un agent
+    `general-purpose` (cas réel : plugin non chargé dans la session, 4
+    délégations observées) échappe au refus du balayage de mutations, car
+    `hooks/bash_guard.py` ne lit que `agent_type` ; correctif possible, à
+    trancher par la personne : refuser le balayage à tout sous-agent dans un
+    dépôt atelier (les portes qui appellent mutmut depuis un script restent
+    permises) ;
+  - plugin atelier non chargé dans la session du compte claude-agartha (agents
+    et skill absents) : les lots de la nuit du 2026-12-08 ont délégué à
+    `general-purpose` en lui faisant lire `agents/<nom>.md`.
 
 ## À faire
 
@@ -221,10 +247,10 @@
 - **Lot 3 — économies de jetons**, selon `docs/analyse-economies-tests.md`
   (mesure sur une seule session, 2026-10-02/03, lot Python sans Rust), par
   ordre gain/effort :
-  - R4 le testeur écrit sa section du registre ;
-  - R2 fiche contrat/montage générée par script (−15 à 25 % du testeur) ;
+  - R4 le `tester` écrit sa section du registre ;
+  - R2 fiche contrat/montage générée par script (−15 à 25 % du `tester`) ;
   - R9 bancs paramétrés / de propriété ; R10 préambule allégé ;
-    R7 `cargo-nextest` ; R8 effort réduit du testeur (A/B d'abord).
+    R7 `cargo-nextest` ; R8 effort réduit du `tester` (A/B d'abord).
 - **Délai des bancs d'alarme de `tests/hooks/`** (justification : moins
   coûteux). Le delta de `tests/hooks/` est passé de 16 s à environ 45 s : les
   bancs d'alarme attendent `DELAI = 4` s chacun. Piste : rendre le délai

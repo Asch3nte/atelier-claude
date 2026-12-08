@@ -522,8 +522,8 @@ def reason(command, entry, cwd):
         )
 
     agent = entry.get("agent_type")
-    # Agents are still named in French; `tester` joins with the agent rename (lot 1b).
-    tester = isinstance(agent, str) and (agent == "testeur" or agent.endswith(":testeur"))
+    # `testeur` is the pre-rename agent name, still recognised.
+    tester = isinstance(agent, str) and agent.rsplit(":", 1)[-1] in ("tester", "testeur")
     if tester and any(sweeps(words) for words, _ in agent_sequence):
         return (
             "Atelier guard: the tester does not sweep mutations. The mutation pass "

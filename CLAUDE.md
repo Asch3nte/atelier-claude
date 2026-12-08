@@ -1,75 +1,86 @@
 # atelier-claude
 
-Plugin Claude Code « l'atelier » : agents spécialisés aux mandats disjoints
-(`agents/`), commandes (`commands/`), skill de convention (`skills/atelier/`),
-hooks (`hooks/`), gabarits copiés dans chaque projet (`templates/`) et outils
+Claude Code plugin "the atelier": specialised agents with disjoint mandates
+(`agents/`), commands (`commands/`), convention skill (`skills/atelier/`),
+hooks (`hooks/`), templates copied into each project (`templates/`) and tools
 (`tools/`).
 
-- **Stack** : Python (bibliothèque standard seulement pour tout ce qui est
-  copié ou exécuté chez les projets) ; uv, ruff et pytest pour le développement.
-- **Commandes** : uniquement dans `.claude/project.json`, jamais recopiées ici.
-- **Domaine et invariants** : `docs/DOMAINE.md`.
-- **Suivi** : `RESTE_A_FAIRE.md`.
-- **Le dépôt applique ses propres scripts** : `.githooks/atelier-gate.sh` et
-  `.githooks/atelier-tests.py` sont des liens vers `templates/`. Casser un
-  gabarit casse d'abord les portes de ce dépôt.
-- **Deux clones** : `~/projets/atelier-claude` est le seul clone de
-  développement. Le plugin installé (`~/.claude/accounts/claude-aschnt/skills/atelier`)
-  ne fait que suivre `main` après chaque merge (`git pull --ff-only`).
+- **Stack**: Python (standard library only for anything copied into or run in
+  projects); uv, ruff and pytest for development.
+- **Commands**: only in `.claude/project.json`, never copied here.
+- **Domain and invariants**: `docs/DOMAINE.md`.
+- **Tracking**: `RESTE_A_FAIRE.md`.
+- **The repository applies its own scripts**: `.githooks/atelier-gate.sh` and
+  `.githooks/atelier-tests.py` are links to `templates/`. Breaking a template
+  breaks this repository's gates first.
+- **Two clones**: `~/projets/atelier-claude` is the only development clone.
+  The installed plugin (`~/.claude/accounts/claude-aschnt/skills/atelier`)
+  only follows `main` after each merge (`git pull --ff-only`).
 
-## L'atelier, par defaut
+## The atelier, by default
 
-Ce projet utilise l'atelier. **C'est le mode de travail par defaut, pas une
-option offerte** : tout travail de code y passe sans qu'on ait a le demander.
+This project uses the atelier. **It is the default way of working, not an
+option on offer**: all code work goes through it without anyone having to ask.
 
-L'agent principal **orchestre et ne produit pas** :
+The main agent **orchestrates and does not produce**:
 
-- le code de production s'ecrit par `implementeur` ;
-- les tests s'ecrivent par `testeur` — jamais par qui vient d'ecrire le code ;
-- les portes s'executent par `qa-runner` ;
-- les fichiers de suivi se tiennent par `scribe` ;
-- tout code qui touche au reseau, a la concurrence, a un protocole, a une entree
-  externe ou a des ressources limitees passe par `relecteur-hostile` avant
-  d'etre fusionne.
+- production code is written by `implementer`;
+- tests are written by `tester` — never by whoever just wrote the code;
+- gates are run by `qa-runner`;
+- tracking files are kept by `scribe`;
+- any code that touches the network, concurrency, a protocol, external input
+  or limited resources goes through `hostile-reviewer` before it is merged.
 
-Un lot complet se conduit par `/atelier-chantier`, une porte par
-`/atelier-portes`. La skill `atelier` porte la convention et la regle de choix
-du modele — a charger avant de deleguer.
+A full batch is driven by `/atelier-batch`, a gate by `/atelier-gates`. The
+`atelier` skill carries the convention and the model-choice rule — load it
+before delegating.
 
-**Faire soi-meme ce qui revient a un agent est une entorse, meme quand le
-resultat est bon.** La separation des mandats ne protege pas de l'incompetence,
-elle protege d'un angle mort : qui a ecrit un defaut ecrit spontanement un test
-qui passe malgre lui. Un resultat correct obtenu hors mandat ne prouve rien —
-il n'a simplement pas rencontre l'angle mort cette fois-ci.
+**Doing yourself what belongs to an agent is a breach, even when the result
+is good.** Separating mandates does not protect against incompetence, it
+protects against a blind spot: whoever wrote a defect spontaneously writes a
+test that passes in spite of it. A correct result obtained outside the mandate
+proves nothing — it simply did not hit the blind spot this time.
 
-Sauter une etape est un choix a **annoncer**, jamais un oubli a constater apres
-coup.
+Skipping a step is a choice to **announce**, never an omission discovered
+afterwards.
 
-### Ce qui coute, et que l'orchestrateur evite
+### Languages
 
-Mesure sur un depot reel : un tiers de la facture venait d'agents **relances**
-apres leur rapport, un autre tiers de l'orchestrateur lui-meme. D'ou quatre
-regles, detaillees dans la skill `atelier` :
+- **Code in English**: all new code — identifiers, file names, comments,
+  docstrings, tests, commit messages — is by default in English.
+- **Speak the person's language**: what is addressed to the person (questions,
+  reports, tracking, registers, scopes) is in the language they use in the
+  conversation. A subagent does not see the conversation: the orchestrator
+  states that language in every brief. Existing tracking documents keep the
+  language they are written in.
 
-- **Un agent qui a rendu ne se relance pas**, sauf dans les cinq minutes, pour une
-  suite courte du meme travail. Sinon, un agent neuf, cadre par le registre du
-  lot.
-- **L'orchestrateur ne lance ni tests ni portes** — `qa-runner` le fait, pour
-  moins qu'un seul tour d'orchestrateur — et localise le code sans le lire.
-- **Un agent n'attend pas.** Passe de mutation, suite complete hors porte,
-  balayage : c'est l'orchestrateur qui les lance en arriere-plan, et un agent neuf
-  qui en recoit le verdict. Un contrat qui change ne s'envoie pas a un agent en
-  plein travail.
-- **Une session par lot.** Lot fusionne : le suivi et le registre portent l'etat,
-  la personne ouvre une session neuve (`/clear`) pour le suivant.
+### What costs, and what the orchestrator avoids
 
-### La seule sortie
+Measured on a real repository: a third of the bill came from agents **resumed**
+after their report, another third from the orchestrator itself. Hence four
+rules, detailed in the `atelier` skill:
 
-Une demande explicite **en debut de session** — par exemple « travail simple,
-pas d'atelier ». Elle vaut pour la session et se rappelle dans le compte rendu.
+- **An agent that has reported is not resumed**, except within five minutes,
+  for a short continuation of the same work. Otherwise, a fresh agent, briefed
+  from the batch register.
+- **The orchestrator runs neither tests nor gates** — `qa-runner` does, for
+  less than a single orchestrator turn — and it locates code without reading it.
+- **An agent does not wait.** Mutation pass, full suite outside a gate, sweep:
+  the orchestrator launches them in the background, and a fresh agent receives
+  the verdict. A changed contract is not sent to an agent in the middle of its
+  work.
+- **One session per batch.** Batch merged: the tracking file and the register
+  carry the state, and the person opens a fresh session (`/clear`) for the next
+  one.
 
-Rien d'autre ne l'ouvre. Ni l'urgence, ni la petitesse du lot, ni une limite
-d'usage qui vient de tomber, ni le fait qu'un agent ait echoue juste avant :
-ce sont les raisons qu'on se donne, et elles se ressemblent toutes. Si l'une
-d'elles parait decisive, elle se dit a la personne et c'est elle qui tranche —
-ce n'est pas a l'agent d'escamoter la regle et de livrer.
+### The only exit
+
+An explicit request **at the start of the session** — for example "simple
+work, no atelier" (in French: « travail simple, pas d'atelier »). It holds for
+the session and is restated in the report.
+
+Nothing else opens it. Not urgency, not the smallness of the batch, not a
+usage limit that just hit, not an agent having failed just before: these are
+the reasons one gives oneself, and they all look alike. If one of them seems
+decisive, it is said to the person and they decide — it is not for the agent
+to sidestep the rule and deliver.

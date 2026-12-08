@@ -8,7 +8,7 @@ qui fonctionne sur n'importe quelle stack.
 
 **L'atelier est le defaut, pas une option.** Dans un projet qui porte
 `.claude/project.json`, l'agent principal orchestre et ne produit pas : le code
-par `implementeur`, les tests par `testeur`, les portes par `qa-runner`, le
+par `implementer`, les tests par `tester`, les portes par `qa-runner`, le
 suivi par `scribe`. La seule sortie est une demande explicite en debut de
 session (« travail simple, pas d'atelier »).
 
@@ -31,11 +31,11 @@ Deux moities et une cle de voute.
 
 | Agent | Mandat | Defaut |
 |---|---|---|
-| `implementeur` | Ecrit le code de production, contre le manifeste et les invariants | `opus` |
-| `testeur` | Ecrit **uniquement** les tests, jamais l'implementation | `sonnet` |
+| `implementer` | Ecrit le code de production, contre le manifeste et les invariants | `opus` |
+| `tester` | Ecrit **uniquement** les tests, jamais l'implementation | `sonnet` |
 | `qa-runner` | Execute les portes, rapporte des faits, aucune opinion | `haiku` |
-| `relecteur-hostile` | Attaque le code, doit produire une entree qui casse | `opus` / `xhigh` |
-| `expert-domaine` | Porte les invariants metier du projet | `opus` |
+| `hostile-reviewer` | Attaque le code, doit produire une entree qui casse | `opus` / `xhigh` |
+| `domain-expert` | Porte les invariants metier du projet | `opus` |
 | `scribe` | Tient les fichiers de suivi a jour | `sonnet` |
 
 **La colonne `Defaut` est un defaut, pas une affectation.** Le modele se choisit
@@ -50,8 +50,8 @@ La relecture normale et la securite sont deleguees aux plugins officiels
 ## Commandes
 
 - `/atelier-init` — amorce un projet : manifeste, CI, hooks git, suivi, depot GitHub
-- `/atelier-chantier` — pipeline complet sur un lot de travail
-- `/atelier-portes` — execute les portes de qualite maintenant
+- `/atelier-batch` — pipeline complet sur un lot de travail
+- `/atelier-gates` — execute les portes de qualite maintenant
 
 ## Les portes
 
@@ -81,7 +81,7 @@ plutot que relance, une session par lot, lectures regroupees, carte de lecture
 au registre, suivi actif sans l'historique — sont dans `skills/atelier/SKILL.md`.
 
 **Le cout d'un test n'est pas son execution, c'est l'agent qui le regarde
-tourner.** Mesure du 22 au 25 septembre : le testeur etait le premier poste (105 $),
+tourner.** Mesure du 22 au 25 septembre : l'agent `tester` était le premier poste (105 $),
 dont un quart en reecritures de cache — des boucles `sleep` qui guettaient un
 balayage de mutations, chaque reveil apres cinq minutes reecrivant tout le
 contexte. Un agent n'attend donc plus : le travail long est lance en arriere-plan
