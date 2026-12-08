@@ -9,8 +9,10 @@ ancestor, its `.git` or `$HOME`; a script outside the repository that receives o
 them (except `.git`).
 If the root of the repository where the command runs has `.claude/project.json`:
 waiting (loop that polls while sleeping, `sleep` of 30 s or more, `tail -f`,
-`inotifywait`); sweeping mutations, for the tester (without `agent_type`, the rule
-does not apply); running a bare suite when this repository has
+`inotifywait`); running or writing mutations, for any subagent (whatever its
+`agent_type`, or none: `mutmut run`/`apply`, `cargo mutants`, stryker, by the direct
+forms; read-only inspection such as `results`, `show`, `--list`, `--version` stays
+allowed); running a bare suite when this repository has
 `.githooks/atelier-tests.py`.
 
 Invariant: no subprocess, no decision other than `deny`, and exit 0 on any error or
@@ -93,6 +95,21 @@ UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
 FOLLOW = re.compile(r"-[a-zA-Z0-9]*[fF]|--follow(=.*)?")
 
 MUTATIONS = {"mutmut", "stryker", "mutation-test"}
+# Read-only forms of those tools, the only ones a subagent may run: everything else is
+# refused (a whitelist, never a blacklist on `run`: `mutmut apply` writes the mutant
+# into the source tree). `mutmut run <mutant>` stays refused: unverified, mutmut 3
+# probably redoes the statistics pass, a long job.
+# Only the FIRST argument is judged (for cargo, the word right after `mutants`); never
+# `-V` for cargo, it is `--unviable`. A deterrent, not a sandbox: wrapped forms (`uvx`,
+# `pipx run`, ...) pass; of the `env` forms only `/usr/bin/env` (absolute path) passes,
+# plain `env` is peeled and judged. Of the `uv` forms, `strip_prefixes` peels only the
+# literal `uv run`.
+MUTMUT_READ_ONLY = {
+    *("results", "show", "html", "junitxml", "tests-for-mutant"),
+    *("result-ids", "version", "--help", "-h", "--version"),
+}
+CARGO_MUTANTS_READ_ONLY = {"--list", "--list-files", "--help", "-h", "--version"}
+STRYKER_READ_ONLY = {"--help", "-h", "--version"}
 RUNNERS = (
     ["cargo", "test"],
     ["cargo", "nextest"],
@@ -468,7 +485,23 @@ def waits(sequence):
 
 
 def sweeps(words):
-    return words[0] in MUTATIONS or words[:2] == ["cargo", "mutants"]
+    """Return True for a mutation tool invocation that is not a read-only form."""
+    words = [os.path.basename(words[0]), *words[1:]]
+    if INTERPRETER.fullmatch(words[0]) and words[1:2] == ["-m"]:
+        words = words[2:]
+    if not words:
+        return False
+    words = [os.path.basename(words[0]), *words[1:]]
+    if words[0] == "cargo":
+        # `cargo +nightly mutants`: the toolchain is not a subcommand.
+        words = [w for i, w in enumerate(words) if not (i == 1 and w.startswith("+"))]
+        if words[1:2] != ["mutants"]:
+            return False
+        return words[2:3] == [] or words[2] not in CARGO_MUTANTS_READ_ONLY
+    if words[0] not in MUTATIONS:
+        return False
+    allowed = MUTMUT_READ_ONLY if words[0] == "mutmut" else STRYKER_READ_ONLY
+    return words[1:2] == [] or words[1] not in allowed
 
 
 def bare_suite(words):
@@ -488,7 +521,7 @@ def bare_suite(words):
     return False
 
 
-def reason(command, entry, cwd):
+def reason(command, cwd):
     if len(command) > MAX_LENGTH or not os.path.isdir(cwd):
         return None
     cwd = os.path.realpath(cwd)
@@ -521,14 +554,15 @@ def reason(command, entry, cwd):
             "background and hands the verdict to a fresh agent."
         )
 
-    agent = entry.get("agent_type")
-    # `testeur` is the pre-rename agent name, still recognised.
-    tester = isinstance(agent, str) and agent.rsplit(":", 1)[-1] in ("tester", "testeur")
-    if tester and any(sweeps(words) for words, _ in agent_sequence):
+    # Any subagent, whatever its type: a tester delegated to a general-purpose agent
+    # (plugin not loaded) carries no tester `agent_type`. `main()` already let the main
+    # thread through.
+    if any(sweeps(words) for words, _ in agent_sequence):
         return (
-            "Atelier guard: the tester does not sweep mutations. The mutation pass "
-            "is a long job, run by the orchestrator in the background; you write "
-            "the test that kills a named mutant."
+            "Atelier guard: a subagent does not run or write mutations. The mutation "
+            "pass is a long job, run by the orchestrator in the background; you write "
+            "the test that kills a named mutant. Read-only inspection (`mutmut "
+            "results`, `mutmut show`, `cargo mutants --list`, `--version`) is allowed."
         )
 
     if any(
@@ -556,7 +590,7 @@ def main():
             return  # main thread: it has its own guards
         command = (entry.get("tool_input") or {}).get("command") or ""
         cwd = entry.get("cwd") or os.getcwd()
-        motive = reason(command, entry, cwd)
+        motive = reason(command, cwd)
         if motive:
             json.dump(
                 {

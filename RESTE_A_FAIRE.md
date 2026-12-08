@@ -19,6 +19,16 @@
   `tests/templates/test_init_project_root.py`.
   Registre : `registres/atelier-claude-atelier-init-path.md`.
 
+- **`bash_guard` : refuser le balayage de mutations à tout sous-agent** —
+  livré sur la branche `guard-mutations-subagents` (empilée sur
+  `atelier-init-path`), pas encore fusionné (PR à venir). Livré : refus pour
+  tout sous-agent (plus seulement `agent_type`) ; liste blanche de lecture jugée
+  sur le premier argument ; normalisation nom de base + `python -m` +
+  `cargo +tc` ; décision « simplifier » de la personne (2026-12-08) ; 3 passes
+  adverses (budget de 2 dépassé avec accord) ; porte verte. Restes : voir
+  « Restes du lot guard-mutations-subagents ».
+  Registre : `registres/atelier-claude-guard-mutations-subagents.md`.
+
 ## À faire
 
 - **`atelier-tests.py` — courses concurrentes et filtre** (constats hors lot
@@ -41,13 +51,27 @@
   niveau 2 prédit était juste (la passe adverse 1 a trouvé un C0).
   Voir aussi PA1-4 dans « Restes du lot Faux verts » (zone non allumée sur
   lignes retirées ou non-code), même fonction.
-- **`bash_guard` : refuser le balayage de mutations à tout sous-agent**
-  (décision de la personne 2026-12-08 ; zone `hooks/*`, niveau 2 attendu). Un
-  `tester` délégué à un agent `general-purpose` (plugin non chargé dans la
-  session, 4 délégations observées) échappe au refus car `hooks/bash_guard.py`
-  ne lit que `agent_type`. Refuser le balayage à tout sous-agent dans un dépôt
-  atelier ; les scripts appelés par les portes (mutmut depuis un script) restent
-  permis. Non commencé.
+- **Restes du lot guard-mutations-subagents** (ouverts, laissés par le lot,
+  populations résiduelles acceptées par la personne ; registre
+  `atelier-claude-guard-mutations-subagents.md`).
+  - Enveloppes : `uvx`, `uv tool run`, `pipx run`, `pdm run`, `hatch run`,
+    `pnpm|yarn|npm exec stryker`, `npx @stryker-mutator/core`.
+  - Chemins : `/usr/bin/env mutmut` ; `/usr/bin/env pytest` pour la suite nue ;
+    `/path/uv run` ; `uv --directory . run` ; `cargo-mutants mutants` en binaire
+    direct ; `rustup run stable cargo mutants` ; `cargo --locked|--offline|-q|--config mutants` ;
+    `python .venv/bin/mutmut` ; `node node_modules/.bin/stryker`.
+  - Formes python : `python3 -u -m`, `-mmutmut`, `mutmut.__main__`, `python3.13t`.
+  - Chaînes non analysées : `env -S '…'`, `npx -c '…'` (ouvre aussi l'attente
+    et la suite nue, PA3-3).
+  - Contournements délibérés : `setsid`, `stdbuf`, `command`, `xargs`,
+    `find -exec`, `watch`, `eval`, `| bash`, `$(…)`.
+  - PA1-2 : littéraux de tableau et motifs `case` lus comme commandes → refus à
+    tort (préexistant).
+  - Piste non démontrée : le fil principal `claude --agent X` portant
+    `agent_type` est désormais refusé ; `docs/DOMAINE.md` l. 30-32 le dit
+    « supposé ».
+  - Dette : les nouveaux bancs ne sont pas vérifiés par mutation.
+
 
 - **Migration des 4 projets vers l'atelier anglais** : recopie des gabarits
   (hook et CI, ancien jeu gardé tant qu'on ne recopie pas), clés anglaises du
@@ -255,7 +279,9 @@
   l'abaissent.
 - **`hooks/bash_guard.py` devenu un analyseur de shell** (justification :
   épurer). Le fichier est passé de 116 à 577 lignes ; les classes de défauts
-  n'ont pas décliné sur 3 relectures (C3 → C3 → C3). À réévaluer si un nouveau
+  n'ont pas décliné sur 3 relectures (C3 → C3 → C3). Le 2026-12-08, la
+  personne a choisi « simplifier » pour la règle des mutations, après que les
+  passes 1 et 2 ont toutes deux rendu C3 (pas de déclin). À réévaluer si un nouveau
   lot y rouvre des refus à tort : choisir alors entre simplifier (refuser
   moins, assumer le garde-fou de dissuasion) et continuer d'étendre.
 

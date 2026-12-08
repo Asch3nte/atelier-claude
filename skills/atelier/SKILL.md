@@ -632,8 +632,9 @@ the known forms; an agent that wants to get around it can:
 
 The guard refuses, in a subagent of a repository that carries
 `.claude/project.json`: a loop that watches for a condition while sleeping, a
-`sleep` of half a minute or more, `tail -f`, `inotifywait`; for the tester, a
-mutation sweep; and, if the repository has `atelier-tests.py`, a suite run bare
+`sleep` of half a minute or more, `tail -f`, `inotifywait`; a
+mutation sweep or write by the direct forms (read-only inspection: `results`,
+`show`, `--list`, `--version`, stays allowed); and, if the repository has `atelier-tests.py`, a suite run bare
 with no target or filter. In any repository, it also refuses a recursive `rm` on
 the repository root, one of its ancestors, its `.git` or `$HOME`, and a script
 outside the repository that receives one of those directories (except `.git`)

@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 START_WAIT = "Atelier guard: a subagent does not wait."
-START_MUTATION = "Atelier guard: the tester does not sweep mutations."
+START_MUTATION = "Atelier guard: a subagent does not run or write mutations."
 START_SUITE = "Atelier guard: no bare test suite."
 START_ROOT = "Atelier guard: this command targets the repository root"
 MAX_LENGTH = 200_000
@@ -200,8 +200,8 @@ def test_main_session_never_refused(guard, repo, command):
     assert guard(session(command, cwd=repo)) is None
 
 
-def test_main_session_tester_rule_not_applied_without_key(guard, repo):
-    # Neither agent_id nor agent_type: no mutation refusal either.
+def test_main_session_mutation_sweep_not_refused(guard, repo):
+    # Neither agent_id nor agent_type: the main thread sweeps freely.
     assert guard(session("cargo mutants", cwd=repo)) is None
 
 
@@ -265,44 +265,76 @@ def test_missing_cwd_no_refusal(guard, tmp_path):
     assert guard(subagent("sleep 600", cwd=tmp_path / "nope")) is None
 
 
-# ---------------------------------------------------------------- tester (G4)
+# ---------------------------------------------------------------- mutation sweep: any subagent (G4)
+
+ANY_AGENT_TYPES = [
+    "tester",
+    "plugin:tester",
+    "atelier:tester",
+    "x:y:tester",
+    "testeur",
+    "atelier:testeur",
+    "x:y:testeur",
+    "testeur-x",
+    "testeurs",
+    "implementer",
+    "hostile-reviewer",
+    "qa-runner",
+    "general-purpose",
+    "mon-tester",
+    "tester-x",
+    "testers",
+    "Tester",
+    "Testeur",
+    "mon-testeur",
+    "atelier:mon-testeur",
+    "",
+]
 
 
-@pytest.mark.parametrize("agent_type", ["tester", "plugin:tester", "atelier:tester", "x:y:tester"])
-def test_g4_tester_does_not_sweep_mutations(guard, repo, agent_type):
+@pytest.mark.parametrize("agent_type", ANY_AGENT_TYPES)
+def test_g4_any_subagent_does_not_sweep_mutations(guard, repo, agent_type):
     r = guard(subagent("cargo mutants --file src/a.rs", agent_type, repo))
-    assert r.startswith(START_MUTATION)
+    assert r is not None and r.startswith(START_MUTATION)
 
 
-@pytest.mark.parametrize(
-    "agent_type",
-    ["implementer", "hostile-reviewer", "qa-runner", "mon-tester", "tester-x", "testers", "Tester"],
-)
-def test_g4_other_agents_still_allowed(guard, repo, agent_type):
-    assert guard(subagent("cargo mutants", agent_type, repo)) is None
+def test_g4_refusal_message_does_not_name_the_tester(guard, repo):
+    r = guard(subagent("cargo mutants", "general-purpose", repo))
+    assert "tester" not in r.lower() and "testeur" not in r.lower()
 
 
-# ---------------------------------------------------------------- testeur (alias)
+@pytest.mark.parametrize("command", ["uv run mutmut run", "mutmut run"])
+def test_g4_general_purpose_mutmut_refused(guard, repo, command):
+    # The case that motivated the batch: a tester delegated to general-purpose.
+    r = guard(subagent(command, "general-purpose", repo))
+    assert r is not None and r.startswith(START_MUTATION)
 
 
-@pytest.mark.parametrize("agent_type", ["testeur", "atelier:testeur", "x:y:testeur"])
-def test_testeur_exact(guard, repo, agent_type):
-    r = guard(subagent("cargo mutants --file src/a.rs", agent_type, repo))
-    assert r.startswith(START_MUTATION)
-
-
-@pytest.mark.parametrize(
-    "agent_type",
-    ["mon-testeur", "testeur-x", "atelier:mon-testeur", "testeurs", "Testeur", "", "qa-runner"],
-)
-def test_not_testeur(guard, repo, agent_type):
-    assert guard(subagent("cargo mutants", agent_type, repo)) is None
-
-
-def test_absent_agent_type_no_mutation_refusal(guard, repo):
+def test_g4_absent_agent_type_with_agent_id_refused(guard, repo):
     e = subagent("cargo mutants", cwd=repo)
     del e["agent_type"]
-    assert guard(e) is None
+    r = guard(e)
+    assert r is not None and r.startswith(START_MUTATION)
+
+
+def test_g4_agent_type_without_agent_id_refused(guard, repo):
+    e = subagent("mutmut run", "general-purpose", repo)
+    del e["agent_id"]
+    r = guard(e)
+    assert r is not None and r.startswith(START_MUTATION)
+
+
+@pytest.mark.parametrize("command", ["python3 tools/x.py", "uv run python run_mut.py"])
+@pytest.mark.parametrize("agent_type", ["general-purpose", "tester", "implementer"])
+def test_g4_script_running_mutmut_internally_not_refused(guard, repo, agent_type, command):
+    assert guard(subagent(command, agent_type, repo)) is None
+
+
+@pytest.mark.parametrize("agent_type", ["general-purpose", "implementer", "tester"])
+def test_g4_mutation_sweep_outside_an_atelier_repo_not_refused(
+    guard, repo_outside_atelier, agent_type
+):
+    assert guard(subagent("cargo mutants", agent_type, repo_outside_atelier)) is None
 
 
 @pytest.mark.parametrize(
@@ -314,8 +346,8 @@ def test_absent_agent_type_no_mutation_refusal(guard, repo):
         "ls | cargo mutants",
     ],
 )
-def test_testeur_does_not_sweep(guard, repo, command):
-    assert guard(subagent(command, "atelier:testeur", repo)).startswith(START_MUTATION)
+def test_subagent_does_not_sweep(guard, repo, command):
+    assert guard(subagent(command, "general-purpose", repo)).startswith(START_MUTATION)
 
 
 @pytest.mark.parametrize(
@@ -958,8 +990,8 @@ def test_unreadable_words_before_the_quote_analysed(guard, repo, command):
     assert r is not None and r.startswith((START_WAIT, START_SUITE))
 
 
-def test_unreadable_testeur_words_before_the_quote(guard, repo):
-    r = guard(subagent('cargo mutants "abc', "testeur", repo))
+def test_unreadable_subagent_words_before_the_quote(guard, repo):
+    r = guard(subagent('cargo mutants "abc', "general-purpose", repo))
     assert r.startswith(START_MUTATION)
 
 
@@ -1259,7 +1291,7 @@ def test_pa1_2_p1_does_not_apply_outside_an_atelier_repo(guard, repo, command):
         ("cd @REPO@ && sleep 60", START_WAIT, "general-purpose"),
         ("cd @REPO@ && until [ -f x ]; do sleep 5; done", START_WAIT, "general-purpose"),
         ("cd @REPO@ && tail -f l", START_WAIT, "general-purpose"),
-        ("cd @REPO@ && uv run mutmut run", START_MUTATION, "testeur"),
+        ("cd @REPO@ && uv run mutmut run", START_MUTATION, "general-purpose"),
         ("cd @REPO@/subdir && sleep 60", START_WAIT, "general-purpose"),
     ],
 )
@@ -1590,8 +1622,8 @@ def test_pa2_1_a_equals_b_argument_assigns_nothing(guard, repo):
         ("cd @S@ && sleep 40", START_WAIT),
     ],
 )
-def test_pa2_2_testeur_cd_rig_wait_and_mutation_refused(guard, repo, scratch, command, start):
-    r = guard(subagent(command, "testeur", repo))
+def test_pa2_2_subagent_cd_rig_wait_and_mutation_refused(guard, repo, scratch, command, start):
+    r = guard(subagent(command, "general-purpose", repo))
     assert r is not None and r.startswith(start), command
 
 
@@ -1697,3 +1729,115 @@ def test_refusal_messages_are_english(guard, repo, command, agent_type):
     reason = guard(subagent(command, agent_type, repo))
     assert reason.startswith("Atelier guard: "), reason
     assert "Garde atelier" not in reason
+
+
+# ---- Read-only whitelist (PA1-1) and normalised tool names (PA1-3)
+
+READ_ONLY_MUTATION_COMMANDS = [
+    "mutmut results",
+    "mutmut show x__mutmut_3",
+    "mutmut html",
+    "mutmut junitxml",
+    "mutmut --help",
+    "mutmut --version",
+    "uv run mutmut results",
+    "cargo mutants --list",
+    "cargo mutants --list-files",
+    "cargo mutants --version",
+    "cargo mutants --help",
+    "npx stryker --version",
+]
+
+SWEEPING_MUTATION_COMMANDS = [
+    "mutmut",
+    "mutmut run",
+    "mutmut apply x__mutmut_1",
+    "mutmut browse",
+    "python -m mutmut run",
+    "python3 -m mutmut run",
+    "uv run python -m mutmut run",
+    ".venv/bin/mutmut run",
+    "@D@/.venv/bin/mutmut run",
+    "cargo +nightly mutants",
+    "cargo mutants",
+    "npx stryker run",
+    "stryker run",
+]
+
+
+@pytest.mark.parametrize("agent_type", ["general-purpose", "implementer"])
+@pytest.mark.parametrize("command", READ_ONLY_MUTATION_COMMANDS)
+def test_pa1_1_read_only_mutation_inspection_not_refused(guard, repo, agent_type, command):
+    assert guard(subagent(command, agent_type, repo)) is None
+
+
+@pytest.mark.parametrize("agent_type", ["general-purpose", "implementer"])
+@pytest.mark.parametrize("command", SWEEPING_MUTATION_COMMANDS)
+def test_pa1_1_pa1_3_sweeping_or_writing_forms_refused(guard, repo, agent_type, command):
+    r = guard(subagent(command, agent_type, repo))
+    assert r is not None and r.startswith(START_MUTATION), command
+
+
+WRAPPED_FORMS_NOT_REFUSED = [
+    "uvx mutmut run",
+    "uv tool run mutmut run",
+    "pipx run mutmut run",
+]
+
+
+@pytest.mark.parametrize("agent_type", ["general-purpose", "implementer"])
+@pytest.mark.parametrize("command", WRAPPED_FORMS_NOT_REFUSED)
+def test_pa1_3_wrapped_forms_not_refused_accepted_residual(guard, repo, agent_type, command):
+    # Accepted residual (decision 2026-12-08): the guard is a deterrent, it does
+    # not peel uvx / uv tool run / pipx run. Changing this must be a conscious act.
+    assert guard(subagent(command, agent_type, repo)) is None
+
+
+FIRST_ARGUMENT_ALLOWED = [
+    "mutmut -h",
+    "mutmut tests-for-mutant x",
+    "mutmut result-ids survived",
+    "mutmut version",
+    "cargo mutants -h",
+    "stryker -h",
+]
+
+FIRST_ARGUMENT_REFUSED = [
+    "cargo mutants -V",
+    "cargo mutants -j2 --list",
+    "cargo mutants -- --list",
+    "cargo mutants -- -- --list",
+    "cargo mutants --cargo-test-arg --list",
+    "mutmut run --help",
+    # Not read-only: runs the stats collection (pytest) and rewrites the pass state.
+    "mutmut print-time-estimates",
+    "stryker run --version",
+]
+
+NOT_MUTATION_TOOLS = [
+    "uvx --with mutmut pytest",
+    "uv tool run --from mutmut python -V",
+    "uvx ruff check",
+    "cargo +nightly build",
+    "mutmut-report",
+    "python -m mutmut_helper",
+]
+
+
+@pytest.mark.parametrize("agent_type", ["general-purpose", "implementer"])
+@pytest.mark.parametrize("command", FIRST_ARGUMENT_ALLOWED)
+def test_whitelist_first_argument_allowed(guard, repo, agent_type, command):
+    assert guard(subagent(command, agent_type, repo)) is None
+
+
+@pytest.mark.parametrize("agent_type", ["general-purpose", "implementer"])
+@pytest.mark.parametrize("command", FIRST_ARGUMENT_REFUSED)
+def test_whitelist_judged_on_first_argument_only(guard, repo, agent_type, command):
+    r = guard(subagent(command, agent_type, repo))
+    assert r is not None and r.startswith(START_MUTATION), command
+
+
+@pytest.mark.parametrize("agent_type", ["general-purpose", "implementer"])
+@pytest.mark.parametrize("command", NOT_MUTATION_TOOLS)
+def test_non_mutation_commands_mentioning_mutmut_stay_allowed(guard, repo, agent_type, command):
+    assert guard(subagent(command, agent_type, repo)) is None

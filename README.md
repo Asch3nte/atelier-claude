@@ -107,7 +107,8 @@ when?". The full rule and the escalation order are in
   applies to subagents only. Refuses a recursive `rm` aimed at the repository
   root, an ancestor, its `.git` or `$HOME`; in an atelier repository, also
   refuses waiting (polling loops, `sleep` of 30 s or more, `tail -f`,
-  `inotifywait`), a mutation sweep run by the tester, and a bare test
+  `inotifywait`), a mutation sweep or write by the direct
+  forms (read-only inspection: `results`, `show`, `--list`, `--version`, stays allowed), and a bare test
   suite when `.githooks/atelier-tests.py` exists. In any repository, it also
   refuses a script outside the repository that receives the root, an ancestor
   or `$HOME`. It is a deterrent, not a
