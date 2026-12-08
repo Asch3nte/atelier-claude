@@ -2,7 +2,7 @@ name: CI
 
 # CI runs the manifest's deterministic gates.
 # The reviews — normal, hostile, security — happen in Claude Code
-# via /atelier-chantier: they need judgement, not an exit code.
+# via /atelier-batch: they need judgement, not an exit code.
 
 on:
   push:

@@ -12,18 +12,18 @@ def _line_template(txt, pattern):
 
 
 def test_tester_sonnet_by_default_everywhere(root):
-    work = (root / "commands" / "atelier-chantier.md").read_text()
+    work = (root / "commands" / "atelier-batch.md").read_text()
     skill = (root / "skills" / "atelier" / "SKILL.md").read_text()
-    agent = (root / "agents" / "testeur.md").read_text()
+    agent = (root / "agents" / "tester.md").read_text()
     assert re.search(r"^model: sonnet$", agent.split("---")[1], re.MULTILINE)
-    block = work[work.index("**`testeur`**") :].split("\n\n")[0]
-    assert re.search(r"[Dd]efaut `sonnet`", block)
+    block = work[work.index("**`tester`**") :].split("\n\n")[0]
+    assert re.search(r"[Dd]efault `sonnet`", block)
     assert "`opus`" in block  # opus on an observed failure
-    assert "parallele" in block and "concurrent" in block  # the parallel exception
-    line = _line_template(skill, r"\| `testeur` \|")
+    assert "parallel" in block and "concurrent" in block  # the parallel exception
+    line = _line_template(skill, r"\| `tester` \|")
     assert "`sonnet`" in line
     assert "opus" in line  # the parallel exception is there too
-    assert "parallele" in line and "concurrent" in line
+    assert "parallel" in line and "concurrent" in line
 
 
 def test_manifest_gives_durations(root):

@@ -3,7 +3,7 @@
 Ce document porte la connaissance metier du projet : ce qu'il faut savoir pour
 prendre une decision de conception correcte, et **pourquoi**.
 
-C'est la matiere de l'agent `expert-domaine`.
+C'est la matiere de l'agent `domain-expert`.
 
 ## Statut des affirmations
 

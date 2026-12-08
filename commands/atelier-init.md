@@ -1,100 +1,111 @@
 ---
-description: "Amorce un projet pour l'atelier : manifeste, portes git, CI, suivi, depot GitHub"
-argument-hint: "[nom-du-projet]"
+description: "Bootstrap a project for the atelier: manifest, git gates, CI, tracking, GitHub repository"
+argument-hint: "[project-name]"
 allowed-tools: ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "Task"]
 ---
 
-# Amorcer un projet
+# Bootstrap a project
 
-Projet demande : "$ARGUMENTS"
+Requested project: "$ARGUMENTS"
 
-Charge d'abord la skill `atelier` : elle porte la convention du manifeste, que
-tu dois respecter a la lettre ici.
+First load the `atelier` skill: it carries the manifest convention, which you
+must follow to the letter here.
 
-Les gabarits sont dans `${CLAUDE_PLUGIN_ROOT}/templates/`.
+The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`.
 
-## 1. Situer le projet
+## 1. Locate the project
 
-- Si un nom est donne en argument et que `~/projets/<nom>` n'existe pas, c'est un
-  nouveau projet : cree le dossier.
-- Sans argument, amorce le depot courant.
-- Si `.claude/project.json` existe deja : **ne recouvre rien**. Affiche le
-  manifeste actuel, dis ce qui manque par rapport aux gabarits, et propose des
-  ajouts cible par cible. Un manifeste sans section `tests` se migre ainsi :
-  la commande actuelle de `commands.test` devient `tests.full`, et
-  `commands.test` passe par `atelier-tests.py full` ; `test:delta` remplace
-  `test:rapide` dans la porte `pre-commit`.
-- **Projets deja amorces** (cles francaises : `commandes`, `portes`,
-  `tests.complet`, `sortie`, `unites`, `zones_de_risque`…) : les anciennes cles
-  restent lues ; mais les noms anglais (`full`, `output`, `units`, `all_if`,
-  `ignore`, `main_branch` et les cles de tete) sont reserves : un mode ou une
-  cle libre de ce nom dans un manifeste ancien change de sens et doit etre
-  renomme a la migration. Propose la migration **cle a cle** vers les cles
-  anglaises du gabarit, sans jamais laisser l'ancienne et la nouvelle cote a
-  cote au meme niveau : les deux a la fois sont une erreur de manifeste
-  (sortie 2). `atelier-tests.py complet` reste accepte (alias de `full`).
+- If a name is given as argument and `~/projets/<name>` does not exist, it is a
+  new project: create the folder.
+- Without an argument, bootstrap the current repository.
+- If `.claude/project.json` already exists: **overwrite nothing**. Show the
+  current manifest, say what is missing compared with the templates, and
+  propose additions target by target. A manifest without a `tests` section is
+  migrated as follows: the current command of `commands.test` becomes
+  `tests.full`, and `commands.test` goes through `atelier-tests.py full`;
+  `test:delta` replaces `test:rapide` in the `pre-commit` gate.
+- **Already-bootstrapped projects** (French keys: `commandes`, `portes`,
+  `tests.complet`, `sortie`, `unites`, `zones_de_risque`…): the former keys
+  are still read; but the English names (`full`, `output`, `units`, `all_if`,
+  `ignore`, `main_branch` and the top-level keys) are reserved: a mode or a
+  free key of that name in an old manifest changes meaning and must be renamed
+  during the migration. Propose the migration **key by key** to the
+  template's English keys, never leaving the former and the new key side by
+  side at the same level: both at once are a manifest error (exit 2).
+  `atelier-tests.py complet` is still accepted (alias of `full`).
+- **Already-bootstrapped projects, scripts and names**: their copies of the
+  templates predate the English versions. Propose, target by target, to copy
+  again from `templates/` the gates and hooks (`atelier-gate.sh`,
+  `atelier-tests.py`, `githooks/pre-commit`, `githooks/pre-push`) and the CI
+  (`github-workflows/ci.yml`) — destinations in the step 3 table. And say that
+  agents and commands have new names: `implementeur` → `implementer`,
+  `testeur` → `tester`, `relecteur-hostile` → `hostile-reviewer`,
+  `expert-domaine` → `domain-expert`, `/atelier-chantier` → `/atelier-batch`,
+  `/atelier-portes` → `/atelier-gates` (`qa-runner`, `scribe`, `/atelier-init`
+  unchanged); a project `CLAUDE.md` that cites the old names carries an old
+  block — replace it as in step 4.
 
-`git init` si le dossier n'est pas encore un depot.
+`git init` if the folder is not a repository yet.
 
-## 2. Etablir le manifeste — l'etape qui compte
+## 2. Establish the manifest — the step that matters
 
-Detecte la stack a partir de ce qui est present : `Cargo.toml`, `package.json`,
+Detect the stack from what is present: `Cargo.toml`, `package.json`,
 `pyproject.toml`, `pubspec.yaml`, `go.mod`, `CMakeLists.txt`, `*.csproj`…
 
-Pour chaque cle de `commands`, propose la commande **reelle** de ce projet, en
-te fondant sur ce que tu as trouve : les scripts declares dans `package.json`,
-les outils presents dans les fichiers de configuration, les dependances de dev.
+For each key of `commands`, propose this project's **real** command, based on
+what you found: the scripts declared in `package.json`, the tools present in
+the configuration files, the dev dependencies.
 
-Puis **montre le manifeste propose a la personne et fais-le valider avant
-d'ecrire**. La convention l'exige : un manifeste ne se fabrique jamais en
-silence, parce que tout le reste de l'atelier lui fera confiance aveuglement.
+Then **show the proposed manifest to the person and have it validated before
+writing**. The convention requires it: a manifest is never fabricated in
+silence, because the whole rest of the atelier will trust it blindly.
 
-Laisse vide toute cle dont tu ne connais pas la commande, et **retire-la des
-portes** — une porte qui reference une cle absente bloque volontairement.
+Leave empty any key whose command you do not know, and **remove it from the
+gates** — a gate that references a missing key blocks on purpose.
 
-**Remplis la section `tests`** — c'est elle qui decide de ce que coute chaque
-iteration d'un lot (convention dans la skill, « Les tests ») :
+**Fill in the `tests` section** — it decides what each iteration of a batch
+costs (convention in the skill, "Tests: the verdict, not the stream"):
 
-- `full` : la commande nue de toute la suite. Sur cargo, ajoute
-  `--no-fail-fast` : sans lui, le premier binaire rouge masque tous les autres.
-- `output` : `cargo`, `pytest`, `go`, `unittest`, sinon `generic`. Pour
-  pytest et unittest, mets l'option de durees dans `full`
-  (`--durations=5`, `--durations 5`) : une suite de 30 s ou plus citera ses
-  bancs les plus lents. Pour go, `go test -v` (sans `-v`, pas de durees).
-- `units` : la carte chemin → cible, **derivee du projet, pas devinee**.
-  Rust : `cargo metadata --format-version 1 --no-deps`, un paquet par
-  repertoire, cible `-p <nom>`. Python : un paquet source vers son repertoire de
-  tests. JS/TS : si le lanceur sait trouver seul les tests lies
-  (`jest --findRelatedTests`, `vitest related`), mets `{fichiers}` dans `delta`
-  et une seule unite `""` → `""`. Un repertoire sans tests se declare `null`.
-- `all_if` : ce qui touche tout le monde — manifestes de dependances, verrous,
-  configuration commune de compilation.
-- `delta` : le gabarit, par exemple `cargo test --no-fail-fast {cibles}`.
+- `full`: the bare command of the whole suite. On cargo, add
+  `--no-fail-fast`: without it, the first red binary hides all the others.
+- `output`: `cargo`, `pytest`, `go`, `unittest`, otherwise `generic`. For
+  pytest and unittest, put the durations option in `full`
+  (`--durations=5`, `--durations 5`): a suite of 30 s or more will name its
+  slowest tests. For go, `go test -v` (without `-v`, no durations).
+- `units`: the path → target map, **derived from the project, not guessed**.
+  Rust: `cargo metadata --format-version 1 --no-deps`, one package per
+  directory, target `-p <name>`. Python: a source package to its test
+  directory. JS/TS: if the runner can find related tests by itself
+  (`jest --findRelatedTests`, `vitest related`), put `{fichiers}` in `delta`
+  and a single unit `""` → `""`. A directory without tests is declared `null`.
+- `all_if`: what touches everyone — dependency manifests, lockfiles, shared
+  build configuration.
+- `delta`: the template, for example `cargo test --no-fail-fast {cibles}`.
 
-Deux lanceurs aux sorties differentes (pytest et unittest, cargo et vitest) :
-declare-les chacun sous `tests.suites` — forme decrite dans la skill, « La
-section `tests` du manifeste ». Sinon, reste a plat.
+Two runners with different outputs (pytest and unittest, cargo and vitest):
+declare each under `tests.suites` — form described in the skill, "The
+manifest's `tests` section". Otherwise, stay flat.
 
-Puis verifie la carte : `python3 .githooks/atelier-tests.py delta --list` apres
-avoir touche un fichier de chaque unite. **Un fichier « tied to no unit »
-fait basculer tout delta en suite complete** : une carte trouee annule
-l'economie sans le dire ailleurs que la.
+Then check the map: `python3 .githooks/atelier-tests.py delta --list` after
+touching a file of each unit. **A file "tied to no unit" switches every delta
+to the full suite**: a map with holes cancels the saving without saying so
+anywhere but there.
 
-Demande aussi les `invariants` connus : les contraintes non negociables du
-projet. S'il n'y en a pas encore, laisse la liste vide, elle se remplira.
+Also ask for the known `invariants`: the project's non-negotiable constraints.
+If there are none yet, leave the list empty, it will fill up.
 
-Et les `risk_zones` : les chemins que **atteint** une entree tierce, qui
-portent un invariant ou une machine a etats de protocole — ce que le triage
-lexical ne voit pas (skill `atelier`, « Le budget de passes se lit »). Vide au
-depart si rien n'est encore connu ; chaque faux negatif du triage en ajoute une.
+And the `risk_zones`: the paths that third-party input **reaches**, that carry
+an invariant or a protocol state machine — what lexical triage does not see
+(`atelier` skill, "The pass budget is read, not estimated"). Empty at first if nothing is
+known yet; each false negative of the triage adds one.
 
-## 3. Deposer la structure
+## 3. Lay down the structure
 
-Depuis `${CLAUDE_PLUGIN_ROOT}/templates/` :
+From `${CLAUDE_PLUGIN_ROOT}/templates/`:
 
 | Source | Destination |
 |---|---|
-| `project.json` | `.claude/project.json` (rempli a l'etape 2) |
+| `project.json` | `.claude/project.json` (filled in at step 2) |
 | `atelier-gate.sh` | `.githooks/atelier-gate.sh` (executable) |
 | `atelier-tests.py` | `.githooks/atelier-tests.py` (executable) |
 | `githooks/pre-commit` | `.githooks/pre-commit` (executable) |
@@ -103,60 +114,60 @@ Depuis `${CLAUDE_PLUGIN_ROOT}/templates/` :
 | `RESTE_A_FAIRE.md` | `RESTE_A_FAIRE.md` |
 | `DOMAINE.md` | `docs/DOMAINE.md` |
 
-Remplace `PROJECT_NAME` (manifeste), `NOM_DU_PROJET` et `AAAA-MM-JJ` par les vraies
-valeurs.
+Replace `PROJECT_NAME` (manifest), `NOM_DU_PROJET` and `AAAA-MM-JJ` with the
+real values.
 
-Puis `git config core.hooksPath .githooks` — les portes sont ainsi versionnees
-avec le depot, contrairement a `.git/hooks` que personne ne recupere au clone.
+Then `git config core.hooksPath .githooks` — the gates are thus versioned with
+the repository, unlike `.git/hooks`, which nobody gets on clone.
 
-Ajoute un `.gitignore` adapte a la stack s'il n'y en a pas.
+Add a `.gitignore` suited to the stack if there is none.
 
-## 4. Le CLAUDE.md du projet
+## 4. The project's CLAUDE.md
 
-Cree-le s'il manque, avec au minimum : ce que fait le projet, la stack, le
-renvoi vers `.claude/project.json` pour les commandes, et le renvoi vers
-`docs/DOMAINE.md`. Ne recopie pas les commandes dans le CLAUDE.md — elles
-divergeraient du manifeste.
+Create it if missing, with at least: what the project does, the stack, the
+pointer to `.claude/project.json` for the commands, and the pointer to
+`docs/DOMAINE.md`. Do not copy the commands into CLAUDE.md — they would
+diverge from the manifest.
 
-**Puis insere `${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE-atelier.md` tel quel**, en
-retirant le commentaire d'en-tete. Ce n'est pas une garniture : `CLAUDE.md` est
-le seul fichier **toujours charge**, donc le seul endroit ou la regle « l'atelier
-est le defaut » soit lue avant qu'on ait besoin d'elle. Ecrite ailleurs — dans
-une commande, dans cette skill — elle n'est lue qu'une fois la commande
-invoquee, c'est-a-dire trop tard pour dire qu'il fallait l'invoquer.
+**Then insert `${CLAUDE_PLUGIN_ROOT}/templates/CLAUDE-atelier.md` as is**,
+removing the header comment. It is not a garnish: `CLAUDE.md` is the only
+file **always loaded**, so the only place where the rule "the atelier is the
+default" is read before it is needed. Written elsewhere — in a command, in
+this skill — it is read only once the command is invoked, that is, too late to
+say it should have been invoked.
 
-**Ce piege a ete constate, pas redoute.** Sur onkyo-console, le CLAUDE.md ne
-portait qu'un renvoi — « ce projet utilise l'atelier, voir `/atelier-chantier` »
-— et la regle d'orchestration ne vivait que dans la commande. Un lot entier
-(diagnostic, correctif, tests, portes, suivi) a ete conduit sans un seul agent :
-le renvoi se lisait comme un outil disponible, pas comme une obligation. Un
-renvoi ne contraint pas ; ne le remplace pas par un resume, insere le bloc.
+**This trap was observed, not feared.** On onkyo-console, CLAUDE.md carried
+only a pointer — « ce projet utilise l'atelier, voir `/atelier-chantier` »
+(this project uses the atelier, see `/atelier-chantier`) — and the orchestration rule lived only in the command. A whole batch (diagnosis,
+fix, tests, gates, tracking) was driven without a single agent: the pointer
+read as an available tool, not as an obligation. A pointer does not
+constrain; do not replace it with a summary, insert the block.
 
-Si le CLAUDE.md existe deja et porte un renvoi de ce genre, **remplace-le** par
-le bloc plutot que d'ajouter a cote : deux formulations de la meme regle, l'une
-molle et l'autre ferme, se lisent comme une seule regle molle.
+If CLAUDE.md already exists and carries a pointer of that kind, **replace it**
+with the block rather than adding alongside: two wordings of the same rule,
+one soft and one firm, read as a single soft rule.
 
-## 5. Verifier avant de livrer
+## 5. Check before delivering
 
-Fais reellement tourner `./.githooks/atelier-gate.sh --verdict pre-commit`, puis
-`python3 .githooks/atelier-tests.py full` une fois : si la premiere ligne dit
-« count not recognised », l'`output` choisie ne lit pas ce lanceur — corrige-la. S'il echoue
-parce que le projet est vide, c'est normal — dis-le. S'il echoue parce qu'une
-commande du manifeste est fausse, **corrige le manifeste maintenant** : c'est le
-seul moment ou l'erreur est bon marche.
+Actually run `./.githooks/atelier-gate.sh --verdict pre-commit`, then
+`python3 .githooks/atelier-tests.py full` once: if the first line says
+"count not recognised", the chosen `output` does not read this runner — fix
+it. If it fails because the project is empty, that is normal — say so. If it
+fails because a manifest command is wrong, **fix the manifest now**: it is the
+only moment when the error is cheap.
 
-## 6. Le depot distant
+## 6. The remote repository
 
-Premier commit, puis propose la creation du depot GitHub :
+First commit, then propose creating the GitHub repository:
 
 ```
-gh repo create <nom> --private --source=. --remote=origin --push
+gh repo create <name> --private --source=. --remote=origin --push
 ```
 
-Demande confirmation avant de creer quoi que ce soit de distant, et confirme la
-visibilite : publier un depot est difficile a defaire.
+Ask for confirmation before creating anything remote, and confirm the
+visibility: publishing a repository is hard to undo.
 
-## 7. Rendre compte
+## 7. Report
 
-Ce qui a ete cree, le manifeste retenu, le resultat de la porte, l'URL du depot,
-et ce qui reste a completer — typiquement les cles de `commands` laissees vides.
+What was created, the manifest chosen, the gate result, the repository URL,
+and what remains to complete — typically the `commands` keys left empty.

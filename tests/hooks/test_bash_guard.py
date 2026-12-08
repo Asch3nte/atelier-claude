@@ -265,7 +265,24 @@ def test_missing_cwd_no_refusal(guard, tmp_path):
     assert guard(subagent("sleep 600", cwd=tmp_path / "nope")) is None
 
 
-# ---------------------------------------------------------------- testeur
+# ---------------------------------------------------------------- tester (G4)
+
+
+@pytest.mark.parametrize("agent_type", ["tester", "plugin:tester", "atelier:tester", "x:y:tester"])
+def test_g4_tester_does_not_sweep_mutations(guard, repo, agent_type):
+    r = guard(subagent("cargo mutants --file src/a.rs", agent_type, repo))
+    assert r.startswith(START_MUTATION)
+
+
+@pytest.mark.parametrize(
+    "agent_type",
+    ["implementer", "hostile-reviewer", "qa-runner", "mon-tester", "tester-x", "testers", "Tester"],
+)
+def test_g4_other_agents_still_allowed(guard, repo, agent_type):
+    assert guard(subagent("cargo mutants", agent_type, repo)) is None
+
+
+# ---------------------------------------------------------------- testeur (alias)
 
 
 @pytest.mark.parametrize("agent_type", ["testeur", "atelier:testeur", "x:y:testeur"])

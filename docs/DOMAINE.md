@@ -3,7 +3,7 @@
 Ce document porte la connaissance métier du projet : ce qu'il faut savoir pour
 prendre une décision de conception correcte, et **pourquoi**.
 
-C'est la matière de l'agent `expert-domaine`. La convention complète et les
+C'est la matière de l'agent `domain-expert`. La convention complète et les
 mesures de coût vivent dans `skills/atelier/SKILL.md` ; ce document ne les
 recopie pas.
 
