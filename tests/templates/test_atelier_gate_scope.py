@@ -76,6 +76,13 @@ def refused(r, reason):
     assert "already green" not in r.stdout
 
 
+def refused_alone(r, reason):
+    """Manifest refusal: one ✗ line, then the verdict; no help block (S18 J2)."""
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert r.stdout.splitlines() == [f"✗ scope — {reason}", LAST_FAIL], r.stdout
+    assert "needs a validated scope" not in r.stdout
+
+
 def passed(r, line):
     assert r.returncode == 0, r.stdout + r.stderr
     assert line in r.stdout.splitlines(), r.stdout
@@ -379,7 +386,7 @@ def test_ignored_declaration_refused(run_gate, scoped, git):
     p.write_text(OK_EXEMPT)
     refused(
         verdict(run_gate, d),
-        f'{DECL} is not tracked by git: run "git add {DECL}" (the check reads the index)',
+        f'{DECL} is not tracked by git: run "git add -f {DECL}" (the check reads the index)',
     )
 
 
@@ -391,9 +398,10 @@ def test_untracked_or_ignored_cited_document_refused(run_gate, scoped, git, igno
         stage(git, d, ".gitignore", "docs/scoping/\n")
     (d / DOC).parent.mkdir(parents=True, exist_ok=True)
     (d / DOC).write_text("Status: validated\n")
+    add = "git add -f" if ignored else "git add"
     refused(
         verdict(run_gate, d),
-        f'{DOC} is not tracked by git: run "git add {DOC}" (the check reads the index)',
+        f'{DOC} is not tracked by git: run "{add} {DOC}" (the check reads the index)',
     )
 
 
@@ -445,48 +453,6 @@ def test_declare_exemption_helper_stages_a_valid_declaration(run_gate, scoped, g
 
 
 # ------------------------------------------- amendments S6-S10 (normal review)
-
-
-@pytest.mark.parametrize(
-    "tests",
-    [
-        [],
-        "x",
-        {"main_branch": 5},
-        {"main_branch": ""},
-        {"main_branch": ["main"]},
-        {"branche_principale": 5},
-        {"branche_principale": ""},
-        {"branche_principale": ["main"]},
-    ],
-    ids=[
-        "tests-list",
-        "tests-string",
-        "main-int",
-        "main-empty",
-        "main-list",
-        "old-int",
-        "old-empty",
-        "old-list",
-    ],
-)
-def test_s6_malformed_manifest_never_exit_2_because_of_scope(run_gate, scoped, git, tests):
-    d, c = scoped(tests=tests)
-    r = verdict(run_gate, d)  # `main` is assumed: feat/x is concerned, no declaration
-    assert r.returncode == 1, r.stdout + r.stderr
-    assert f"✗ scope — no declaration file {DECL}" in r.stdout
-    assert c.value() == 0
-    stage(git, d, DECL, OK_EXEMPT)  # a valid declaration: behaves like the old gate
-    passed(verdict(run_gate, d), "✓ scope — exempt (fix): a reason that is long enough")
-    assert c.value() == 1
-
-
-@pytest.mark.parametrize("tests", [[], "x", {"main_branch": 5}, {"main_branch": ""}])
-def test_s6_malformed_manifest_main_is_the_main_branch(run_gate, scoped, git, tests):
-    d, c = scoped(branch=None, tests=tests)
-    r = verdict(run_gate, d)
-    assert r.returncode == 0 and "scope" not in r.stdout, r.stdout + r.stderr
-    assert c.value() == 1
 
 
 def test_s7_absent_command_and_absent_declaration_exits_2(run_gate, repo, git):
@@ -585,58 +551,192 @@ def main_line(r):
     return lines[0]
 
 
-def to_master(git, d, branch):
-    """`main` renamed `master` (no local `main`), then `branch` cut from it."""
-    git(d, "branch", "-m", "main", "master")
-    if branch != "master":
-        git(d, "switch", "-q", "-c", branch)
+MANIFEST = ".claude/project.json"
+MANIFEST_FIX = "fix it to run the scope check"
+STAGED_FIX = "fix it and git add it"
 
 
-@pytest.mark.parametrize("tests", [{"main_branch": "main"}, None], ids=["main-set", "no-tests"])
-def test_s11_master_not_concerned_when_main_is_not_a_local_branch(run_gate, scoped, git, tests):
-    d, c = scoped(branch=None, tests=tests)
-    to_master(git, d, "master")
+def stage_manifest(git, d, c, tests=None, raw=None):
+    text = raw if raw is not None else json.dumps(manifest({"count": c.command}, tests))
+    stage(git, d, MANIFEST, text)
+
+
+@pytest.mark.parametrize("key", ["main_branch", "branche_principale"])
+def test_s17_exact_value_of_the_key_is_not_concerned(run_gate, scoped, git, key):
+    d, c = scoped(branch="release/2.0", tests={key: "release/2.0"})
     r = verdict(run_gate, d)
     assert r.returncode == 0 and "scope" not in r.stdout, r.stdout + r.stderr
     assert c.value() == 1
 
 
-def test_s11_master_concerned_when_main_exists_locally(run_gate, scoped, git):
+def test_s17_master_is_concerned_when_main_branch_is_main_no_fallback(run_gate, scoped, git):
     d, c = scoped(branch=None, tests={"main_branch": "main"})
-    git(d, "branch", "master")
-    git(d, "switch", "-q", "master")
-    refused(verdict(run_gate, d), "no declaration file .atelier/batches/master.md")
-    assert c.value() == 0
-
-
-@pytest.mark.parametrize("main_exists", [True, False], ids=["main-exists", "main-absent"])
-def test_s11_feature_branch_still_concerned_and_help_names_the_main_branch(
-    run_gate, scoped, git, main_exists
-):
-    d, c = scoped(branch=None, tests={"main_branch": "main"})
-    if not main_exists:
-        to_master(git, d, BRANCH)
-    else:
-        git(d, "switch", "-q", "-c", BRANCH)
+    git(d, "branch", "-m", "main", "master")  # no local `main` left
     r = verdict(run_gate, d)
-    refused(r, f"no declaration file {DECL}")
-    if main_exists:
-        assert main_line(r) == MAIN_LINE + "'main' (tests.main_branch in .claude/project.json)."
-    else:
-        assert main_line(r).startswith(MAIN_LINE + "'main', and 'master' since 'main' is not")
+    refused(r, "no declaration file .atelier/batches/master.md")
+    assert main_line(r) == MAIN_LINE + "'main' (tests.main_branch in .claude/project.json)."
     assert c.value() == 0
 
 
-def test_s11_remote_prefixed_main_branch_counts_for_the_short_name(run_gate, scoped, git):
+def test_s17_prefixed_value_is_taken_literally_main_is_concerned(run_gate, scoped, git):
     d, c = scoped(branch=None, tests={"main_branch": "origin/main"})
     git(d, "remote", "add", "origin", str(d / "nowhere"))
+    r = verdict(run_gate, d)
+    refused(r, "no declaration file .atelier/batches/main.md")
+    assert main_line(r) == MAIN_LINE + "'origin/main' (tests.main_branch in .claude/project.json)."
+    assert c.value() == 0
+
+
+@pytest.mark.parametrize("tests", [None, {}, {"suites": {}}], ids=["no-tests", "empty", "no-key"])
+def test_s17_key_absent_means_main(run_gate, scoped, git, tests):
+    d, c = scoped(branch=None, tests=tests)
     r = verdict(run_gate, d)
     assert r.returncode == 0 and "scope" not in r.stdout, r.stdout + r.stderr
     assert c.value() == 1
     git(d, "switch", "-q", "-c", BRANCH)
     r = verdict(run_gate, d)
     refused(r, f"no declaration file {DECL}")
-    assert "'main' (from 'origin/main')" in main_line(r)
+    assert main_line(r) == MAIN_LINE + "'main' (tests.main_branch in .claude/project.json)."
+    assert c.value() == 1  # the run on `main` only; none on feat/x
+
+
+def test_s17_untracked_manifest_refused(run_gate, scoped, git):
+    d, c = scoped()
+    git(d, "rm", "-q", "--cached", MANIFEST)  # K3: gone from the index, still in the tree
+    assert (d / MANIFEST).exists()
+    r = verdict(run_gate, d)
+    refused_alone(
+        r,
+        f'{MANIFEST} is not tracked by git: run "git add {MANIFEST}" (the check reads the '
+        f"index): {MANIFEST_FIX}",
+    )
+    assert c.value() == 0
+
+
+@pytest.mark.parametrize("kind", ["symbolic link", "gitlink"])
+def test_s17_manifest_not_a_regular_file_refused(run_gate, scoped, git, kind):
+    d, c = scoped()
+    git(d, "rm", "-q", "--cached", MANIFEST)
+    if kind == "gitlink":
+        stage_gitlink(git, d, MANIFEST)
+    else:
+        (d / "real.json").write_text((d / MANIFEST).read_text())
+        (d / MANIFEST).unlink()
+        stage_link(git, d, MANIFEST, "../real.json")
+    r = verdict(run_gate, d)
+    refused_alone(
+        r,
+        f"{MANIFEST} must be a regular file tracked by git (here: {kind}): {MANIFEST_FIX}",
+    )
+    assert c.value() == 0
+
+
+def test_s17_invalid_json_in_the_index_refused_even_if_the_tree_is_sound(run_gate, scoped, git):
+    d, c = scoped()
+    sound = (d / MANIFEST).read_text()
+    stage(git, d, MANIFEST, "{ not json")
+    (d / MANIFEST).write_text(sound)  # the tree is fine, the index is not
+    r = verdict(run_gate, d)
+    assert r.returncode == 1, r.stdout + r.stderr
+    prefix = f"✗ scope — {MANIFEST} (as staged) is not valid JSON ("
+    assert any(
+        x.startswith(prefix) and x.endswith(f"): {STAGED_FIX}") for x in r.stdout.splitlines()
+    ), r.stdout
+    assert r.stdout.splitlines()[-1] == LAST_FAIL
+    assert c.value() == 0
+
+
+MB_WHY = "tests.main_branch must be a non-empty branch name, short (no refs/heads/, no surrounding space)"
+OLD_WHY = "tests.branche_principale must be a non-empty branch name, short (no refs/heads/, no surrounding space)"
+ROOT_WHY = "the root and 'tests' must be objects"
+
+
+@pytest.mark.parametrize(
+    "tests, why",
+    [
+        ([], ROOT_WHY),
+        ("x", ROOT_WHY),
+        (None, ROOT_WHY),
+        ({"main_branch": "refs/heads/main"}, MB_WHY),
+        ({"main_branch": "main "}, MB_WHY),
+        ({"main_branch": " main"}, MB_WHY),
+        ({"branche_principale": "refs/heads/main"}, OLD_WHY),
+        ({"main_branch": 5}, MB_WHY),
+        ({"main_branch": ""}, MB_WHY),
+        ({"main_branch": "  "}, MB_WHY),
+        ({"main_branch": ["main"]}, MB_WHY),
+        ({"branche_principale": 5}, OLD_WHY),
+        ({"branche_principale": ""}, OLD_WHY),
+        (
+            {"branche_principale": ["main"]},
+            OLD_WHY,
+        ),
+    ],
+    ids=[
+        "tests-list",
+        "tests-string",
+        "tests-null",
+        "main-refs",
+        "main-trailing-space",
+        "main-leading-space",
+        "old-refs",
+        "main-int",
+        "main-empty",
+        "main-blank",
+        "main-list",
+        "old-int",
+        "old-empty",
+        "old-list",
+    ],
+)
+def test_s17_wrong_types_refused_never_a_silent_default(run_gate, scoped, git, tests, why):
+    d, c = scoped(tests=tests if tests is not None else {})
+    if tests is None:  # JSON `"tests": null`
+        raw = json.dumps({**manifest({"count": c.command}), "tests": None})
+        stage_manifest(git, d, c, raw=raw)
+    stage(git, d, DECL, OK_EXEMPT)  # even a valid declaration does not save it
+    for branch in (BRANCH, "main"):  # on `main` too: no silent "main is the main branch"
+        git(d, "switch", "-q", branch)
+        r = verdict(run_gate, d)
+        refused_alone(r, f"{MANIFEST} (as staged): {why}: {STAGED_FIX}")
+        assert c.value() == 0
+
+
+@pytest.mark.parametrize("raw", ["[1]", '"x"', "5", "null"])
+def test_s17_manifest_root_not_an_object_refused(run_gate, scoped, git, raw):
+    d, c = scoped()
+    stage(git, d, MANIFEST, raw)
+    r = verdict(run_gate, d)
+    assert r.returncode in (1, 2) and "GATE pre-commit: PASS" not in r.stdout, r.stdout
+    if r.returncode == 1:
+        assert (
+            f"✗ scope — {MANIFEST} (as staged): the root and 'tests' must be objects: {STAGED_FIX}"
+            in r.stdout
+        )
+    assert c.value() == 0
+
+
+def test_s17_index_wins_over_the_worktree(run_gate, scoped, git):
+    d, c = scoped(tests={"main_branch": "main"})
+    # index: main_branch = main; tree: main_branch = feat/x (not staged)
+    (d / MANIFEST).write_text(json.dumps(manifest({"count": c.command}, {"main_branch": BRANCH})))
+    refused(verdict(run_gate, d), f"no declaration file {DECL}")
+    # index: main_branch = feat/x; tree back to main: the index still decides
+    stage_manifest(git, d, c, {"main_branch": BRANCH})
+    (d / MANIFEST).write_text(json.dumps(manifest({"count": c.command}, {"main_branch": "main"})))
+    r = verdict(run_gate, d)
+    assert r.returncode == 0 and "scope" not in r.stdout, r.stdout
+    assert c.value() == 1
+
+
+def test_s17_both_keys_conflict_still_exit_2(run_gate, scoped, git):
+    gate = "pre-commit"
+    d, c = scoped(tests={"main_branch": "main", "branche_principale": "main"})
+    r = run_gate(d, "--verdict", gate)
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "both 'tests.main_branch' and 'tests.branche_principale' are set" in r.stderr
+    assert "PASS" not in r.stdout
+    assert c.value() == 0
 
 
 def test_s12_main_branch_changed_in_worktree_only_still_refused(run_gate, scoped, git):
@@ -823,3 +923,73 @@ def test_s16_declaration_nowhere_keeps_the_git_add_message(hooked, gate_env, git
     assert r.returncode != 0, out
     assert f'"git add {DECL}"' in out or f"no declaration file {DECL}" in out
     assert "is not in the index of this commit" not in out
+
+
+# ------------------------------------------------ amendment S18 (J1, J5, J2, J3)
+
+
+@pytest.mark.parametrize("sep", ["\u2028", "\u2029", "\u0085"], ids=["u2028", "u2029", "u0085"])
+def test_s18_j1_raw_line_separator_in_a_json_string_is_valid(run_gate, scoped, git, sep):
+    d, c = scoped(branch=None)
+    raw = json.dumps(manifest({"count": c.command}), ensure_ascii=False)
+    raw = raw.replace('"gates"', f'"doc": "a{sep}b", "gates"')
+    assert sep in raw
+    stage_manifest(git, d, c, raw=raw)
+    r = verdict(run_gate, d)  # main: not concerned, not refused for invalid JSON
+    assert r.returncode == 0 and "scope" not in r.stdout, r.stdout + r.stderr
+    assert c.value() == 1
+    git(d, "switch", "-q", "-c", BRANCH)
+    refused(verdict(run_gate, d), f"no declaration file {DECL}")
+    stage(git, d, DECL, OK_EXEMPT)
+    r = verdict(run_gate, d)
+    assert r.returncode == 0 and "GATE pre-commit: PASS" in r.stdout, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("value", ["refs/heads/main", "main ", " main"])
+@pytest.mark.parametrize("branch", ["main", BRANCH])
+def test_s18_j5_ref_or_spaced_main_branch_refused_explicitly(run_gate, scoped, git, value, branch):
+    d, c = scoped(branch=None, tests={"main_branch": value})
+    git(d, "switch", "-q", "-c", branch) if branch != "main" else None
+    r = verdict(run_gate, d)
+    refused_alone(r, f"{MANIFEST} (as staged): {MB_WHY}: {STAGED_FIX}")
+    assert c.value() == 0
+
+
+def test_s18_j5_comparison_on_the_short_name_only(run_gate, scoped, git):
+    d, c = scoped(branch="refs/heads/main", tests={"main_branch": "main"})
+    refused(verdict(run_gate, d), "no declaration file .atelier/batches/refs/heads/main.md")
+    assert c.value() == 0
+
+
+def test_s18_j6_tests_null_refused_explicitly(run_gate, scoped, git):
+    d, c = scoped(branch=None)
+    raw = json.dumps({**manifest({"count": c.command}), "tests": None})
+    stage_manifest(git, d, c, raw=raw)
+    refused_alone(verdict(run_gate, d), f"{MANIFEST} (as staged): {ROOT_WHY}: {STAGED_FIX}")
+    assert c.value() == 0
+
+
+def test_s18_j3_ignored_manifest_says_git_add_f(run_gate, scoped, git):
+    d, c = scoped(branch=None)
+    git(d, "rm", "-q", "--cached", MANIFEST)
+    (d / ".gitignore").write_text(".claude/\n")
+    git(d, "add", ".gitignore")
+    r = verdict(run_gate, d)
+    refused_alone(
+        r,
+        f'{MANIFEST} is not tracked by git: run "git add -f {MANIFEST}" (the check reads the '
+        f"index): {MANIFEST_FIX}",
+    )
+    assert c.value() == 0
+
+
+def test_s18_j2_untracked_manifest_on_main_is_a_single_line(run_gate, scoped, git):
+    d, _c = scoped(branch=None)
+    git(d, "rm", "-q", "--cached", MANIFEST)
+    r = verdict(run_gate, d)
+    assert r.stdout.count("✗") == 1 and "atelier:" not in r.stdout, r.stdout
+    refused_alone(
+        r,
+        f'{MANIFEST} is not tracked by git: run "git add {MANIFEST}" (the check reads the '
+        f"index): {MANIFEST_FIX}",
+    )

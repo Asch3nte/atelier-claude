@@ -33,6 +33,10 @@ The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`.
   template's English keys, never leaving the former and the new key side by
   side at the same level: both at once are a manifest error (exit 2).
   `atelier-tests.py complet` is still accepted (alias of `full`).
+  **Check `tests.main_branch`** as well: it must be the repository's real main
+  branch (the template's `main` on a `master` repository refuses every commit
+  there), and `.claude/project.json` must be tracked (`git add -f` if
+  `.gitignore` hides it): the scope check reads the index.
 - **Already-bootstrapped projects, scripts and names**: their copies of the
   templates predate the English versions. Propose, target by target, to copy
   again from `templates/` the gates and hooks (`atelier-gate.sh`,
@@ -85,6 +89,17 @@ costs (convention in the skill, "Tests: the verdict, not the stream"):
 - `all_if`: what touches everyone — dependency manifests, lockfiles, shared
   build configuration.
 - `delta`: the template, for example `cargo test --no-fail-fast {cibles}`.
+- `main_branch`: **the repository's real main branch**, read with git, never
+  assumed, in this order: (1) the default branch of a remote: for each
+  `git remote`, `git symbolic-ref --short refs/remotes/<remote>/HEAD` with the
+  leading `<remote>/` removed, otherwise `git ls-remote --symref <remote> HEAD`;
+  (2) failing that, the current branch (`git symbolic-ref --short HEAD`). If
+  nothing determines it, or if the remotes disagree, **ask the person**; do
+  not guess. After `gh repo create --push`, it is the branch that was pushed.
+  Write the short name (no `refs/heads/`, no surrounding space) in
+  `tests.main_branch` and **tell the person which branch you wrote**: the scope
+  check exempts exactly this branch (no prefix stripping, no fallback to
+  `main`/`master`).
 
 Two runners with different outputs (pytest and unittest, cargo and vitest):
 declare each under `tests.suites` — form described in the skill, "The
@@ -153,7 +168,9 @@ one soft and one firm, read as a single soft rule.
 
 ## 5. Check before delivering
 
-Actually run `./.githooks/atelier-gate.sh --verdict pre-commit`, then
+First `git add` the manifest and the files you just created (the scope check
+reads the index: an untracked manifest is refused). Then actually run
+`./.githooks/atelier-gate.sh --verdict pre-commit`, then
 `python3 .githooks/atelier-tests.py full` once: if the first line says
 "count not recognised", the chosen `output` does not read this runner — fix
 it. If it fails because the project is empty, that is normal — say so. If it

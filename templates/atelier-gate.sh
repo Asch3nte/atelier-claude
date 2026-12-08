@@ -18,14 +18,16 @@
 # gate, which waits for its step: deadlock).
 # ATELIER_NO_CACHE=1 (formerly ATELIER_SANS_CACHE) runs the gate even if cached.
 # Scope check (pre-commit gate only, before any step and outside the cache: it
-# runs on every call): on a branch other than the main one (`tests.main_branch`,
-# formerly `tests.branche_principale`, read in the index's manifest, `main` by
-# default; `<remote>/<b>` counts as <b>; not a local branch: `main` and `master`
-# too), the commit requires `.atelier/batches/<branch>.md` with a
+# runs on every call): on a branch other than the main one (exactly the value of
+# `tests.main_branch`, formerly `tests.branche_principale`, `main` if the key is
+# absent; no prefix stripping, no fallback; /atelier-init writes it), the commit
+# requires `.atelier/batches/<branch>.md` with a
 # `Scope: docs/scoping/<feature>.md` (or `docs/SCOPE.md`) line pointing to a
 # document marked `Status: validated`, or an `Exempt: fix|refactor|listed —
 # <reason>` line. Both are read in the commit's index, as regular files, by
-# literal path. Otherwise FAIL (exit 1).
+# literal path. Otherwise FAIL (exit 1). The main branch is read in the same
+# index: an untracked manifest, a non-regular entry, unreadable JSON or wrong
+# types refuse the check, with the message saying what to fix.
 # Detached HEAD and outside git: the check says it is skipped, on one line.
 set -uo pipefail
 
@@ -147,8 +149,8 @@ def index_entry(root,rel,env=None):
     return "unmerged" if unmerged else None
 def blob_text(root,blob):
     return git(root,"cat-file","blob",blob).decode("utf-8",errors="replace")
-def indexed_lines(root,rel,missing):
-    """(None, lines) for a regular file of the commit's index (S5, S14), else
+def indexed_text(root,rel,missing):
+    """(None, text) for a regular file of the commit's index (S5, S14), else
     (reason, None); `missing` is the reason when rel is nowhere."""
     try:
         entry=index_entry(root,rel)
@@ -162,63 +164,45 @@ def indexed_lines(root,rel,missing):
             path=os.path.join(root,rel)
             if not os.path.lexists(path): return missing,None
             if os.path.isdir(path) and not os.path.islink(path): return not_regular(rel,"directory"),None
-            return untracked(rel),None
+            return untracked(root,rel),None
         if entry=="unmerged": return "%s: unreadable (unmerged in the index)"%shown(rel),None
         mode,blob=entry
         if mode not in REGULAR:
             return not_regular(rel,{"120000":"symbolic link","160000":"gitlink"}.get(mode,"mode "+mode)),None
-        return None,blob_text(root,blob).splitlines()
+        return None,blob_text(root,blob)
     except OSError as e:
         return "%s: unreadable (%s)"%(shown(rel),shown(e.strerror or str(e))),None
-def untracked(rel):
-    return "%s is not tracked by git: run \"git add %s\" (the check reads the index)"%(shown(rel),shown(rel))
+def untracked(root,rel):
+    ignored=git(root,"ls-files","-o","-i","--exclude-standard","--",rel)  # untracked and ignored
+    add="git add -f" if ignored else "git add"
+    return "%s is not tracked by git: run \"%s %s\" (the check reads the index)"%(shown(rel),add,shown(rel))
 def not_regular(rel,what):
     return "%s must be a regular file tracked by git (here: %s)"%(shown(rel),what)
-def main_branches(root,m):
-    """Branches the scope check leaves alone, and how to say so in a refusal.
-    S12: tests.main_branch is read in the index's manifest (an unstaged edit does
-    not move it); untracked manifest: the working tree's, already loaded (m).
-    S6: a malformed value is left to the test steps, `main` here.
-    S11: `<remote>/<b>` counts as <b>; a main branch that is not a local branch
-    also leaves `main` and `master` alone (`git init` without init.defaultBranch)."""
-    src=m
+class Refusal(Exception):
+    pass
+def main_branch(root):
+    """The main branch, left alone by the scope check: the exact value of
+    tests.main_branch (formerly tests.branche_principale), `main` if the key is
+    absent. One rule: no prefix stripping, no fallback. The manifest is read in
+    the commit's index (S12); one that cannot be read there refuses the check."""
+    why,text=indexed_text(root,MANIFEST_REL,"%s does not exist"%MANIFEST_REL)
+    if why: raise Refusal("%s: fix it to run the scope check"%why)
     try:
-        entry=index_entry(root,MANIFEST_REL)
-        if entry is not None:
-            src={}
-            if entry!="unmerged" and entry[0] in REGULAR:
-                src=json.loads(blob_text(root,entry[1]))
-    except (OSError,ValueError):
-        src={}
-    tests=src.get("tests") if isinstance(src,dict) else None
-    raw="main"
-    if isinstance(tests,dict):
-        if "main_branch" in tests and "branche_principale" in tests:
-            print("\rMANIFEST_ERROR\tboth 'tests.main_branch' and 'tests.branche_principale' are set; keep only 'tests.main_branch'"); sys.exit(0)
-        key=spelling(tests,"main_branch",TESTS_FORMER)
-        if key and isinstance(tests[key],str) and tests[key].strip():
-            raw=tests[key]
-    main=raw
-    try:
-        remotes=git(root,"remote").decode("utf-8","surrogateescape").split()
-    except OSError:
-        remotes=[]
-    for r in sorted(remotes,key=len,reverse=True):
-        if main.startswith(r+"/") and len(main)>len(r)+1:
-            main=main[len(r)+1:]; break
-    ref=main if main.startswith("refs/heads/") else "refs/heads/"+main
-    try:
-        git(root,"show-ref","--verify","--quiet",ref); local=True
-    except OSError:
-        local=False
-    mains=[main]
-    said="'%s'"%shown(main)+("" if raw==main else " (from '%s')"%shown(raw))
-    if not local:
-        extra=[b for b in ("main","master") if b!=main]
-        mains+=extra
-        said+=", and %s since '%s' is not a local branch"%(" and ".join("'%s'"%b for b in extra),shown(main))
-    return mains,said
-def scope(m,root,head):
+        src=json.loads(text)
+    except (ValueError,RecursionError) as e:
+        raise Refusal("%s (as staged) is not valid JSON (%s): fix it and git add it"%(MANIFEST_REL,shown(str(e))))
+    tests=src.get("tests",{}) if isinstance(src,dict) else None
+    if not isinstance(tests,dict):
+        raise Refusal("%s (as staged): the root and 'tests' must be objects: fix it and git add it"%MANIFEST_REL)
+    if "main_branch" in tests and "branche_principale" in tests:
+        print("\rMANIFEST_ERROR\tboth 'tests.main_branch' and 'tests.branche_principale' are set; keep only 'tests.main_branch'"); sys.exit(0)
+    key=spelling(tests,"main_branch",TESTS_FORMER)
+    if key is None: return "main"
+    name=tests[key]
+    if not isinstance(name,str) or not name.strip() or name!=name.strip() or name.startswith("refs/heads/"):
+        raise Refusal("%s (as staged): tests.%s must be a non-empty branch name, short (no refs/heads/, no surrounding space): fix it and git add it"%(MANIFEST_REL,key))
+    return name
+def scope(root,head):
     """Scope check of the pre-commit gate. Returns (marker, text, main): ("", "", "")
     when not concerned (main branch), SCOPE_OK / SCOPE_SKIPPED with one info line,
     SCOPE_REFUSED with the reason; `main` says which branches are left alone."""
@@ -227,13 +211,17 @@ def scope(m,root,head):
     if head=="error" or not head.startswith("refs/heads/"):
         return "SCOPE_REFUSED","cannot read the current branch (git symbolic-ref HEAD)",""
     branch=head[len("refs/heads/"):]
-    mains,said=main_branches(root,m)
-    if branch in mains or head in mains: return "","",""
+    try:
+        main=main_branch(root)
+    except Refusal as e:
+        return "SCOPE_REFUSED",str(e),""
+    said="'%s'"%shown(main)
+    if main==branch: return "","",""
     rel=".atelier/batches/%s.md"%branch
-    why,lines=indexed_lines(root,rel,"no declaration file %s"%shown(rel))
+    why,text=indexed_text(root,rel,"no declaration file %s"%shown(rel))
     if why: return "SCOPE_REFUSED",why,said
     found=None
-    for line in lines:
+    for line in text.splitlines():
         hit=DECLARATION.match(line.strip().lstrip("﻿").lstrip())
         if hit: found=hit; break
     if not found:
@@ -253,10 +241,10 @@ def scope(m,root,head):
     parts=value.split("/")
     if not SCOPE_PATH.fullmatch(value) or "\0" in value or any(p in ("",".","..") for p in parts):
         return "SCOPE_REFUSED","%s: Scope '%s' is neither docs/SCOPE.md nor docs/scoping/<feature>.md"%(shown(rel),shown(value)),said
-    why,lines=indexed_lines(root,value,"%s: Scope %s does not exist"%(shown(rel),shown(value)))
+    why,text=indexed_text(root,value,"%s: Scope %s does not exist"%(shown(rel),shown(value)))
     if why: return "SCOPE_REFUSED",why,said
     status=None
-    for line in lines:
+    for line in text.splitlines():
         t=line.strip().lstrip("﻿").strip()
         if t.startswith("Status:"): status=t; break
     if status!="Status: validated":
@@ -295,7 +283,7 @@ try:
         lines.append("%s\t%s"%(key,encode(cmd)))
     # Scope check last: a manifest error, then a missing command (exit 2), come first.
     if gate=="pre-commit" and sys.argv[4] and not any(l.startswith("\rMISSING") for l in lines):
-        marker,text,said=scope(m,sys.argv[3],sys.argv[4])
+        marker,text,said=scope(sys.argv[3],sys.argv[4])
         if marker=="SCOPE_REFUSED":
             print("\rSCOPE_REFUSED\t%s\t%s"%(said,text)); sys.exit(0)
         if marker:
@@ -323,10 +311,12 @@ case "$_ag_steps" in
     {
       _ag_why="${_ag_steps#*$'\t'}"; _ag_main="${_ag_why%%$'\t'*}"; _ag_why="${_ag_why#*$'\t'}"
       echo "✗ scope — $_ag_why"
-      echo "atelier: this branch needs a validated scope or a declared exemption, in .atelier/batches/<branch>.md:"
-      echo "atelier:   run /atelier-scope, then write \"Scope: docs/scoping/<feature>.md\" (document marked \"Status: validated\");"
-      echo "atelier:   or write \"Exempt: fix|refactor|listed — <reason, at least 10 characters>\"."
-      [ -n "$_ag_main" ] && echo "atelier: no declaration needed on the main branch: $_ag_main (tests.main_branch in .claude/project.json)."
+      if [ -n "$_ag_main" ]; then  # empty: manifest or branch problem, not a scope one
+        echo "atelier: this branch needs a validated scope or a declared exemption, in .atelier/batches/<branch>.md:"
+        echo "atelier:   run /atelier-scope, then write \"Scope: docs/scoping/<feature>.md\" (document marked \"Status: validated\");"
+        echo "atelier:   or write \"Exempt: fix|refactor|listed — <reason, at least 10 characters>\"."
+        echo "atelier: no declaration needed on the main branch: $_ag_main (tests.main_branch in .claude/project.json)."
+      fi
       echo "GATE $_ag_gate: FAIL (scope)"
     } >&"$_ag_fd"
     forget_fingerprint; exit 1 ;;
