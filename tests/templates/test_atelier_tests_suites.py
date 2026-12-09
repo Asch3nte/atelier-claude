@@ -93,9 +93,15 @@ def multi(repo):
     return _multi
 
 
+def nopid(text):
+    """`text` with the pid of every run log written `<pid>`: each run writes
+    tests-<mode>[.<suite>].<pid>.log (B1), a name no test can know in advance."""
+    return re.sub(r"\.\d+\.log\b", ".<pid>.log", text)
+
+
 def logs(d):
     folder = d / ".git" / "atelier"
-    return sorted(p.name for p in folder.glob("*.log")) if folder.is_dir() else []
+    return sorted(nopid(p.name) for p in folder.glob("*.log")) if folder.is_dir() else []
 
 
 def blocks(output):
@@ -130,8 +136,8 @@ def test_flat_full_without_brackets_historical_log(flat, launch):
     assert r.returncode == 0
     assert re.search(r"^TESTS full: PASS — 3 passed", r.stdout, re.MULTILINE)
     assert "[" not in r.stdout
-    assert "log: .git/atelier/tests-full.log" in r.stdout
-    assert logs(d) == ["tests-full.log"]
+    assert "log: .git/atelier/tests-full.<pid>.log" in nopid(r.stdout)
+    assert logs(d) == ["tests-full.<pid>.log"]
     assert "⚠" not in r.stdout and "slowest" not in r.stdout
 
 
@@ -143,7 +149,7 @@ def test_flat_delta_nothing_to_run_and_list(flat, launch, write):
     write(d, {"src/a.py": "b\n"})
     r = launch(d, "delta")
     assert re.search(r"^TESTS delta: PASS", r.stdout, re.MULTILINE) and "[" not in r.stdout
-    assert logs(d) == ["tests-delta.log"]
+    assert logs(d) == ["tests-delta.<pid>.log"]
     r = launch(d, "delta", "--liste")
     assert r.returncode == 0 and "command: cat out.txt # tests/" in r.stdout
 
@@ -287,8 +293,8 @@ def test_single_suite_multi_form(multi, launch):
     r = launch(d, "complet")
     assert r.returncode == 0
     assert re.search(r"^TESTS full \[A\]: PASS", r.stdout, re.MULTILINE)
-    assert "log: .git/atelier/tests-full.A.log" in r.stdout
-    assert logs(d) == ["tests-full.A.log"]
+    assert "log: .git/atelier/tests-full.A.<pid>.log" in nopid(r.stdout)
+    assert logs(d) == ["tests-full.A.<pid>.log"]
 
 
 def test_declaration_order(multi, launch):
@@ -307,7 +313,7 @@ def test_a_red_then_b_green_both_run(multi, launch):
     assert re.search(r"^TESTS full \[B\]: PASS", r.stdout, re.MULTILINE)
     assert r.stdout.index("[A]") < r.stdout.index("[B]")
     assert "✗" in r.stdout
-    assert logs(d) == ["tests-full.A.log", "tests-full.B.log"]
+    assert logs(d) == ["tests-full.A.<pid>.log", "tests-full.B.<pid>.log"]
 
 
 def test_no_global_line(multi, launch):
@@ -384,7 +390,7 @@ def test_delta_file_only(multi, launch, write):
     r = delta(d, launch)
     assert r.returncode == 0
     assert status(r.stdout, "A") == "PASS" and status(r.stdout, "B") == "NOTHING TO RUN"
-    assert logs(d) == ["tests-delta.A.log"]
+    assert logs(d) == ["tests-delta.A.<pid>.log"]
 
 
 def test_delta_orphan_all_in_full(multi, launch, write):
@@ -513,12 +519,12 @@ def test_delta_no_file_changed(multi, launch):
 def test_nothing_to_run_does_not_touch_old_log(multi, launch):
     d = multi()
     (d / ".git" / "atelier").mkdir()
-    old = d / ".git" / "atelier" / "tests-delta.A.log"
+    old = d / ".git" / "atelier" / "tests-delta.A.4242.log"
     old.write_text("OLD\n")
     r = delta(d, launch)
     assert status(r.stdout, "A") == "NOTHING TO RUN"
     assert old.read_text() == "OLD\n"
-    assert "tests-delta.A.log" not in r.stdout
+    assert "tests-delta.A.4242.log" not in r.stdout
 
 
 def test_delta_resolved_before_execution_no_partial_execution(multi, launch, write):
@@ -548,7 +554,7 @@ def test_named_mode_in_one_only(multi, launch):
         r.stdout,
         re.MULTILINE,
     )
-    assert logs(d) == ["tests-rapide.A.log"]
+    assert logs(d) == ["tests-rapide.A.<pid>.log"]
 
 
 def test_named_mode_exit_per_suite(multi, launch):
@@ -614,7 +620,7 @@ def test_suite_restricted(multi, launch):
     d = multi()
     r = launch(d, "complet", "--suite", "B")
     assert r.returncode == 0
-    assert [b[1] for b in blocks(r.stdout)] == ["B"] and logs(d) == ["tests-full.B.log"]
+    assert [b[1] for b in blocks(r.stdout)] == ["B"] and logs(d) == ["tests-full.B.<pid>.log"]
 
 
 def test_suite_unknown_exit_2(multi, launch):
@@ -1086,8 +1092,8 @@ def test_f2_english_suites_full_under_both_mode_names(english_multi, launch, mod
     assert re.search(
         r"^TESTS full \[A\]: PASS — 3 passed, 0 failed, 0 skipped \(", r.stdout, re.MULTILINE
     )
-    assert "  log: .git/atelier/tests-full.A.log" in r.stdout.splitlines()
-    assert logs(d) == ["tests-full.A.log", "tests-full.B.log"]
+    assert "  log: .git/atelier/tests-full.A.<pid>.log" in nopid(r.stdout).splitlines()
+    assert logs(d) == ["tests-full.A.<pid>.log", "tests-full.B.<pid>.log"]
 
 
 @pytest.mark.parametrize("mode", ["full", "complet"])

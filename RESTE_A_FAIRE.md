@@ -1,6 +1,6 @@
 # Reste à faire — atelier-claude
 
-> Mis à jour le 2026-12-08
+> Mis à jour le 2026-12-09
 >
 > Suivi actif = ce fichier + les fragments non consolidés
 > `.atelier/batches/*.md` (sections `## State` / `## Residues`).
@@ -22,21 +22,16 @@ Cadrage validé le 2026-12-08 et fusionné (PR #29) : `docs/scoping/workflow-aud
 A → B1 → B2 → E → C → D → F, chacun sur sa branche depuis `main`, une session
 par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
 
-- [ ] **Lot A — suivi sans PR d'archivage** (fragments
-  `.atelier/batches/<branche>.md`, consolidation au démarrage de
-  `/atelier-batch`, `merge=union` sur l'archive, `hooks/tracking_check.py` lit
-  les fragments, amendement conditionnel de `~/.claude/CLAUDE.md`). Corrige
-  aussi le faux positif du contrôle 1 du scribe sur les en-têtes « Restes du
-  lot … » (marqueur de fusion dans un en-tête de restes).
-  **État** : livré sur la branche `tracking-fragments`, pas encore fusionné (PR
-  à venir). Registre : `registres/atelier-claude-tracking-fragments.md` ; restes
-  du lot : fragment `.atelier/batches/tracking-fragments.md`.
-- [ ] **Lot B1 — `atelier-tests.py`** : option `--only <chemin>...`, journal par
-  pid, `tests.units` en liste. Couvre l'entrée « `atelier-tests.py` — courses
-  concurrentes et filtre » (section « À faire »).
 - [ ] **Lot B2 — carte et lenteurs** : carte `tests.units` fine, examen de
   `test_atelier_gate_fingerprint.py` et `test_spot_mutant.py`, règle
   d'autorisation de `atelier-tests.py` dans le gabarit de `/atelier-init`.
+  Reçoit de B1 : critère d'acceptation `delta --only templates/atelier-tests.py
+  --list` ne citant que les 5 fichiers `tests/templates/test_atelier_tests_*`
+  (≈ 23 s au lieu de 175 s ; avec la carte actuelle, `tests/templates/` entier).
+  Remède confirmé (2026-12-09) : raccourcir le delta (≈ 4 min ; l'outil Bash
+  bascule en arrière-plan > 180 s). Mesures de B1 : la porte a duré 888 s
+  (180 s à la porte 1) ; `test_atelier_tests_lock.py` ≈ 33 s (écrivain tardif,
+  25 courses).
 - [ ] **Lot E — nettoyage au début du lot** : fragments et restes, registres
   (archivés), journaux `spot-mutant.<pid>.log` morts, worktrees absents,
   branches à PR fusionnée, harnais et caches. Couvre l'item « journaux
@@ -44,42 +39,34 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
 - [ ] **Lot C — discipline de l'orchestrateur** : ligne normée par passe et
   détection de stagnation, avertissement au 2e lot, `git push` borné et
   vérifié, outils du dépôt (jamais les hooks) pour un lot sur le plugin.
+  Remède confirmé (2026-12-09) : l'orchestrateur n'attend que des tâches suivies
+  par le harnais ; garde contre `pgrep -f` + boucle `sleep` (motif qui se
+  reconnaît lui-même, incident du 2026-12-08).
 - [ ] **Lot D — discipline des agents** : `bash_guard` refuse
   `run_in_background` aux sous-agents (mesurer d'abord l'entrée JSON du hook),
   chemin d'atteinte par classe, pas de copie de porte pendant une porte.
+  Remède confirmé (2026-12-09) : `bash_guard` refuse `run_in_background` d'une
+  suite aux sous-agents. Incident du 2026-12-09 : un implementer a lancé
+  `timeout 580 … delta` au premier plan ; l'outil Bash l'a basculé en arrière-plan
+  à 180 s, et il l'a laissé orphelin à son rapport (tué par l'orchestrateur).
 - [ ] **Lot F — mode autonome** : script pilote `claude -p` par lot, refus
   listés au cadrage, `--decide`, `--merge`, liste d'autorisations validée par
   la personne avant la première nuit.
 
 ## À faire
 
+### Restes du lot tracking-fragments (registre `atelier-claude-tracking-fragments.md`)
+
+- [ ] L'interface GitHub (merge, « Update branch ») applique-t-elle `merge=union` ? Non mesuré.
+- [ ] Récupération par sha (`BASE_SHA`) sur GitHub et sémantique de `pull_request.base.sha` : non mesurées.
+- [ ] Étape CI « Check the tracking fragments » testée seulement par le texte du yaml (shell non exécuté).
+- [ ] Nouveaux bancs du lot non vérifiés par mutation.
+- [ ] Hypothèse non vérifiée : détection de l'index temporaire (`git commit -- <chemins>`, `GIT_INDEX_FILE`) par la porte.
+- [ ] Amendement de `~/.claude/CLAUDE.md` (texte dans le registre) : en attente de relecture par la personne, non appliqué.
+- [ ] Doublons H2 déjà sur main : irréparables (archive en ajout seul), acceptés.
+
 <!-- atelier:residues -->
 
-- **Blocages d'orchestration — remèdes mécaniques** (proposés, à confirmer par
-  la personne ; incident du 2026-12-08, registre
-  `registres/atelier-claude-tracking-fragments.md`). Un tester a lancé le delta
-  en arrière-plan (contre la règle) ; le code a changé pendant la course
-  (verdict périmé) ; l'orchestrateur a attendu par `while pgrep -f … ; do sleep`
-  dont le motif se reconnaissait lui-même (attente infinie, blocage récurrent).
-  - B1 : verrou par mode + file d'attente dans `atelier-tests.py` ;
-  - D : `bash_guard` refuse `run_in_background` d'une suite aux sous-agents ;
-  - C : l'orchestrateur n'attend que des tâches suivies par le harnais ; garde
-    contre `pgrep -f` + boucle `sleep` ;
-  - observation : l'outil Bash bascule en arrière-plan les commandes > 180 s ;
-    le delta de `tests/templates/` (≈ 4 min) y passe, même avec « premier
-    plan » → cause à traiter par B2 (durée du delta).
-
-- **`atelier-tests.py` — courses concurrentes et filtre** (constats hors lot
-  `atelier-init-path`, 2026-12-08).
-  1. (C3) Deux `atelier-tests.py delta` concurrents écrivent le même
-     `.git/atelier/tests-delta.log`. Observé : la porte a rendu « ✓ test:delta …
-     TESTS delta: PASS — 1106 passed, 1 failed » (verdict incohérent) pendant
-     qu'un tester faisait tourner sa propre course en arrière-plan. Piste :
-     journal par pid ou verrou par mode.
-  2. (à vérifier) `atelier-tests.py delta -- <fichier>` ne restreint pas la
-     course : > 120 s sur ce dépôt (unité `tests/templates/` entière ?), deux
-     testers ont contourné par pytest direct.
-  → lot B1 de l'audit du workflow (journal par pid, `--only`).
 - **Triage — faux positif « format seul »** (justification : moins coûteux).
   Une zone de risque touchée par du seul reformatage monte au niveau 2 ; la
   personne abaisse le niveau, comme au lot 0 (2 passes adverses opus xhigh

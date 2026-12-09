@@ -96,6 +96,12 @@ costs (convention in the skill, "Tests: the verdict, not the stream"):
   directory. JS/TS: if the runner can find related tests by itself
   (`jest --findRelatedTests`, `vitest related`), put `{fichiers}` in `delta`
   and a single unit `""` → `""`. A directory without tests is declared `null`.
+  A prefix whose tests live in several places takes a list of targets
+  (`"src/x/": ["tests/x/", "tests/integration/x/"]`) — **only once the
+  project's `.githooks/atelier-tests.py` is the current one**: an older copy
+  fails on a list (exit 2 in the suites form; in the flat form the delta crashes,
+  exit 1, read as red).
+  Copy the script again first (step 3 table).
 - `all_if`: what touches everyone — dependency manifests, lockfiles, shared
   build configuration.
 - `delta`: the template, for example `cargo test --no-fail-fast {cibles}`.
