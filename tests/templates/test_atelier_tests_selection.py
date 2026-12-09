@@ -131,7 +131,9 @@ def test_all_if_escalation(at, in_repo, write):
     command, desc, escalation = at.select(CONF, None)
     assert command is None
     assert escalation == "pyproject.toml touched (all_if: pyproject.toml)"
-    assert re.fullmatch(r"main@[0-9a-f]{7}", desc)
+    # B1: the origin of the files is part of the description (`since <base>`
+    # or `given by --only`); never shown on escalation, where the reason is.
+    assert re.fullmatch(r"since main@[0-9a-f]{7}", desc)
 
 
 def test_orphan_escalation(at, in_repo, write):

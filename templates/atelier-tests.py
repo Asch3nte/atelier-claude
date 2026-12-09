@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """The atelier's test runner: the suite runs, only the verdict comes back.
 
-    usage: atelier-tests.py <mode> [--since REF] [--list] [--suite NAME] [-- args...]
+    usage: atelier-tests.py <mode> [--since REF | --only PATH...] [--list]
+                            [--suite NAME] [-- args...]
 
     mode    delta, or any command key of the manifest's `tests` section
             (full, quick...). `delta` only runs the units touched since the
             main branch. `complet` is accepted as an alias of `full`.
     --since REF    base of the delta (default: merge-base with tests.main_branch;
                    without a merge-base, the delta escalates to full)
+    --only PATH... delta only: computed as if only these paths had changed
+                   (no git diff), through units, all_if and ignore. Takes the
+                   arguments up to the next `--...` one; repeatable. Paths are
+                   relative to the current directory and must lie in the
+                   repository; a path tied to no unit exits with 2, never
+                   escalates to full. Exclusive with --since.
     --list         says what delta would run, without running anything
     --suite NAME   suites form: only runs that suite
     -- args        appended as is to the command (a test name filter);
@@ -33,16 +40,34 @@ the English one is absent. Both at the same level is a manifest error (exit 2):
 never a silent choice.
 
 Two manifest forms, told apart by the presence of `tests.suites`:
-  - flat: `tests` directly holds full, delta, output, units... ;
-    output and log (.git/atelier/tests-<mode>.log) from before the suites;
+  - flat: `tests` directly holds full, delta, output, units... ; output from
+    before the suites, log .git/atelier/tests-<mode>.<pid>.log;
   - suites: `tests.suites = {name: {full, delta, output, units, all_if,
     <mode>...}}`, with ignore, all_if and main_branch at the `tests` level.
     A project with several runners (pytest and unittest, cargo and vitest)
     declares each of them there. The suites run one after the other in the
     manifest's order, without stopping at the first red; each one gives its
-    `TESTS <mode> [name]` block and its log tests-<mode>.<name>.log. The delta
-    ties each file to the suites whose units cover it; a file that none ties
-    turns everything to full.
+    `TESTS <mode> [name]` block and its log tests-<mode>.<name>.<pid>.log. The
+    delta ties each file to the suites whose units cover it; a file that none
+    ties turns everything to full.
+
+A `units` value is a target, a list of targets (all of them run, in order,
+without duplicates) or null (a unit without tests).
+
+Each run writes its own log, named after its pid, and reads its verdict there;
+the 10 most recent logs of a mode (of a suite) are kept, older ones deleted by
+every run, with or without the lock.
+While the mode's lock can be taken, two runs of
+the same mode never overlap: the later one waits, in no arrival order. When it
+cannot be taken (lock file not ours or not a regular file, no locking support,
+no `fcntl`), the run says so in one stderr line and runs anyway: runs of the
+same mode may then overlap. Per-pid logs and reading the verdict back through
+the run's own descriptor are what keep each verdict right in that case: do not
+remove them. The lock is <git-dir>/atelier/tests-<mode>.lock; a run waits
+for it up to ATELIER_TESTS_LOCK_TIMEOUT seconds (600 by default), then exits
+with 2 without running anything. A run that waited reads the manifest and the
+tree again before running. Runs that only list or have nothing to run take no
+lock.
 
 A suite of 30 s or more names its three slowest tests, if the manifest's
 command asks for durations (`--durations`: pytest, unittest 3.12+; go: with
@@ -53,6 +78,7 @@ Exit codes: 0 green (or nothing to run), 1 red, 2 manifest or usage.
 """
 
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -61,6 +87,11 @@ import subprocess
 import sys
 import sysconfig
 import time
+
+try:
+    import fcntl
+except ImportError:  # not POSIX: the runs are not serialised, and say so
+    fcntl = None
 
 MAX_DETAILED_FAILURES = 10
 MAX_LINES_PER_FAILURE = 5
@@ -71,6 +102,19 @@ SLOWEST_COUNT = 3
 # Invocation duration (s) beyond which we warn: Claude Code's Bash tool cuts at
 # 120 s by default (its tool description: « default 120000 » ms).
 WARNING_THRESHOLD = 90
+# Logs kept per mode (per suite of a mode), the current run's included.
+KEPT_LOGS = 10
+# Longest mode in a lock or log name, in bytes: the bound of a suite name.
+# Past it, the name is cut and ends with a short digest of the mode. Without
+# a bound, a flat mode of 238 bytes made `tests-<mode>.<pid>.log` (pid up to
+# 7 digits, pid_max 4194304) longer than NAME_MAX (255): OSError at the log's
+# open(), trace, exit 1 where 7629574 gave 0 — measured, register P3-1.
+FILE_PART_MAX = 64
+# Wait (s) for the lock of a mode a concurrent run holds; overridden by
+# ATELIER_TESTS_LOCK_TIMEOUT (integer >= 0, 0 for the tests).
+LOCK_TIMEOUT = 600
+# Above it (a day), ATELIER_TESTS_LOCK_TIMEOUT is absurd and LOCK_TIMEOUT holds.
+LOCK_TIMEOUT_MAX = 86400
 
 # D2: English key -> former French key. The English key is read first, the
 # former one when it is absent; both at the same level = manifest error.
@@ -241,6 +285,20 @@ def unit_of(path, units):
     return prefixes[0] if prefixes else None
 
 
+def unit_targets(value):
+    """The targets of a `units` value: a string is a single target, null none."""
+    if value is None:
+        return []
+    return [value] if isinstance(value, str) else value
+
+
+def add_targets(targets, value):
+    """Appends the targets of `value` to `targets`, in order, without duplicates."""
+    for target in unit_targets(value):
+        if target not in targets:
+            targets.append(target)
+
+
 def orphans_excerpt(orphans):
     return ", ".join(orphans[:5]) + (" …" if len(orphans) > 5 else "")
 
@@ -252,48 +310,99 @@ def delta_command(template, targets, kept):
     )
 
 
-def select(conf, since):
-    """Returns (command | None, description, escalation_reason | None)."""
+def delta_files(conf, since, only):
+    """The files of the delta and where they come from: (files, origin), or
+    (None, reason) when the delta has no base. With `--only`, its paths stand
+    for the touched files: neither git diff nor merge-base."""
+    if only is not None:
+        return only, "given by --only"
     base, base_name = delta_base(conf, since)
     if base is None:
-        return None, base_name, base_name
-    touched = touched_files(base)
+        return None, base_name
+    return touched_files(base), f"since {base_name}"
+
+
+def refuse_only_orphans(orphans):
+    """With `--only`, a path tied to nothing is a usage error: the person asked
+    for those paths, escalating to full would answer another question."""
+    fail("--only: path(s) tied to no unit: " + ", ".join(orphans))
+
+
+def select(conf, since, only=None):
+    """Returns (command | None, description, escalation_reason | None)."""
+    touched, origin = delta_files(conf, since, only)
+    if touched is None:
+        return None, origin, origin
     if not touched:
-        return None, f"no file changed since {base_name}", None
+        return None, f"no file changed {origin}", None
 
     ignore = get_key(conf, "ignore", [])
     all_if = get_key(conf, "all_if", [])
     units = get_key(conf, "units", {})
+    not_an_object = (
+        f"tests.{key_of(conf, 'units')} must be an object {{prefix: target | [targets] | null}}."
+    )
 
-    targets, without_tests, orphans, kept = [], [], [], []
+    # main's path (7629574), step by step and in its order: every early exit
+    # of main is kept where it was (register, recadrage 1(a)). The only
+    # departures: --only, and the point where main joined the targets.
+    targets, sources, without_tests, orphans, kept, ignored = [], [], [], [], [], []
+    escalation, invalid_units = None, False
     for f in touched:
         if any(matches(f, p) for p in ignore):
+            ignored.append(f)
             continue
         trigger = next((p for p in all_if if matches(f, p)), None)
         if trigger:
-            return None, base_name, f"{f} touched (all_if: {trigger})"
-        prefix = unit_of(f, units)
+            if only is None:
+                return None, origin, f"{f} touched (all_if: {trigger})"
+            # --only: the loop goes on so that an orphan is refused whatever
+            # the order of the paths; the first trigger stays the reason.
+            escalation = escalation or f"{f} touched (all_if: {trigger})"
+            continue
+        try:
+            prefix = unit_of(f, units)
+            target = None if prefix is None else units[prefix]
+        except TypeError:
+            # main's TypeError on a `units` that is not an object: in unit_of
+            # (null, a number, a non-string element), or a list or a string
+            # indexed by a string at `units[prefix]` — checked, Python 3.
+            # Without --only, an all_if has returned already: main's exit.
+            # With --only, refused after the loop, whatever the order of the
+            # paths: an orphan first, then this, then an all_if (register P3-2).
+            if only is None:
+                fail(not_an_object)
+            invalid_units = True
+            continue
         if prefix is None:
             orphans.append(f)
             continue
         kept.append(f)
-        target = units[prefix]
         if target is None:
             without_tests.append(prefix)
         elif target not in targets:
             targets.append(target)
+            sources.append(prefix)
 
+    if orphans and only is not None:
+        refuse_only_orphans(orphans)
+    if invalid_units:
+        fail(not_an_object)
+    if escalation:
+        return None, origin, escalation
     if orphans:
         # On the safe side: a file the manifest ties to nothing may concern
         # anyone. Saying it here is what will get `units` or `ignore`
         # completed instead of paying for the whole suite in silence.
         return (
             None,
-            base_name,
+            origin,
             "file(s) tied to no unit: " + orphans_excerpt(orphans),
         )
 
-    desc = f"{len(touched)} file(s) since {base_name}"
+    desc = f"{len(touched)} file(s) {origin}"
+    if only is not None and ignored:
+        desc += "; ignored: " + orphans_excerpt(ignored)
     if without_tests:
         desc += "; no tests declared: " + ", ".join(sorted(set(without_tests)))
     if not targets:
@@ -302,20 +411,33 @@ def select(conf, since):
     template = conf.get("delta")
     if not template:
         return None, desc, "tests.delta missing from the manifest"
-    command = delta_command(template, targets, kept)
-    return command, desc + " → " + " ".join(targets), None
+    # Here main joined the targets, and anything but strings was str.join's
+    # TypeError (trace, exit 1 — checked, Python 3): a valid list is
+    # expanded, any other invalid value is
+    # exit 2. An invalid value main never joined (untouched prefix, escalation
+    # above) is not looked at — the manifest main accepted stays accepted
+    # (invariant 2).
+    expanded = []
+    for target, prefix in zip(targets, sources):
+        if not valid_unit_value(target):
+            fail(
+                f"tests.{key_of(conf, 'units')}.{prefix} must be a target, "
+                "a non-empty list of targets or null."
+            )
+        add_targets(expanded, target)
+    command = delta_command(template, expanded, kept)
+    return command, desc + " → " + " ".join(expanded), None
 
 
-def select_suites(conf, suites, since):
+def select_suites(conf, suites, since, only=None):
     """The delta of the suites form. Returns {name: (command | None, description,
     escalation_reason | None)} for all the suites, `--suite` or not: a file is
     an orphan only if no suite of the manifest ties it."""
-    base, base_name = delta_base(conf, since)
-    if base is None:
-        return {name: (None, base_name, base_name) for name, _ in suites}
-    touched = touched_files(base)
+    touched, origin = delta_files(conf, since, only)
+    if touched is None:
+        return {name: (None, origin, origin) for name, _ in suites}
     if not touched:
-        desc = f"no file changed since {base_name}"
+        desc = f"no file changed {origin}"
         return {name: (None, desc, None) for name, _ in suites}
 
     ignore = get_key(conf, "ignore", [])
@@ -324,14 +446,15 @@ def select_suites(conf, suites, since):
         name: {"targets": [], "without_tests": [], "kept": [], "escalation": None}
         for name, _ in suites
     }
-    orphans, global_escalation = [], None
+    orphans, ignored, global_escalation = [], [], None
     for f in touched:
         if any(matches(f, p) for p in ignore):
+            ignored.append(f)
             continue
         trigger = next((p for p in all_if if matches(f, p)), None)
         if trigger:
-            global_escalation = f"{f} touched (all_if: {trigger})"
-            break
+            global_escalation = global_escalation or f"{f} touched (all_if: {trigger})"
+            continue
         tied = False
         for name, suite in suites:
             s = state[name]
@@ -347,27 +470,29 @@ def select_suites(conf, suites, since):
                 continue
             tied = True
             s["kept"].append(f)
-            target = units[prefix]
-            if target is None:
+            if units[prefix] is None:
                 s["without_tests"].append(prefix)
-            elif target not in s["targets"]:
-                s["targets"].append(target)
+            add_targets(s["targets"], units[prefix])
         if not tied:
             orphans.append(f)
 
+    if orphans and only is not None:
+        refuse_only_orphans(orphans)
     if global_escalation:
-        return {name: (None, base_name, global_escalation) for name, _ in suites}
+        return {name: (None, origin, global_escalation) for name, _ in suites}
     if orphans:
         reason = "file(s) tied to no unit: " + orphans_excerpt(orphans)
-        return {name: (None, base_name, reason) for name, _ in suites}
+        return {name: (None, origin, reason) for name, _ in suites}
 
     result = {}
     for name, suite in suites:
         s = state[name]
         if s["escalation"]:
-            result[name] = (None, base_name, s["escalation"])
+            result[name] = (None, origin, s["escalation"])
             continue
-        desc = f"{len(touched)} file(s) since {base_name}"
+        desc = f"{len(touched)} file(s) {origin}"
+        if only is not None and ignored:
+            desc += "; ignored: " + orphans_excerpt(ignored)
         if s["without_tests"]:
             desc += "; no tests declared: " + ", ".join(sorted(set(s["without_tests"])))
         if not s["targets"]:
@@ -690,7 +815,8 @@ def read_durations(form, lines):
 
 def check_types(obj, path, expected):
     """Exits with 2 if a present key of `obj` does not have the expected shape:
-    `string`, `list` (of strings) or `units` (object path → string or null).
+    `string`, `list` (of strings) or `units` (object path → string, non-empty
+    list of non-empty strings, or null).
     `expected` is keyed by English name; either spelling is checked, and the
     message names the one written."""
     shapes = {
@@ -700,10 +826,8 @@ def check_types(obj, path, expected):
             "a list of strings",
         ),
         "units": (
-            lambda v: (
-                isinstance(v, dict) and all(x is None or isinstance(x, str) for x in v.values())
-            ),
-            "an object {prefix: target | null}",
+            lambda v: isinstance(v, dict) and all(valid_unit_value(x) for x in v.values()),
+            "an object {prefix: target | [targets] | null}",
         ),
     }
     for new, shape in expected.items():
@@ -711,6 +835,14 @@ def check_types(obj, path, expected):
         k = key_of(obj, new)
         if k is not None and not valid(obj[k]):
             fail(f"{path}.{k} must be {wanted}.")
+
+
+def valid_unit_value(value):
+    """A `units` value: null, a string (empty allowed: `"" -> ""` delegates to
+    the runner), or a non-empty list of non-empty strings."""
+    if value is None or isinstance(value, str):
+        return True
+    return isinstance(value, list) and bool(value) and all(isinstance(x, str) and x for x in value)
 
 
 class ObjectWithDuplicates(dict):
@@ -827,10 +959,171 @@ def log_dir(root):
     return directory
 
 
+def file_part(mode):
+    """`mode` as written in a lock or log name: ASCII, at most FILE_PART_MAX
+    bytes. A longer one keeps its head and ends with `-` and 8 hex digits of
+    the mode's sha256, so two long modes with the same head do not share a
+    lock or a purge."""
+    part = re.sub(r"[^A-Za-z0-9._-]", "_", mode)
+    if len(part) <= FILE_PART_MAX:
+        return part
+    # surrogatepass: a mode read from argv or JSON may hold lone surrogates,
+    # which the default encoding refuses.
+    digest = hashlib.sha256(mode.encode("utf-8", "surrogatepass")).hexdigest()[:8]
+    return part[: FILE_PART_MAX - 9] + "-" + digest
+
+
+def lock_timeout():
+    """ATELIER_TESTS_LOCK_TIMEOUT, or LOCK_TIMEOUT when it is not an integer
+    between 0 and LOCK_TIMEOUT_MAX. Never raises: measured (register H4),
+    400 digits overflowed `time.monotonic() + timeout` (OverflowError) and
+    5,000 exceeded int()'s digit limit (ValueError), each a trace, exit 1."""
+    value = os.environ.get("ATELIER_TESTS_LOCK_TIMEOUT", "")
+    # isdigit() alone accepts "²", which int() refuses: ASCII digits only.
+    if not (value.isascii() and value.isdigit()):
+        return LOCK_TIMEOUT
+    # Leading zeros dropped, the length is checked before int() converts.
+    digits = value.lstrip("0") or "0"
+    if len(digits) > len(str(LOCK_TIMEOUT_MAX)) or int(digits) > LOCK_TIMEOUT_MAX:
+        return LOCK_TIMEOUT
+    return int(digits)
+
+
+def take_lock(directory, mode, root):
+    """Exclusive lock of `mode`, held until the process exits: a second run of
+    the same mode waits instead of writing next to the first one. Returns
+    (held, waited): `held` is False when the run goes on without lock (said in
+    one line), `waited` True when another run held the lock first — the caller
+    then selects again, the manifest and the tree may have changed meanwhile.
+
+    flock and not a pidfile: the kernel releases it when its holder dies.
+    os.open gives a non-inheritable descriptor (PEP 446) and subprocess closes
+    the others (close_fds): the runner does not hold the lock — measured, a
+    `bash -lc` child sees no descriptor on the lock file. Bounded wait by
+    polling, like atelier-gate.sh's lock; past it, exit 2 without running.
+    Polling keeps no arrival order: when several runs wait, the first to poll
+    once the lock is free goes (register H2, measured), not the first arrived."""
+    path = os.path.join(directory, f"tests-{file_part(mode)}.lock")
+    shown = os.path.relpath(path, root)
+
+    def without_lock(reason):
+        print(
+            f"atelier-tests: lock {shown} unavailable ({reason}), tests run without lock",
+            file=sys.stderr,
+        )
+        return False, False
+
+    if fcntl is None:
+        print("atelier-tests: no fcntl on this platform, tests run without lock", file=sys.stderr)
+        return False, False
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError as e:
+        return without_lock(e.strerror)
+    # The descriptor is never closed once the lock is held: closing it would
+    # release the lock, which must last until the process exits.
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True, False
+    except BlockingIOError:
+        pass
+    except OSError as e:
+        os.close(fd)
+        return without_lock(e.strerror)
+    timeout = lock_timeout()
+    # Never `TESTS ` at the head of the line: the gate reads it as a verdict.
+    advice = ""
+    if timeout > WARNING_THRESHOLD:
+        advice = " (the calling tool may cut off before: run in the background)"
+    print(
+        f"atelier-tests: tests {mode} already running (lock {shown}),"
+        f" waiting up to {timeout} s{advice}",
+        file=sys.stderr,
+    )
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        time.sleep(min(0.1, max(0.0, end - time.monotonic())))
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True, True
+        except BlockingIOError:
+            continue
+        except OSError as e:
+            os.close(fd)
+            return without_lock(e.strerror)
+    os.close(fd)
+    fail(f"tests {mode} still running after {timeout} s (lock {shown}): nothing run")
+
+
+def run_log(directory, prefix):
+    """The log of this run: `<prefix>.<pid>.log`, never shared with another run."""
+    return os.path.join(directory, f"{prefix}.{os.getpid()}.log")
+
+
+def purge_logs(directory, prefix, own):
+    """Keeps the KEPT_LOGS most recent logs `<prefix>.<pid>.log` (mtime), `own`
+    always among them, and deletes the others. Called by every run that ran,
+    with or without the mode's lock (register, recadrage 3): without it, runs
+    pile up logs forever (measured, 25 runs -> 25 logs). A run of the same mode
+    may still be writing the log deleted here (no lock on either side): it
+    reads its verdict through its own read descriptor (`execute`), which an
+    unlink does not cut — measured, register H5; only its `log:` line then
+    names a file that is gone (accepted, recadrage 3). A log another purge
+    deleted first is not a failure: FileNotFoundError is passed over, it no
+    longer says "not purged" (register P3-3, measured with 3 runs without
+    lock)."""
+    pattern = re.compile(re.escape(prefix) + r"\.\d+\.log")
+    said = False
+
+    def warn(e):
+        # One line for the whole purge, never `TESTS ` at the head of the line.
+        nonlocal said
+        if not said:
+            said = True
+            print(
+                f"atelier-tests: old logs not purged in {directory} ({e.strerror or e})",
+                file=sys.stderr,
+            )
+
+    try:
+        names = [n for n in os.listdir(directory) if pattern.fullmatch(n)]
+    except OSError as e:
+        warn(e)
+        return
+    dated = []
+    for n in names:
+        path = os.path.join(directory, n)
+        if path == own:
+            continue
+        try:
+            dated.append((os.stat(path).st_mtime, path))
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            warn(e)
+            continue
+    dated.sort(reverse=True)
+    for _, path in dated[KEPT_LOGS - 1 :]:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            warn(e)
+
+
 def execute(command, log):
-    """Runs `command`, raw output to the log. Returns (code, duration, lines)."""
+    """Runs `command`, raw output to the log. Returns (code, duration, lines).
+    The verdict is read through a descriptor of its own, opened on the log
+    before the run, not through the path: a purge by a run of the same mode
+    may have deleted the file meanwhile (register H5, measured:
+    FileNotFoundError, trace, no verdict). Nor through the writing one: a
+    `seek(0)` there moves the offset the runner's leftover children share,
+    and their late writes overwrite the head of the log (register P2-2,
+    measured: `LATE` as first line). The read descriptor is not inherited
+    (open() is non-inheritable, PEP 446; subprocess closes the others)."""
     start = time.time()
-    with open(log, "w", errors="replace") as j:
+    with open(log, "w", errors="replace") as j, open(log, errors="replace") as r:
         j.write(f"$ {command}\n")
         j.flush()
         # Login shell, for the same reason as atelier-gate.sh: rustup, nvm,
@@ -839,9 +1132,8 @@ def execute(command, log):
         code = subprocess.run(
             ["bash", "-lc", command], stdout=j, stderr=subprocess.STDOUT, check=False
         ).returncode
-    duration = time.time() - start
-    with open(log, errors="replace") as reread:
-        lines = reread.read().splitlines()
+        duration = time.time() - start
+        lines = r.read().splitlines()
     return code, duration, lines
 
 
@@ -906,9 +1198,12 @@ def warn_if_long(total_duration):
         )
 
 
-def main_suites(conf, mode, since, listing, extra, wanted_suite, root, json_root=None):
+def main_suites(
+    conf, mode, since, listing, extra, wanted_suite, root, json_root=None, only=None, held=False
+):
     """The suites form: everything is resolved before the first execution, then
-    each suite runs in turn, without stopping at the first red."""
+    each suite runs in turn, without stopping at the first red. Returns the exit
+    code, or None when it had to wait for the lock: the caller selects again."""
     suites = manifest_suites(conf, json_root)
     kept = suites
     if wanted_suite is not None:
@@ -923,7 +1218,7 @@ def main_suites(conf, mode, since, listing, extra, wanted_suite, root, json_root
     # plan: [(name, suite, command | None, selection, line_if_nothing_runs)]
     plan = []
     if mode == "delta":
-        choice = select_suites(conf, suites, since)
+        choice = select_suites(conf, suites, since, only)
         for name, suite in kept:
             command, selection, escalation = choice[name]
             if escalation:
@@ -963,28 +1258,68 @@ def main_suites(conf, mode, since, listing, extra, wanted_suite, root, json_root
         return 0
 
     directory = log_dir(root) if run else None
+    if run and not held:
+        # One lock for the whole invocation, every suite included.
+        _, waited = take_lock(directory, mode, root)
+        if waited:
+            return None
     red, total_duration = False, 0.0
     for name, suite, command, selection, line in plan:
         if not command:
             print(line)
             continue
-        log = os.path.join(directory, f"tests-{mode}.{name}.log")
+        prefix = f"tests-{file_part(mode)}.{name}"
+        log = run_log(directory, prefix)
         form = get_key(suite, "output", DEFAULT_OUTPUT)
         code, duration = report(mode, name, command, form, selection, log, root)
+        purge_logs(directory, prefix, log)
         red = red or code != 0
         total_duration += duration
     warn_if_long(total_duration)
     return 1 if red else 0
 
 
+def repository_paths(paths, origin_dir, root):
+    """The `--only` paths relative to the repository root, posix, without
+    duplicates. Resolved from the directory the script was called from; the
+    parent directory goes through realpath, the last component does not
+    (`.githooks/x` stays itself). A path that does
+    not exist is kept: deleting a file is a change too."""
+    result = []
+    for p in paths:
+        # Symlinks resolved in the parent directory only: `$PWD` or the path
+        # may go through a link to the repository, the last component stays itself.
+        joined = os.path.normpath(os.path.join(origin_dir, p))
+        parent, name = os.path.split(joined)
+        absolute = os.path.join(os.path.realpath(parent), name)
+        relative = os.path.relpath(absolute, root)
+        if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+            fail(f"--only {p}: outside the repository ({root})")
+        relative = relative.replace(os.sep, "/")
+        if relative not in result:
+            result.append(relative)
+    return result
+
+
 def main(argv):
-    since, listing, extra, args, wanted_suite = None, False, [], [], None
+    since, listing, extra, args, wanted_suite, only = None, False, [], [], None, None
     i = 0
     while i < len(argv):
         a = argv[i]
         if a == "--":
             extra = argv[i + 1 :]
             break
+        if a == "--only":
+            # Up to the next `--...` argument: `--` (filter) or another option.
+            paths = []
+            while i + 1 < len(argv) and not argv[i + 1].startswith("--"):
+                paths.append(argv[i + 1])
+                i += 1
+            if not paths:
+                fail("--only expects at least one path")
+            only = (only or []) + paths
+            i += 1
+            continue
         if a in ("--since", "--depuis"):
             if i + 1 >= len(argv):
                 fail(f"{a} expects a git reference")
@@ -1002,13 +1337,42 @@ def main(argv):
         else:
             args.append(a)
         i += 1
+    if not args and only:
+        fail(
+            f"--only swallowed '{only[-1]}': the mode must come before --only"
+            " (atelier-tests.py delta --only PATH...)"
+        )
     if len(args) != 1:
-        fail("usage: atelier-tests.py <delta|full|...> [--since REF] [--list] [-- args]")
+        fail(
+            "usage: atelier-tests.py <delta|full|...> [--since REF | --only PATH...] [--list]"
+            " [--suite NAME] [-- args]"
+        )
     # D3: `complet` is the former name of `full`.
     mode = "full" if args[0] == "complet" else args[0]
+    if only is not None and mode != "delta":
+        fail(f"--only only applies to delta, not to '{mode}'")
+    if only is not None and since is not None:
+        fail("--only and --since exclude each other: --only gives the files, not a base")
 
-    root = git("rev-parse", "--show-toplevel") or os.getcwd()
+    origin_dir = os.getcwd()
+    root = git("rev-parse", "--show-toplevel") or origin_dir
+    if only is not None:
+        only = repository_paths(only, origin_dir, root)
     os.chdir(root)
+    options = (mode, since, listing, extra, wanted_suite, only, root)
+    code = select_and_run(*options)
+    if code is None:
+        # This run waited for the lock: what it selected before may be stale
+        # (register H1, measured: a file renamed during the wait, exit 1 with
+        # no red test). Manifest and tree are read again, under the lock.
+        code = select_and_run(*options, held=True)
+    return code
+
+
+def select_and_run(mode, since, listing, extra, wanted_suite, only, root, held=False):
+    """Reads the manifest, selects, runs. `held`: the lock of `mode` is already
+    held. Returns the exit code, or None when the run had to wait for the lock
+    (nothing run): the caller calls again with `held`."""
     manifest = os.path.join(root, ".claude", "project.json")
     try:
         with open(manifest) as fm:
@@ -1029,7 +1393,7 @@ def main(argv):
     # The form is read from the presence of `suites`, never from their number:
     # a single declared suite keeps brackets and named log.
     if isinstance(conf, dict) and isinstance(conf.get("suites"), dict):
-        return main_suites(conf, mode, since, listing, extra, wanted_suite, root, m)
+        return main_suites(conf, mode, since, listing, extra, wanted_suite, root, m, only, held)
     if wanted_suite is not None:
         fail("--suite requires the suites form of the manifest (tests.suites).")
 
@@ -1047,7 +1411,9 @@ def main(argv):
 
     selection = ""
     if mode == "delta":
-        command, selection, escalation = select(conf, since)
+        # The suites form validates its units in manifest_suites; the flat
+        # form in select, value by value, where they are read.
+        command, selection, escalation = select(conf, since, only)
         if escalation:
             selection = "delta → FULL: " + escalation
             command = command_or_fallback("full")
@@ -1065,9 +1431,16 @@ def main(argv):
             print("selection: " + selection)
         return 0
 
-    log = os.path.join(log_dir(root), f"tests-{mode}.log")
+    directory = log_dir(root)
+    if not held:
+        _, waited = take_lock(directory, mode, root)
+        if waited:
+            return None
+    prefix = f"tests-{file_part(mode)}"
+    log = run_log(directory, prefix)
     form = get_key(conf, "output", DEFAULT_OUTPUT)
     code, duration = report(mode, None, command, form, selection, log, root)
+    purge_logs(directory, prefix, log)
     warn_if_long(duration)
     return 1 if code != 0 else 0
 
