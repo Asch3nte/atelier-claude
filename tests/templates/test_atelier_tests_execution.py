@@ -1,7 +1,7 @@
 """Characterisation of templates/atelier-tests.py: execution, verdict, log.
 
 Contract: codes 0 green / 1 red / 2 manifest-usage; a short summary on standard
-output; the raw output goes to .git/atelier/tests-<mode>.log and is never dumped
+output; the raw output goes to .git/atelier/tests-<mode>.<pid>.log and is never dumped
 outside CI (manifest invariant); in CI, dumped on failure. The « suites » are
 `cat`s of fake outputs: nothing long runs.
 
@@ -57,6 +57,25 @@ def project(repo):
     return _project
 
 
+def nopid(text):
+    """`text` with the pid of every run log written `<pid>` (B1: one log per run)."""
+    return re.sub(r"\.\d+\.log\b", ".<pid>.log", text)
+
+
+def run_logs(d, prefix):
+    """The run logs `<prefix>.<pid>.log` of the throwaway repository, by name."""
+    folder = d / ".git" / "atelier"
+    pattern = re.compile(re.escape(prefix) + r"\.\d+\.log")
+    return sorted(p for p in folder.glob("*.log") if pattern.fullmatch(p.name))
+
+
+def shown_log(d, stdout):
+    """The log named by the `  log: <path>` line of a single-block output."""
+    paths = [lg[len("  log: ") :] for lg in stdout.splitlines() if lg.startswith("  log: ")]
+    assert len(paths) == 1, stdout
+    return d / paths[0]
+
+
 def launch(script, cwd, *args, env=None):
     e = dict(os.environ)
     e.update(env or {})
@@ -81,7 +100,8 @@ def test_usage(script, project, args):
     r = launch(script, project(), *args)
     assert r.returncode == 2
     assert r.stderr == (
-        "atelier-tests: usage: atelier-tests.py <delta|full|...> [--since REF] [--list] [-- args]\n"
+        "atelier-tests: usage: atelier-tests.py <delta|full|...> [--since REF | --only PATH...]"
+        " [--list] [--suite NAME] [-- args]\n"
     )
     assert r.stdout == ""
 
@@ -383,7 +403,7 @@ def test_runs_from_a_subdirectory(script, project):
     d = project()
     r = launch(script, d / "src", "complet")
     assert r.returncode == 0
-    assert (d / ".git" / "atelier" / "tests-full.log").is_file()
+    assert len(run_logs(d, "tests-full")) == 1
 
 
 # ---------------------------------------------------------------- verdict and log
@@ -395,9 +415,9 @@ def test_green_summary_one_line_and_log(script, project):
     assert r.returncode == 0
     lines = r.stdout.splitlines()
     assert re.fullmatch(r"TESTS full: PASS — 3 passed, 0 failed, 0 skipped \(\d+\.\ds\)", lines[0])
-    assert lines[1:] == ["  log: .git/atelier/tests-full.log"]
+    assert nopid(r.stdout).splitlines()[1:] == ["  log: .git/atelier/tests-full.<pid>.log"]
     assert MARK not in r.stdout + r.stderr
-    log = (d / ".git" / "atelier" / "tests-full.log").read_text()
+    log = shown_log(d, r.stdout).read_text()
     assert log.startswith("$ cat out.txt\n")
     assert MARK in log
 
@@ -410,8 +430,8 @@ def test_delta_log_named_after_mode(script, project, write):
     lines = r.stdout.splitlines()
     assert lines[0].startswith("TESTS delta: PASS — 3 passed")
     assert re.fullmatch(r"  selection: 1 file\(s\) since main@[0-9a-f]{7} → tests/", lines[1])
-    assert lines[2] == "  log: .git/atelier/tests-delta.log"
-    assert (d / ".git" / "atelier" / "tests-delta.log").is_file()
+    assert nopid(lines[2]) == "  log: .git/atelier/tests-delta.<pid>.log"
+    assert shown_log(d, r.stdout).is_file()
 
 
 def test_red_pytest_detail_without_raw_output(script, project):
@@ -420,11 +440,11 @@ def test_red_pytest_detail_without_raw_output(script, project):
     assert r.returncode == 1
     lines = r.stdout.splitlines()
     assert re.fullmatch(r"TESTS full: FAIL — 2 passed, 1 failed, 0 skipped \(\d+\.\ds\)", lines[0])
-    assert lines[1:] == [
+    assert nopid(r.stdout).splitlines()[1:] == [
         "  ✗ tests/test_a.py::test_one",
         "      tests/test_a.py:4: AssertionError",
         "      assert 1 == 2",
-        "  log: .git/atelier/tests-full.log",
+        "  log: .git/atelier/tests-full.<pid>.log",
     ]
     assert MARK not in r.stdout + r.stderr
 
@@ -463,7 +483,7 @@ def test_unrecognised_red_shows_last_twelve_lines(script, project):
     assert lines[0].startswith("TESTS full: FAIL — count not recognised (output 'pytest') (")
     assert lines[1] == "  unrecognized output — end of log:"
     assert lines[2:14] == [f"      line {i}" for i in range(8, 20)]
-    assert lines[14] == "  log: .git/atelier/tests-full.log"
+    assert nopid(lines[14]) == "  log: .git/atelier/tests-full.<pid>.log"
     assert MARK not in r.stdout
 
 
@@ -502,7 +522,7 @@ def test_suite_stderr_goes_to_log(script, project):
     d = project(tests={"complet": f"echo {MARK}-err >&2; cat out.txt"})
     r = launch(script, d, "complet")
     assert MARK not in r.stdout + r.stderr
-    assert f"{MARK}-err" in (d / ".git" / "atelier" / "tests-full.log").read_text()
+    assert f"{MARK}-err" in shown_log(d, r.stdout).read_text()
 
 
 # ---------------------------------------------------------------- other forms
@@ -572,9 +592,9 @@ def test_f3_full_and_complet_run_the_same_command_under_the_label_full(script, r
     assert r.returncode == 0, r.stdout + r.stderr
     lines = r.stdout.splitlines()
     assert re.fullmatch(r"TESTS full: PASS — 3 passed, 0 failed, 0 skipped \(\d+\.\ds\)", lines[0])
-    assert lines[1:] == ["  log: .git/atelier/tests-full.log"]
-    assert (d / ".git" / "atelier" / "tests-full.log").is_file()
-    assert not (d / ".git" / "atelier" / "tests-complet.log").exists()
+    assert nopid(r.stdout).splitlines()[1:] == ["  log: .git/atelier/tests-full.<pid>.log"]
+    assert shown_log(d, r.stdout).is_file()
+    assert run_logs(d, "tests-complet") == []
 
 
 @pytest.mark.parametrize("mode", ["full", "complet"])

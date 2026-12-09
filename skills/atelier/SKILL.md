@@ -185,8 +185,8 @@ Two distinct costs, and two distinct answers.
 **The token cost does not depend on the number of tests, only on what comes
 back.** Nine hundred green tests that return one line cost less than ten that
 dump their trace. Hence `.githooks/atelier-tests.py`: the raw output goes to a
-log (`.git/atelier/tests-<mode>.log`, outside the tracked tree), and only this
-comes back
+log of its own (`.git/atelier/tests-<mode>.<pid>.log`, outside the tracked
+tree; the 10 most recent per mode — per suite in the suites form — are kept), and only this comes back
 
 ```
 TESTS delta: FAIL — 212 passed, 2 failed, 0 skipped (1.6s)
@@ -194,18 +194,41 @@ TESTS delta: FAIL — 212 passed, 2 failed, 0 skipped (1.6s)
       crates/onkyo-protocole/src/lib.rs:138:26
       assertion `left == right` failed: the count is wrong
   selection: 4 file(s) since main@0385a60 → -p onkyo-protocole
-  log: .git/atelier/tests-delta.log
+  log: .git/atelier/tests-delta.48213.log
 ```
 
 Green fits in three lines. The detail of a failure is read again **targeted**,
 by `grep` in the log — never by rerunning. In CI (`CI` set), the log is dumped
 on failure: nobody pays context for it there, and it dies with the machine.
+Read the log the `log:` line names: each run has its own, there is no "latest"
+alias.
+
+**While the mode's lock can be taken, two runs of
+the same mode never overlap**: the later one waits, in no arrival order. When it
+cannot be taken (lock file not ours or not a regular file, no locking support,
+no `fcntl`), the run says so in one stderr line and runs anyway: runs of the
+same mode may then overlap. Per-pid logs and reading the verdict back through
+the run's own descriptor are what keep each verdict right in that case: do not
+remove them. The lock is
+`<git-dir>/atelier/tests-<mode>.lock`; a run waits for it (one line on stderr
+says so) up to `ATELIER_TESTS_LOCK_TIMEOUT` seconds (600 by default), then
+exits with 2 without running. A run that waited selects again (manifest and
+tree) before running. A `--list`, or a delta with nothing to run, takes no
+lock. Every run keeps the 10 most recent logs of its mode (of its suite, in
+the suites form) and deletes the older ones, with or without the lock.
 
 **The time cost, on the other hand, does depend on the number of tests** — and
 every minute of waiting is a minute the agent holds its context open. Hence the
 **delta**: the files touched since the main branch (the batch's commits,
 uncommitted changes, new files) are mapped to units, and only those units run.
 On onkyo-console: 49 s for the suite, 1.4 to 7 s for a package.
+
+`--only <path>...` computes the delta as if only those paths had changed (no
+git diff): to run the tests of one file of a large batch. Paths are relative to
+the current directory and inside the repository; a path tied to no unit exits
+with 2 (never full), an ignored one gives `NOTHING TO RUN`, an `all_if` one
+full. Delta only, exclusive with `--since`; `--list` shows the result, `--`
+still passes a filter.
 
 ### The manifest's `tests` section
 
@@ -214,7 +237,7 @@ On onkyo-console: 49 s for the suite, 1.4 to 7 s for a package.
 | `full`, `quick`, … | bare commands; `atelier-tests.py <key>` runs the key of that name |
 | `delta` | template; `{cibles}` receives the targets of the touched units, `{fichiers}` the files themselves (for `jest --findRelatedTests`, `vitest related`) |
 | `output` | form to parse: `cargo`, `pytest`, `go`, `unittest`, `generic` |
-| `units` | path prefix → target; the longest wins. `null`: a unit without tests, reported as such |
+| `units` | path prefix → target, or a list of targets (all run, in order, without duplicates); the longest prefix wins. `null`: a unit without tests, reported as such |
 | `all_if` | files whose change concerns everyone — the delta becomes full |
 | `ignore` | files that need no test |
 | `main_branch` | base of the delta, `main` by default |
@@ -248,8 +271,8 @@ everything else is declared inside a suite: `full` (required), `delta`,
 (`quick`…). A malformed manifest exits with 2 before anything runs. Suites run
 one after the other, in manifest order, **without stopping at the first red**;
 each returns its block `TESTS <mode> [<name>]: …` and its log
-`tests-<mode>.<name>.log`. The delta maps each file to the suites whose units
-cover it: a suite that nothing touches says `NOTHING TO RUN`, a file that no
+`tests-<mode>.<name>.<pid>.log`; one lock covers the whole invocation. The
+delta maps each file to the suites whose units cover it: a suite that nothing touches says `NOTHING TO RUN`, a file that no
 suite maps sends everything to full. A mode a suite lacks is `NOT APPLICABLE`
 there (green). `--suite <name>` restricts to one suite; `-- args` requires it
 as soon as several suites would run. The flat form remains valid, output
