@@ -167,10 +167,14 @@ only sees commits that go through `pre-commit`: merges, `cherry-pick` and
 
 **The declaration is also the batch's tracking fragment** in a project
 equipped with `.githooks/atelier-tracking.py`: line 1 stays the declaration,
-then `Register: <path>` and the sections `## State`, `## Archive` (optional,
-the text to append to the archive) and `## Residues` (optional, open `- [ ]`
+then `Register: <path>` (the cleanup lists it with the `mv` that archives it,
+and never moves it) and the sections `## State`, `## Archive` (optional, the
+text to append to the archive) and `## Residues` (optional, open `- [ ]`
 entries). The batch's PR moves its entries there instead of archiving; the
-next batch runs `atelier-tracking.py consolidate` first and commits it, and
+next batch runs `atelier-cleanup.py` first (which consolidates, then cleans up
+after the merged batches inside the repository only;
+`atelier-tracking.py consolidate` alone where the cleanup script is not
+copied) and commits it, and
 `pre-commit` refuses that batch's first commit while the index still holds a
 fragment merged in the main branch. Format and gestures: `scribe` agent.
 

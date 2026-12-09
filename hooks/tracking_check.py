@@ -113,7 +113,8 @@ def main():
             if pending:
                 messages.append(
                     f"{pending} merged fragment(s) in {FRAGMENTS} to consolidate: "
-                    f"python3 .githooks/atelier-tracking.py consolidate."
+                    f"python3 .githooks/atelier-cleanup.py (without it: "
+                    f"python3 .githooks/atelier-tracking.py consolidate)."
                 )
 
         # -z: paths are neither quoted nor escaped (a non-ASCII branch name would

@@ -79,7 +79,11 @@ changes hands: **the batch's PR does not touch the archive.** It removes its
 entries from the active file and puts them in its fragment
 `.atelier/batches/<branch>.md`, written so as to be true before **and** after
 the merge. The active tracking is "active file + fragments not consolidated
-yet"; the next batch runs `atelier-tracking.py consolidate`, which archives.
+yet"; the next batch runs `atelier-cleanup.py`, which archives through
+`atelier-tracking.py consolidate` (or `consolidate` alone, in a project
+without the cleanup script). The register named by `Register:` is only
+listed by the cleanup, with the `mv` that archives it: moving it is the
+person's gesture.
 
 The fragment, section titles fixed in English, content in the file's language:
 

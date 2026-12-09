@@ -1,6 +1,6 @@
 # Reste à faire — atelier-claude
 
-> Mis à jour le 2026-12-08
+> Mis à jour le 2026-12-09
 >
 > Suivi actif = ce fichier + les fragments non consolidés
 > `.atelier/batches/*.md` (sections `## State` / `## Residues`).
@@ -37,10 +37,17 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
 - [ ] **Lot B2 — carte et lenteurs** : carte `tests.units` fine, examen de
   `test_atelier_gate_fingerprint.py` et `test_spot_mutant.py`, règle
   d'autorisation de `atelier-tests.py` dans le gabarit de `/atelier-init`.
-- [ ] **Lot E — nettoyage au début du lot** : fragments et restes, registres
-  (archivés), journaux `spot-mutant.<pid>.log` morts, worktrees absents,
-  branches à PR fusionnée, harnais et caches. Couvre l'item « journaux
-  `spot-mutant.<pid>.log` jamais purgés » des restes du lot Garde.
+- [ ] **Lot E — nettoyage au début du lot** : **livré sur la branche
+  `cleanup-at-start` (PR ouverte), NON FUSIONNÉ : attend la décision de la
+  personne** (passe adverse 3 = C3 sur le thème « écriture hors du dépôt »,
+  règle d'arrêt du recadrage : arrêt, pas de fusion nocturne). Registre
+  `registres/atelier-claude-cleanup-at-start.md`. **Trois écarts au cadrage
+  à valider par la personne** : harnais du scratchpad **listés**
+  (`rm -r` suggéré), pas supprimés ; registres **listés** (`mv` suggéré), pas
+  archivés ; **aucune suppression sur origin** (branches de lot fusionnées
+  supprimées en local seulement, `-d` ; conseil « Automatically delete head
+  branches »). Couvre l'item « journaux `spot-mutant.<pid>.log` jamais
+  purgés » des restes du lot Garde.
 - [ ] **Lot C — discipline de l'orchestrateur** : ligne normée par passe et
   détection de stagnation, avertissement au 2e lot, `git push` borné et
   vérifié, outils du dépôt (jamais les hooks) pour un lot sur le plugin.
@@ -52,6 +59,34 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
   la personne avant la première nuit.
 
 ## À faire
+
+- [ ] **`atelier-tracking.py consolidate` écrit à travers des liens suivis**
+  (Q1, passe 3 du lot E, C3 ; code du lot A déjà sur `main`,
+  `templates/atelier-tracking.py`, ouvertures `open(path, "a")` de l'archive
+  et `open(tmp, "w")` du fichier temporaire de `consolidate`). Démontré : un
+  commit fusionné qui rend l'archive ou `RESTE_A_FAIRE.md.atelier-tmp` lien
+  suivi vers HOME fait écrire / tronquer le fichier visé. Correctif : refuser
+  archive et fichier actif liens ou hors `realpath(racine)`, temporaire créé
+  en `O_CREAT|O_EXCL|O_NOFOLLOW`. Banc d'invariant avec lien suivi (C4) : les
+  deux tests d'invariant de `tests/templates/test_atelier_cleanup.py` n'ont
+  aucun lien suivi. Le repli `consolidate` seul l'expose aussi.
+- [ ] **Deux lots parallèles consolident le même fragment** (constat de
+  l'orchestrateur, C3, lot A) : la porte exige la consolidation au 1er commit
+  de chaque lot partant de `main` ; B1 (`atelier-tests-only`, PR #31) et E
+  (`cleanup-at-start`) consolident chacun `tracking-fragments.md`. Le second
+  fusionné a un conflit sur `RESTE_A_FAIRE.md` (restes versés deux fois) :
+  résoudre en gardant une seule copie. Le principe « un seul lot consolide un
+  fragment » n'est pas tenu par des lots parallèles.
+
+### Restes du lot tracking-fragments (registre `atelier-claude-tracking-fragments.md`)
+
+- [ ] L'interface GitHub (merge, « Update branch ») applique-t-elle `merge=union` ? Non mesuré.
+- [ ] Récupération par sha (`BASE_SHA`) sur GitHub et sémantique de `pull_request.base.sha` : non mesurées.
+- [ ] Étape CI « Check the tracking fragments » testée seulement par le texte du yaml (shell non exécuté).
+- [ ] Nouveaux bancs du lot non vérifiés par mutation.
+- [ ] Hypothèse non vérifiée : détection de l'index temporaire (`git commit -- <chemins>`, `GIT_INDEX_FILE`) par la porte.
+- [ ] Amendement de `~/.claude/CLAUDE.md` (texte dans le registre) : en attente de relecture par la personne, non appliqué.
+- [ ] Doublons H2 déjà sur main : irréparables (archive en ajout seul), acceptés.
 
 <!-- atelier:residues -->
 

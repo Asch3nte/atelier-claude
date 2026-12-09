@@ -45,7 +45,7 @@ The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`.
 - **Already-bootstrapped projects, scripts and names**: their copies of the
   templates predate the English versions. Propose, target by target, to copy
   again from `templates/` the gates and hooks (`atelier-gate.sh`,
-  `atelier-tests.py`, `atelier-tracking.py`, `githooks/pre-commit`,
+  `atelier-tests.py`, `atelier-tracking.py`, `atelier-cleanup.py`, `githooks/pre-commit`,
   `githooks/pre-push`) and the CI
   (`github-workflows/ci.yml`) — destinations in the step 3 table. And say that
   agents and commands have new names: `implementeur` → `implementer`,
@@ -138,6 +138,7 @@ From `${CLAUDE_PLUGIN_ROOT}/templates/`:
 | `atelier-gate.sh` | `.githooks/atelier-gate.sh` (executable) |
 | `atelier-tests.py` | `.githooks/atelier-tests.py` (executable) |
 | `atelier-tracking.py` | `.githooks/atelier-tracking.py` (executable) |
+| `atelier-cleanup.py` | `.githooks/atelier-cleanup.py` (executable, beside `atelier-tracking.py`) |
 | `githooks/pre-commit` | `.githooks/pre-commit` (executable) |
 | `githooks/pre-push` | `.githooks/pre-push` (executable) |
 | `github-workflows/ci.yml` | `.github/workflows/ci.yml` |

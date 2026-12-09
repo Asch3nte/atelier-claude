@@ -26,13 +26,40 @@ reason, after saying it to the person. The `pre-commit` gate refuses the commit
 without it anyway — finding out at the commit costs the batch. The gate reads
 the index: the declaration and the document it cites must be tracked (`git add`).
 
-**Consolidate the merged batches first** — in a project equipped with
-`.githooks/atelier-tracking.py`, once on the batch's branch:
-`python3 .githooks/atelier-tracking.py consolidate` (`--dry-run` to see the
-plan). It appends the `## Archive` section of every fragment already merged in
-the main branch to the archive, pours their `## Residues` into the active file
-before the `<!-- atelier:residues -->` line, and deletes those fragments; then
-commit what it lists as the batch's **first** change. The `pre-commit` gate
+**Clean up after the merged batches first** — in a project equipped with
+`.githooks/atelier-cleanup.py`, once on the batch's branch:
+`python3 .githooks/atelier-cleanup.py` (`--dry-run` to see the plan only). It
+prints its plan, one line per action, then runs `atelier-tracking.py
+consolidate` and the rest of the cleanup. The script's own code writes only
+inside the repository and its git common dir: stale atelier logs, `git
+worktree prune`, and the local branches of atelier batches merged by a PR merge
+commit that added their fragment (`git update-ref -d` at the planned tip; a
+long-lived branch merged by PR goes too, origin still has it). What it runs
+is not covered by that: `consolidate` follows tracked links when it writes the
+archive and the active file, and the repository's git hooks run on `update-ref`
+and `worktree prune`. Nothing is moved, removed or signalled outside the
+repository by the script, and origin is never touched; listed with the plan instead, with
+the command to run yourself where there is one (`shlex`-quoted, none for a
+path with a non-printable character, a link in a component, or inside a
+worktree): the registers of the consolidated fragments (`mkdir -p` and `mv -n` to
+`archive/` beside them), the scratchpad folders they cite (`rm -r`, none for
+an ambiguous bare citation or `Register:` line), the processes working under `/tmp/claude-<uid>`
+(pid, age, command), and the merged branches still on origin as of the last
+fetch (GitHub's "Automatically delete head branches" setting deletes them).
+A refusal or a failure is one line (exit 1, the rest still runs); a
+`--dry-run` that shows a refusal exits 1 too. If `consolidate` fails, nothing
+else is done (exit 2 when it was the first action). An error, a Ctrl-C,
+SIGTERM or SIGHUP before any action exits 2; once an action has started, it
+stops the rest, prints the summary and exits 1. Read its plan in full, not
+through `| head`: a reader that closes early is only noticed at the next line
+written, so the actions may already be under way (exit 2 if noticed while
+planning, 1 after). A project with
+`.githooks/atelier-tracking.py` but no cleanup script runs `python3
+.githooks/atelier-tracking.py consolidate` alone.
+Consolidating appends the `## Archive` section of every fragment already merged
+in the main branch to the archive, pours their `## Residues` into the active
+file before the `<!-- atelier:residues -->` line, and deletes those fragments;
+then commit what it lists as the batch's **first** change. The `pre-commit` gate
 refuses the batch's first commit while a merged fragment is still in the index.
 There is no archiving PR: the active tracking is the active file plus the
 fragments not consolidated yet.
