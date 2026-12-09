@@ -49,17 +49,12 @@ git output is relayed.
 Listed with the plan, never acted on; each command suggested is quoted with
 `shlex.quote`, and none is suggested for a path with a non-printable
 character, a link in one of its components (its real path differs), or that
-lies in a worktree of the repository (a scratchpad folder: also one that holds
-a worktree or the common dir), the reason being given instead.
+lies in a worktree of the repository, the reason being given instead.
 
 - The registers cited by the fragments consolidated here: the first word
   after `Register:` (no command if the line holds more), `~` expanded, with the `mkdir -p` and `mv -n` that
   archive it as `<register's folder>/archive/<name>`. No command either when
   the path is not absolute, the register is absent, or the target exists.
-- The scratchpad folders `<tmp root>/s/<id>/scratchpad/<...>` those registers
-  cite, each with the `rm -r` to run oneself once sure nothing uses it. A path
-  between backquotes may hold spaces; a bare one ends at the first blank, so a
-  bare citation not set off by blanks or line ends is ambiguous: no command.
 - The processes of this user whose cwd or an argv element lies under the
   temporary root: pid, age, command. This process and its ancestors are
   never listed; a process of another user cannot be read and is not seen.
@@ -68,8 +63,8 @@ The temporary root is `ATELIER_CLEANUP_TMP_ROOT` when set (reserved for the
 tests), `/tmp/claude-<uid>` otherwise.
 
 Departures from the scoping (docs/scoping/workflow-audit.md, batch E), to be
-told: registers are listed, not moved; scratchpad folders are listed, not
-removed; processes are listed, not signalled; nothing is deleted on origin.
+told: registers are listed, not moved; processes are listed, not signalled;
+nothing is deleted on origin.
 Each of these acted outside the repository on a path or a remote that the
 text of a merged fragment pointed at.
 
@@ -260,13 +255,13 @@ def register_of(text):
     return (os.path.expanduser(m.group(1)), bool(m.group(2).strip())) if m else None
 
 
-# -- listed: registers, scratchpad folders, processes ---------------------------
+# -- listed: registers, processes ---------------------------------------------
 
 
 def not_proposed(path, inside):
     """Why no command is suggested for path, "" if one can be: a non-printable
     character, a link in a component, or a place inside one of the folders of
-    inside (the worktrees of the repository, and its common dir for a folder)."""
+    inside (the worktrees of the repository)."""
     if not path.isprintable():
         return "a non-printable character in the path"
     real = os.path.realpath(path)
@@ -280,9 +275,9 @@ def not_proposed(path, inside):
 
 def list_registers(root, commit, names, inside, listed):
     """The registers the fragments consolidated here cite, each with the commands
-    that archive it; [(fragment name, register)] of those that can be read."""
+    that archive it."""
     on_main = T.merged_fragments(root, commit)
-    readable, seen = [], set()
+    seen = set()
     for name in names:
         blob = on_main.get(name)
         text = T.git(root, "cat-file", "blob", blob).decode("utf-8", "replace") if blob else ""
@@ -307,8 +302,6 @@ def list_registers(root, commit, names, inside, listed):
         seen.add(path)
         target = os.path.join(os.path.dirname(path), "archive", os.path.basename(path))
         head = f"register {visible(path)} of {fragment}"
-        if os.path.isfile(path):
-            readable.append((fragment, path))
         why = not_proposed(path, inside)
         if not why and not os.path.lexists(path):
             why = "not found"
@@ -324,77 +317,6 @@ def list_registers(root, commit, names, inside, listed):
             f"{head}, to archive yourself: mkdir -p -- {folder} && "
             f"mv -n -- {shlex.quote(path)} {shlex.quote(target)}"
         )
-    return readable
-
-
-def scratch_folders(text, tmp_root):
-    """{folder: ambiguous} of the folders `<tmp root>/s/<id>/scratchpad/<...>`
-    cited by a register's text: between backquotes first, where a space belongs
-    to the path and nothing is stripped, then bare, where a blank ends it. A bare
-    citation not set off by an ASCII blank or the start before and the end of the
-    line (or closing punctuation then a blank) after, or holding a quote or
-    bracket, may be the head of a longer path: ambiguous, unless the same folder is also cited unambiguously."""
-    head = re.escape(tmp_root.rstrip("/")) + r"/s/[^/\s]+/scratchpad/"
-    quoted = re.compile("`(" + head + "[^`\n]+)`")
-    candidates = [(m.group(1), False) for m in quoted.finditer(text)]
-    bare = quoted.sub(" ", text)  # so that `.../run 2/` is not also read as `.../run`
-    for m in re.finditer(head + r"[^\s`]+", bare):
-        word = m.group(0)
-        stripped = word.rstrip(".,;:")
-        before = bare[m.start() - 1 : m.start()]
-        after = bare[m.end() : m.end() + 1]
-        # Unambiguous: set off by the start or an ASCII blank before, and the end
-        # of the line after, or closing punctuation then an ASCII blank.
-        delimited = before in ("", " ", "\t", "\n") and (
-            after in ("", "\n", "\r") or (stripped != word and after in (" ", "\t"))
-        )
-        glued = any(c in stripped for c in "'\"<>()[]")
-        candidates.append((stripped, not delimited or glued))
-    found = {}
-    for candidate, ambiguous in candidates:
-        path = os.path.normpath(candidate)
-        parts = os.path.relpath(path, tmp_root).split(os.sep)
-        if len(parts) >= 4 and parts[0] == "s" and parts[2] == "scratchpad" and ".." not in parts:
-            found[path] = found.get(path, True) and ambiguous
-    # A folder inside another one cited unambiguously goes with it.
-    return {
-        p: a
-        for p, a in sorted(found.items())
-        if not any(under(p, q) and p != q and not found[q] for q in found)
-    }
-
-
-def list_scratch(registers, tmp_root, inside, listed):
-    """The scratchpad folders the registers cite, for the person to remove:
-    nothing under the temporary root is removed by this script."""
-    real_root = os.path.realpath(tmp_root)
-    seen = set()
-    for fragment, register in registers:
-        try:
-            text = T.read(register)
-        except (OSError, ValueError) as e:
-            listed.append(f"register {visible(register)} of {fragment} not read: {e}")
-            continue
-        for folder, ambiguous in scratch_folders(text, tmp_root).items():
-            if folder in seen or not os.path.lexists(folder):
-                continue
-            seen.add(folder)
-            head = f"scratchpad folder {visible(folder)}, cited by the register {visible(register)}"
-            why = not_proposed(folder, inside)
-            if not why and not under(os.path.realpath(folder), real_root):
-                why = f"outside the real temporary root {visible(real_root)}"
-            if not why:
-                held = next((w for w in inside if under(w, folder)), None)
-                if held:
-                    why = f"holds {visible(held)}, which belongs to the repository"
-            if not why and ambiguous:
-                why = "ambiguous citation (bare, not set off by blanks or line ends)"
-            if why:
-                listed.append(f"{head} — not proposed: {why}")
-            else:
-                listed.append(
-                    f"{head}, left in place; once nothing uses it: rm -r -- {shlex.quote(folder)}"
-                )
 
 
 def proc_info(pid):
@@ -653,13 +575,12 @@ def cleanup(root, dry_run, actions):
 
     names, notes = consolidated_names(root, refusals)
     # While planning: `consolidate` deletes the fragments that name the registers.
-    registers = list_registers(root, commit, names, inside, listed)
+    list_registers(root, commit, names, inside, listed)
     for name in names:
         plan.append(f"consolidate {T.FRAGMENTS}{name}.md")
     logs = plan_logs(root, common, plan)
     worktrees = plan_worktrees(root, plan)
     local = plan_branches(root, main, commit, plan, refusals, listed)
-    list_scratch(registers, tmp_root, inside + [os.path.realpath(common)], listed)
     list_processes(tmp_root, listed)
 
     try:

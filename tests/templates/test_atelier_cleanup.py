@@ -2,7 +2,7 @@
 
 The contract is the domain expert's reframing of batch E (register of the
 batch, "Recadrage", 2026-12-09): the cleanup writes only in the repository and
-its git common dir. Registers and scratchpad folders are listed with the
+its git common dir. Registers are listed with the
 command to run oneself (`shlex`-quoted), or "not proposed: <reason>"; merged
 batch branches are deleted locally only, origin is never touched; processes
 are listed, never signalled. Exit 1 for anything after an action began.
@@ -386,7 +386,6 @@ def test_dry_run_changes_nothing_byte_for_byte(world, spawn):
         "delete branch feat",
         "origin/feat (merged by PR #1)",
         f"pid {holder.pid},",
-        f"rm -r -- {shlex.quote(str(folder))}",
     ):
         assert expected in r.stdout, f"{expected!r} missing from the plan:\n{r.stdout}"
 
@@ -930,15 +929,12 @@ def test_logs_removed_only_when_dead_and_old_never_locks_gate_or_tests_logs(worl
     assert [str(p) for p in kept_old + kept_recent if not p.exists()] == []
 
 
-# -- 6. scratchpad folders and processes: listed, never acted on ------------------
+# -- 6. processes: listed, never signalled ------------------
 
 
-def test_scratch_folder_of_a_consolidated_register_listed_with_exact_rm_never_removed(world):
-    pad = world.tmp_root / "s" / "sess1" / "scratchpad"
-    cited, uncited = pad / "run 2'x", pad / "run"
-    for d in (cited, uncited):
-        d.mkdir(parents=True)
-        (d / "note.txt").write_text("x\n")
+def test_register_citing_a_scratchpad_folder_produces_no_scratchpad_line_no_rm(world):
+    # Scratchpad folders are no longer listed: the removal is the behaviour.
+    cited = scratch(world)
     reg = world.register(text=f"# register\nscratch: `{cited}`\n")
     world.pr("feat", register=REG)
     world.start()
@@ -947,98 +943,14 @@ def test_scratch_folder_of_a_consolidated_register_listed_with_exact_rm_never_re
     r = world.run()
 
     assert r.returncode == 0, r.stdout + r.stderr
-    assert fingerprint(world.tmp_root) == before, "something under the tmp root changed"
-    lines = listed_lines(r, f"scratchpad folder {cited}, cited by the register {reg}")
-    assert len(lines) == 1, r.stdout
-    assert lines[0].endswith(f"rm -r -- {shlex.quote(str(cited))}"), r.stdout
-    assert shlex.split(lines[0].rsplit(": ", 1)[1]) == ["rm", "-r", "--", str(cited)]
-    assert not listed_lines(r, f"rm -r -- {uncited}\n"), r.stdout
-    assert not [ln for ln in out_lines(r) if ln.endswith(f"rm -r -- {uncited}")], r.stdout
-
-
-def _scratch_through_a_link(world):
-    real = world.tmp / "elsewhere"
-    (real / "scratchpad" / "work").mkdir(parents=True)
-    (real / "scratchpad" / "work" / "note.txt").write_text("keep\n")
-    (world.tmp_root / "s").mkdir()
-    (world.tmp_root / "s" / "sess1").symlink_to(real)
-    folder = world.tmp_root / "s" / "sess1" / "scratchpad" / "work"
-    return str(folder), str(folder), "reached through a link"
-
-
-def _scratch_escape_character(world):
-    folder = scratch(world, sub="wo\x1brk")
-    return f"`{folder}`", str(folder).replace("\x1b", "\\x1b"), "a non-printable character"
-
-
-def _scratch_inside_a_worktree(world):
-    pad = world.tmp_root / "s" / "sess1" / "scratchpad"
-    pad.mkdir(parents=True)
-    world.git("worktree", "add", "-q", "--detach", str(pad / "wt"), "main")
-    return str(pad / "wt"), str(pad / "wt"), "belongs to the repository"
-
-
-def _scratch_holding_a_worktree(world):
-    folder = scratch(world)
-    world.git("worktree", "add", "-q", "--detach", str(folder / "wt"), "main")
-    return str(folder), str(folder), "holds "
-
-
-def _scratch_bare_citation_followed_by_a_space(world):
-    pad = world.tmp_root / "s" / "sess1" / "scratchpad"
-    for sub in ("run", "run 2"):
-        (pad / sub).mkdir(parents=True)
-    return f"{pad / 'run'} 2/ was the run", str(pad / "run"), "ambiguous citation"
-
-
-@pytest.mark.parametrize(
-    "setup",
-    [
-        _scratch_through_a_link,
-        _scratch_escape_character,
-        _scratch_inside_a_worktree,
-        _scratch_holding_a_worktree,
-        _scratch_bare_citation_followed_by_a_space,
-    ],
-)
-def test_scratch_folder_not_proposed_with_its_reason_no_rm_nothing_removed(world, setup):
-    citation, shown, reason = setup(world)
-    reg = world.register(text=f"# register\nscratch: {citation}\n")
-    world.pr("feat", register=REG)
-    world.start()
-    before = fingerprint(world.tmp)
-
-    r = world.run()
-
-    head = (
-        f"atelier-cleanup: scratchpad folder {shown}, cited by the register {reg} — not proposed: "
-    )
-    lines = [ln for ln in out_lines(r) if ln.startswith(head)]
-    assert len(lines) == 1 and reason in lines[0], r.stdout
+    assert "scratchpad" not in r.stdout, r.stdout
     assert "rm -r" not in r.stdout, r.stdout
-    assert_lines_not_forged(r)
-    after = fingerprint(world.tmp)
-    changed = [p for p in set(before) | set(after) if before.get(p) != after.get(p)]
-    assert [p for p in changed if not under_path(p, world.repo)] == [], changed
+    assert str(cited) not in r.stdout, r.stdout
+    assert listed_lines(r, f"register {reg} of .atelier/batches/feat.md"), r.stdout
+    assert fingerprint(world.tmp_root) == before
 
 
-def test_scratch_folder_of_a_register_not_consolidated_here_not_listed(world):
-    folder = scratch(world)
-    world.register(name="proj-other.md", text=f"# other\nscratch: {folder}\n")
-    world.branch("other", register="~/registres/proj-other.md", push=False)  # not merged
-    world.git("switch", "-q", "main")
-    world.register(text="# register, citing nothing\n")
-    world.pr("feat", register=REG)
-    world.start()
-
-    r = world.run()
-
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert str(folder) not in r.stdout, r.stdout
-    assert (folder / "note.txt").exists()
-
-
-def test_process_with_its_cwd_in_a_cited_folder_listed_alive_folder_listed_with_rm(world, spawn):
+def test_process_with_its_cwd_in_a_cited_folder_listed_alive_never_signalled(world, spawn):
     folder = scratch(world)
     holder = spawn(folder)
     batch_with_scratch(world, time.time() + 1000, folder)
@@ -1050,7 +962,7 @@ def test_process_with_its_cwd_in_a_cited_folder_listed_alive_folder_listed_with_
     assert holder.poll() is None, "a process was signalled"
     assert fingerprint(world.tmp_root) == before
     assert [ln for ln in listed_lines(r, f"pid {holder.pid},") if "left running" in ln], r.stdout
-    assert listed_lines(r, f"rm -r -- {shlex.quote(str(folder))}"), r.stdout
+    assert "rm -r" not in r.stdout, r.stdout
 
 
 def test_other_process_under_the_tmp_root_only_listed(world, spawn):
@@ -1067,7 +979,7 @@ def test_other_process_under_the_tmp_root_only_listed(world, spawn):
     assert r.returncode == 0, r.stdout + r.stderr
 
 
-def test_process_only_naming_the_folder_listed_never_signalled_folder_kept(world, spawn):
+def test_process_only_naming_the_folder_listed_never_signalled(world, spawn):
     folder = scratch(world)
     # cwd outside, the folder only an argument (like tail/grep).
     reader = spawn(
@@ -1078,7 +990,6 @@ def test_process_only_naming_the_folder_listed_never_signalled_folder_kept(world
     r = world.run()
 
     assert reader.poll() is None, "a process only naming the folder was signalled"
-    assert (folder / "note.txt").exists()
     assert f"pid {reader.pid}" in r.stdout, r.stdout
     assert r.returncode == 0, r.stdout + r.stderr
 
@@ -1295,58 +1206,6 @@ def test_summary_counts_done_failed_and_refused_apart(world):
     summary = listed_lines(r, "done, ")
     assert len(summary) == 1 and summary[0].endswith("; 1 failed, 1 refused"), r.stdout
     assert " of " in summary[0], r.stdout
-
-
-# -- Q2: a bare citation glued to other characters is never read as a shorter one --
-
-
-# `.` and `:` inside a bare name are part of it (a valid folder name): they are
-# covered between backquotes below, where a trailing one must not be stripped.
-GLUED = [
-    ("(", "x(2)"),
-    ("[", "y[1]"),
-    ("'", "q'1"),
-    ("\u00a0", "z\u00a0old"),  # no-break space
-    ("\u2003", "e\u2003old"),  # em space
-]
-
-
-@pytest.mark.parametrize("glue,cited", GLUED, ids=[repr(g) for g, _ in GLUED])
-def test_bare_citation_glued_to_other_characters_proposes_no_command(world, glue, cited):
-    pad = world.tmp_root / "s" / "sess1" / "scratchpad"
-    head = cited.split(glue)[0]
-    for sub in (head, cited):  # the sibling that is a prefix of the citation, and the cited one
-        (pad / sub).mkdir(parents=True)
-        (pad / sub / "live.txt").write_text("x\n")
-    reg = world.register(text=f"# register\nscratch: {pad}/{cited}\n")
-    world.pr("feat", register=REG)
-    world.start()
-    before = fingerprint(world.tmp_root)
-
-    r = world.run()
-
-    assert "rm -r" not in r.stdout, r.stdout
-    assert_lines_not_forged(r)
-    assert fingerprint(world.tmp_root) == before
-    assert reg.exists()
-
-
-@pytest.mark.parametrize("name", ["v.", "c:", "w,", "p;"])
-def test_citation_between_backquotes_names_the_exact_folder_nothing_stripped(world, name):
-    pad = world.tmp_root / "s" / "sess1" / "scratchpad"
-    sibling = name[:-1]
-    for sub in (name, sibling):
-        (pad / sub).mkdir(parents=True)
-        (pad / sub / "live.txt").write_text("x\n")
-    world.register(text=f"# register\nscratch: `{pad / name}`\n")
-    world.pr("feat", register=REG)
-    world.start()
-
-    r = world.run()
-
-    commands = [ln for ln in out_lines(r) if "rm -r --" in ln]
-    assert len(commands) == 1, r.stdout
-    assert shlex.split(commands[0].rsplit(": ", 1)[1]) == ["rm", "-r", "--", str(pad / name)]
 
 
 # -- Q3: a second signal right behind the first never turns exit 2 into -15 -------

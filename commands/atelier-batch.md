@@ -42,8 +42,7 @@ repository by the script, and origin is never touched; listed with the plan inst
 the command to run yourself where there is one (`shlex`-quoted, none for a
 path with a non-printable character, a link in a component, or inside a
 worktree): the registers of the consolidated fragments (`mkdir -p` and `mv -n` to
-`archive/` beside them), the scratchpad folders they cite (`rm -r`, none for
-an ambiguous bare citation or `Register:` line), the processes working under `/tmp/claude-<uid>`
+`archive/` beside them; none for an ambiguous `Register:` line), the processes working under `/tmp/claude-<uid>`
 (pid, age, command), and the merged branches still on origin as of the last
 fetch (GitHub's "Automatically delete head branches" setting deletes them).
 A refusal or a failure is one line (exit 1, the rest still runs); a
