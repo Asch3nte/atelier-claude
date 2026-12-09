@@ -22,14 +22,6 @@ Cadrage validé le 2026-12-08 et fusionné (PR #29) : `docs/scoping/workflow-aud
 A → B1 → B2 → E → C → D → F, chacun sur sa branche depuis `main`, une session
 par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
 
-- [ ] **Lot B1 — `atelier-tests.py`** : option `--only <chemin>...`, journal par
-  pid et verrou par mode, `tests.units` en liste. Couvre l'entrée
-  « `atelier-tests.py` — courses concurrentes et filtre » (section « À faire »).
-  **État** : livré sur la branche `atelier-tests-only`, PR ouverte, **non
-  fusionné : attend la décision de la personne** (passe adverse 3 = C0 de fuzz
-  P3-1 ; règle du recadrage : pas de passe 4 sans elle ; fusion, ou passe 4 sur
-  le delta P3). Registre : `registres/atelier-claude-atelier-tests-only.md` ;
-  restes : fragment `.atelier/batches/atelier-tests-only.md`.
 - [ ] **Lot B2 — carte et lenteurs** : carte `tests.units` fine, examen de
   `test_atelier_gate_fingerprint.py` et `test_spot_mutant.py`, règle
   d'autorisation de `atelier-tests.py` dans le gabarit de `/atelier-init`.
@@ -75,20 +67,6 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
 
 <!-- atelier:residues -->
 
-- **`atelier-tests.py` — courses concurrentes et filtre** (constats hors lot
-  `atelier-init-path`, 2026-12-08).
-  1. (C3) Deux `atelier-tests.py delta` concurrents écrivent le même
-     `.git/atelier/tests-delta.log`. Observé : la porte a rendu « ✓ test:delta …
-     TESTS delta: PASS — 1106 passed, 1 failed » (verdict incohérent) pendant
-     qu'un tester faisait tourner sa propre course en arrière-plan. Piste :
-     journal par pid ou verrou par mode.
-  2. (à vérifier) `atelier-tests.py delta -- <fichier>` ne restreint pas la
-     course : > 120 s sur ce dépôt (unité `tests/templates/` entière ?), deux
-     testers ont contourné par pytest direct.
-  → lot B1 de l'audit du workflow. **État** : points 1 (C3, courses : journal
-  par pid + verrou par mode) et 2 (filtre `--` / `--only`) traités sur la
-  branche `atelier-tests-only`, **non fusionnés** (attente de la personne, voir
-  lot B1).
 - **Triage — faux positif « format seul »** (justification : moins coûteux).
   Une zone de risque touchée par du seul reformatage monte au niveau 2 ; la
   personne abaisse le niveau, comme au lot 0 (2 passes adverses opus xhigh
