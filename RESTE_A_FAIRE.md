@@ -32,10 +32,6 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
   bascule en arrière-plan > 180 s). Mesures de B1 : la porte a duré 888 s
   (180 s à la porte 1) ; `test_atelier_tests_lock.py` ≈ 33 s (écrivain tardif,
   25 courses).
-- [ ] **Lot E — nettoyage au début du lot** : fragments et restes, registres
-  (archivés), journaux `spot-mutant.<pid>.log` morts, worktrees absents,
-  branches à PR fusionnée, harnais et caches. Couvre l'item « journaux
-  `spot-mutant.<pid>.log` jamais purgés » des restes du lot Garde.
 - [ ] **Lot C — discipline de l'orchestrateur** : ligne normée par passe et
   détection de stagnation, avertissement au 2e lot, `git push` borné et
   vérifié, outils du dépôt (jamais les hooks) pour un lot sur le plugin.
@@ -55,6 +51,24 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
 
 ## À faire
 
+- [ ] **`atelier-tracking.py consolidate` écrit à travers des liens suivis**
+  (Q1, passe 3 du lot E, C3 ; code du lot A déjà sur `main`,
+  `templates/atelier-tracking.py`, ouvertures `open(path, "a")` de l'archive
+  et `open(tmp, "w")` du fichier temporaire de `consolidate`). Démontré : un
+  commit fusionné qui rend l'archive ou `RESTE_A_FAIRE.md.atelier-tmp` lien
+  suivi vers HOME fait écrire / tronquer le fichier visé. Correctif : refuser
+  archive et fichier actif liens ou hors `realpath(racine)`, temporaire créé
+  en `O_CREAT|O_EXCL|O_NOFOLLOW`. Banc d'invariant avec lien suivi (C4) : les
+  deux tests d'invariant de `tests/templates/test_atelier_cleanup.py` n'ont
+  aucun lien suivi. Le repli `consolidate` seul l'expose aussi.
+- [ ] **Deux lots parallèles consolident le même fragment** (constat de
+  l'orchestrateur, C3, lot A) : la porte exige la consolidation au 1er commit
+  de chaque lot partant de `main` ; B1 (`atelier-tests-only`, PR #31) et E
+  (`cleanup-at-start`) consolident chacun `tracking-fragments.md`. Le second
+  fusionné a un conflit sur `RESTE_A_FAIRE.md` (restes versés deux fois) :
+  résoudre en gardant une seule copie. Le principe « un seul lot consolide un
+  fragment » n'est pas tenu par des lots parallèles.
+
 ### Restes du lot tracking-fragments (registre `atelier-claude-tracking-fragments.md`)
 
 - [ ] L'interface GitHub (merge, « Update branch ») applique-t-elle `merge=union` ? Non mesuré.
@@ -64,6 +78,25 @@ par lot. Détail de chaque lot : voir le cadrage, rubrique « Plan de lots ».
 - [ ] Hypothèse non vérifiée : détection de l'index temporaire (`git commit -- <chemins>`, `GIT_INDEX_FILE`) par la porte.
 - [ ] Amendement de `~/.claude/CLAUDE.md` (texte dans le registre) : en attente de relecture par la personne, non appliqué.
 - [ ] Doublons H2 déjà sur main : irréparables (archive en ajout seul), acceptés.
+
+### Restes du lot atelier-tests-only (registre `registres/atelier-claude-atelier-tests-only.md`)
+- [ ] H1 : `OSError` pendant l'attente du verrou, course sans verrou sur sélection périmée (raisonné, non reproduit).
+- [ ] H2 : pas d'ordre d'arrivée sur le verrou (flock ; tickets écartés).
+- [ ] P2-2 : écritures tardives d'un descendant du runner hors de `lines` (comme `main`).
+- [ ] P2-3 : la ligne `log:` d'une course voisine peut pendre (purge sans verrou).
+- [ ] Valeur de `units` invalide sélectionnée + escalade (orphelin, `all_if`) : FULL sans signal, comme `main`.
+- [ ] Anciens `tests-<mode>.log` des copies précédentes jamais purgés.
+- [ ] `agents/tester.md` (l. 95-105) ne parle pas de `--only`.
+- [ ] Cause de l'incident du 2026-12-08 supposée, non reproduite (le banc prouve la sérialisation).
+- [ ] Différentiel `select` limité à la forme plate ; proposition `docs/DOMAINE.md` : invariant 2 « gardé par le banc différentiel (forme plate) ».
+- [ ] Passe 3, résidus : purge sans verrou entre `open(log, "w")` et `open(log)` (µs, ≥ 11 courses) ; fichier de verrou supprimé pendant la détention.
+- [ ] Dettes de testabilité : sans `fcntl` testé en processus seulement ; fd du verrou via `/proc` (Linux seul) ; ancien script + liste hors de portée ; relais porte ↔ ligne d'attente non vérifié de bout en bout ; `bash -lc` lit le profil réel (antérieur au lot).
+- [ ] Bancs P3 absents : borne de `file_part` (P3-1), permutation des chemins `--only` (P3-2), entrelacement de purge (P3-3).
+- [ ] Simplification à prévoir : la purge des journaux passe dans `atelier-cleanup.py` ; garder le descripteur de lecture distinct.
+- [ ] Attente du verrou jusqu'à 600 s, supérieure aux 120 s de Bash.
+- [ ] Contrat n°5 tenu en forme suites seulement ; forme plate : exit 1.
+- [ ] Banc différentiel figé : à réexaminer à la prochaine modification de `select`.
+- [ ] Leçon de cadrage : quand `main` sait déjà faire, une extension de format coûte plus qu'elle ne rapporte.
 
 <!-- atelier:residues -->
 
